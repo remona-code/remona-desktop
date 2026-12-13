@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>date-picker — sıralı seçim</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; }
+  #grid { display: grid; grid-template-columns: repeat(7, 36px); gap: 2px; }
+  #grid button { padding: 4px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<!-- P9 fixture: düğme ızgarası tarih seçici (sıralı seçim, MAX_SELECT_DEPTH).
+     Beklenen: aç → gün seç akışı doldurulur; derinlik sınırı sonsuz turu keser. -->
+<h1>Tarih seçici</h1>
+
+<button type="button" id="dp" aria-haspopup="dialog" aria-expanded="false">Tarih seç</button>
+<div id="panel" role="dialog" aria-label="Takvim" hidden>
+  <div id="grid"></div>
+</div>
+<p id="secili">tarih yok</p>
+
+<script>
+  const dp = document.getElementById('dp');
+  const panel = document.getElementById('panel');
+  const grid = document.getElementById('grid');
+  for (let d = 1; d <= 31; d++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = String(d);
+    b.setAttribute('aria-label', d + ' Ekim 2026');
+    b.addEventListener('click', () => {
+      document.getElementById('secili').textContent = '2026-10-' + String(d).padStart(2, '0');
+      panel.setAttribute('hidden', '');
+      dp.setAttribute('aria-expanded', 'false');
+    });
+    grid.appendChild(b);
+  }
+  dp.addEventListener('click', () => {
+    const open = panel.hasAttribute('hidden');
+    if (open) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', '');
+    dp.setAttribute('aria-expanded', String(open));
+  });
+</script>
+</body>
+</html>

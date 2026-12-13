@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="800" viewBox="0 0 1320 800" role="img" aria-labelledby="t d">
+  <title id="t">reMona Video Bölümü — Hedef Mimari</title>
+  <desc id="d">Üç katman: vanilla arayüz, Electron ana süreci ve ayrı video/ React alt projesi. Render ayrı bir süreçte Chrome Headless Shell ve compositor ile çalışır.</desc>
+
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .bg { fill:#0b0f14 }
+      .grp { fill:#0e1622; stroke:#243244; stroke-width:1.2; stroke-dasharray:6 5 }
+      .gl { fill:#7d8ea3; font:600 11px "Segoe UI",Inter,sans-serif; letter-spacing:.09em }
+      .n { fill:#141d2c; stroke:#2b3a4d; stroke-width:1 }
+      .n2 { fill:#101a27; stroke:#2b3a4d; stroke-width:1 }
+      .t { fill:#e6edf3; font:600 13.5px "Segoe UI",Inter,sans-serif }
+      .s { fill:#8b98a9; font:400 11px "Segoe UI",Inter,sans-serif }
+      .lb { fill:#7f8ea3; font:400 10.5px "Segoe UI",Inter,sans-serif }
+      .h1 { fill:#e6edf3; font:600 21px "Segoe UI",Inter,sans-serif }
+      .h2 { fill:#8b98a9; font:400 12px "Segoe UI",Inter,sans-serif }
+      .ft { fill:#5f6d7e; font:400 11px "Segoe UI",Inter,sans-serif }
+      .ln { stroke:#38bdf8; stroke-width:1.6; fill:none }
+      .lnd { stroke:#64748b; stroke-width:1.4; fill:none; stroke-dasharray:5 4 }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1320" height="800"/>
+
+  <text class="h1" x="36" y="42">reMona — Video Bölümü · Hedef Mimari</text>
+  <text class="h2" x="36" y="64">Remotion 4.x · Electron 44 · üç katmanlı izolasyon · render ayrı süreçte</text>
+
+  <!-- ── ARAYÜZ ─────────────────────────────────────────────── -->
+  <rect class="grp" x="36" y="92" width="330" height="360" rx="14"/>
+  <text class="gl" x="52" y="114">ARAYÜZ · VANILLA JS</text>
+
+  <rect class="n" x="52" y="126" width="298" height="46" rx="9"/>
+  <text class="t" x="66" y="146">Hesap menüsü</text>
+  <text class="s" x="66" y="162">Kodlama · Ofis · Video</text>
+
+  <rect class="n" x="52" y="190" width="298" height="52" rx="9"/>
+  <text class="t" x="66" y="210">Video paneli</text>
+  <text class="s" x="66" y="226">proje listesi · storyboard · çıktılar</text>
+
+  <rect class="n" x="52" y="260" width="298" height="46" rx="9"/>
+  <text class="t" x="66" y="280">&lt;webview&gt;</text>
+  <text class="s" x="66" y="296">http://127.0.0.1:PORT</text>
+
+  <text class="ft" x="52" y="336">Bu katmanda React YOK —</text>
+  <text class="ft" x="52" y="354">13.452 satırlık app.js dokunulmadan kalır.</text>
+  <text class="ft" x="52" y="372">file: panelde yasak, loopback serbest.</text>
+
+  <!-- ── ANA SÜREÇ ──────────────────────────────────────────── -->
+  <rect class="grp" x="408" y="92" width="372" height="452" rx="14"/>
+  <text class="gl" x="424" y="114">ELECTRON ANA SÜREÇ</text>
+
+  <rect class="n" x="424" y="126" width="340" height="46" rx="9"/>
+  <text class="t" x="438" y="146">shared/remona-api.js</text>
+  <text class="s" x="438" y="162">video:* yöntemleri · localOnly işaretli</text>
+
+  <rect class="n" x="424" y="190" width="340" height="46" rx="9"/>
+  <text class="t" x="438" y="210">providers/video/service.js</text>
+  <text class="s" x="438" y="226">proje defteri · kuyruk · yol gözetimi</text>
+
+  <rect class="n2" x="424" y="254" width="340" height="60" rx="9"/>
+  <text class="t" x="438" y="276">render worker</text>
+  <text class="s" x="438" y="292">ayrı süreç · ilerleme + iptal</text>
+  <text class="s" x="438" y="306">ana pencere donmaz</text>
+
+  <rect class="n" x="424" y="330" width="340" height="46" rx="9"/>
+  <text class="t" x="438" y="350">Ajan araçları</text>
+  <text class="s" x="438" y="366">video_still · video_render · video_project</text>
+
+  <rect class="n" x="424" y="396" width="340" height="46" rx="9"/>
+  <text class="t" x="438" y="416">providers/video/server.js</text>
+  <text class="s" x="438" y="432">player-dist · yalnız 127.0.0.1</text>
+
+  <!-- ── video/ ─────────────────────────────────────────────── -->
+  <rect class="grp" x="816" y="92" width="468" height="340" rx="14"/>
+  <text class="gl" x="832" y="114">video/ · REACT + TS</text>
+
+  <rect class="n" x="832" y="126" width="436" height="46" rx="9"/>
+  <text class="t" x="846" y="146">Player kabuğu (Vite)</text>
+  <text class="s" x="846" y="162">&lt;Player&gt; + sahne listesi + kare sayacı</text>
+
+  <rect class="n" x="832" y="186" width="436" height="46" rx="9"/>
+  <text class="t" x="846" y="206">kompozisyonlar + 5 sahne şablonu</text>
+  <text class="s" x="846" y="222">title · bullets · media · quote · chart</text>
+
+  <rect class="n" x="832" y="246" width="436" height="46" rx="9"/>
+  <text class="t" x="846" y="266">render bundle</text>
+  <text class="s" x="846" y="282">paketlemede üretilir · çalışma anında bundle() yok</text>
+
+  <text class="ft" x="832" y="322">Kendi package.json'ı · kök ağaca girmez.</text>
+  <text class="ft" x="832" y="340">Proje JSON'u üç tarafın ortak sözleşmesi.</text>
+
+  <!-- ── ALTAKİ ÇALIŞMA ZAMANI ──────────────────────────────── -->
+  <rect class="n2" x="700" y="660" width="250" height="52" rx="9"/>
+  <text class="t" x="716" y="681">Chrome Headless Shell</text>
+  <text class="s" x="716" y="698">ilk render'da tembel indirme</text>
+
+  <rect class="n2" x="996" y="660" width="250" height="52" rx="9"/>
+  <text class="t" x="1012" y="681">compositor + ffmpeg</text>
+  <text class="s" x="1012" y="698">app.asar.unpacked</text>
+
+  <!-- ── BAĞLANTILAR ───────────────────────────────────────── -->
+  <path class="ln" d="M201 172 V186" marker-end="url(#a)"/>
+  <path class="ln" d="M201 242 V256" marker-end="url(#a)"/>
+
+  <!-- panel → IPC katmanı -->
+  <path class="ln" d="M350 216 H376 V149 H420" marker-end="url(#a)"/>
+  <text class="lb" x="352" y="208">IPC</text>
+
+  <!-- webview → statik sunucu -->
+  <path class="ln" d="M350 283 H396 V419 H420" marker-end="url(#a)"/>
+  <text class="lb" x="352" y="300">önizleme</text>
+
+  <!-- IPC → servis → worker -->
+  <path class="ln" d="M580 172 V186" marker-end="url(#a)"/>
+  <path class="ln" d="M580 236 V250" marker-end="url(#a)"/>
+
+  <!-- worker → servis: ilerleme -->
+  <path class="lnd" d="M620 254 V240" marker-end="url(#ad)"/>
+  <text class="lb" x="626" y="248">progress</text>
+
+  <!-- ajan araçları → servis -->
+  <path class="ln" d="M424 353 H410 V213 H424" marker-end="url(#a)"/>
+
+  <!-- sunucu → Player -->
+  <path class="ln" d="M764 419 H806 V149 H828" marker-end="url(#a)"/>
+  <text class="lb" x="764" y="412">player-dist</text>
+
+  <!-- worker → bundle -->
+  <path class="lnd" d="M764 284 H792 V269 H828" marker-end="url(#ad)"/>
+  <text class="lb" x="768" y="300">serveUrl</text>
+
+  <!-- Player → kompozisyon -->
+  <path class="ln" d="M1050 172 V182" marker-end="url(#a)"/>
+
+  <!-- worker → Chrome + compositor -->
+  <path class="ln" d="M424 314 H418 V600 H825 V656" marker-end="url(#a)"/>
+  <path class="ln" d="M825 600 H1121 V656" marker-end="url(#a)"/>
+  <text class="lb" x="836" y="592">Chrome + compositor</text>
+
+  <text class="ft" x="36" y="760">Kural: ajan kendi çıktısını (video_still → PNG) görmeden "video hazır" demez.</text>
+  <text class="ft" x="36" y="778">Kapılar: check:video · check:vidrender · check:videoui · check:videotools · check:videsec · check:videopkg</text>
+</svg>

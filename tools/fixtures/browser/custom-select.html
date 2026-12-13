@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>custom-select — düğme tabanlı açılır liste</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; }
+  [role=listbox] { border: 1px solid #999; width: 200px; }
+  [role=option] { padding: 4px 8px; cursor: pointer; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<!-- P9 fixture: native olmayan açılır liste.
+     Beklenen: seçenekler ağaca girer, doğru seçenek seçilir. -->
+<h1>Özel seçim</h1>
+
+<button type="button" id="ac" aria-haspopup="listbox" aria-expanded="false">Ülke seç</button>
+<div role="listbox" id="lb" aria-label="Ülkeler" hidden>
+  <div role="option" id="o-tr" aria-selected="false">Türkiye</div>
+  <div role="option" id="o-de" aria-selected="false">Almanya</div>
+  <div role="option" id="o-fr" aria-selected="false">Fransa</div>
+</div>
+<p id="sonuc">seçim yok</p>
+
+<script>
+  const ac = document.getElementById('ac');
+  const lb = document.getElementById('lb');
+  ac.addEventListener('click', () => {
+    const open = lb.hasAttribute('hidden');
+    if (open) lb.removeAttribute('hidden'); else lb.setAttribute('hidden', '');
+    ac.setAttribute('aria-expanded', String(open));
+  });
+  for (const o of lb.querySelectorAll('[role=option]')) {
+    o.addEventListener('click', () => {
+      for (const x of lb.querySelectorAll('[role=option]')) x.setAttribute('aria-selected', 'false');
+      o.setAttribute('aria-selected', 'true');
+      ac.textContent = o.textContent;
+      lb.setAttribute('hidden', '');
+      ac.setAttribute('aria-expanded', 'false');
+      document.getElementById('sonuc').textContent = 'seçildi: ' + o.textContent;
+    });
+  }
+</script>
+</body>
+</html>

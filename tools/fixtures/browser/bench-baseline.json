@@ -1,0 +1,80 @@
+{
+  "generatedAt": "2026-12-13T20:16:12.000Z",
+  "source": "renderer/browser.js::SNAPSHOT_CORE_SRC",
+  "note": "Statik ölçüm: yerleşim (rect) ve çalışma-anı DOM yok. script ile üretilen fixturelar skipped. Ekran-dışı (margin) ölçümü P3 paketinde gerçek tarayıcıyla yapılır.",
+  "fixtures": [
+    {
+      "fixture": "nested-roles",
+      "status": "measured",
+      "parsedNodes": 36,
+      "nodes": 16,
+      "interactive": 14,
+      "maxDepth": 1,
+      "treeChars": 593,
+      "treeTokens": 148,
+      "flatChars": 275,
+      "flatTokens": 69,
+      "flatAllChars": 497,
+      "flatAllTokens": 124,
+      "tokenDeltaPct": -114,
+      "tokenDeltaFairPct": -19
+    },
+    {
+      "fixture": "tall-page",
+      "status": "measured",
+      "parsedNodes": 14,
+      "nodes": 4,
+      "interactive": 4,
+      "maxDepth": 0,
+      "treeChars": 142,
+      "treeTokens": 36,
+      "flatChars": 99,
+      "flatTokens": 25,
+      "flatAllChars": 122,
+      "flatAllTokens": 31,
+      "tokenDeltaPct": -44,
+      "tokenDeltaFairPct": -16
+    },
+    {
+      "fixture": "custom-select",
+      "status": "measured",
+      "parsedNodes": 14,
+      "nodes": 5,
+      "interactive": 4,
+      "maxDepth": 1,
+      "treeChars": 182,
+      "treeTokens": 46,
+      "flatChars": 70,
+      "flatTokens": 18,
+      "flatAllChars": 151,
+      "flatAllTokens": 38,
+      "tokenDeltaPct": -156,
+      "tokenDeltaFairPct": -21
+    },
+    {
+      "fixture": "shadow-form",
+      "status": "skipped",
+      "reason": "shadow root script ile kuruluyor"
+    },
+    {
+      "fixture": "iframe-same",
+      "status": "skipped",
+      "reason": "çerçeve içeriği srcdoc ile geliyor"
+    },
+    {
+      "fixture": "iframe-cross",
+      "status": "skipped",
+      "reason": "çerçeve içeriği srcdoc ile geliyor"
+    },
+    {
+      "fixture": "date-picker",
+      "status": "skipped",
+      "reason": "gün ızgarası script ile üretiliyor"
+    },
+    {
+      "fixture": "huge-5k",
+      "status": "skipped",
+      "reason": "5000 bağlantı script ile üretiliyor"
+    }
+  ]
+}

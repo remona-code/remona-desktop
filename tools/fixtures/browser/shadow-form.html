@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>shadow-form — gölge DOM</title>
+<style>body { font: 14px system-ui, sans-serif; margin: 16px; }</style>
+</head>
+<body>
+<!-- P6 fixture: açık ve kapalı shadow root.
+     Beklenen: AÇIK kökün içindeki alan ağaca girer ve tıklanabilir;
+     KAPALI kök dürüstçe `flags.shadow:'closed'` olarak raporlanır (uydurma yok). -->
+<h1>Gölge DOM</h1>
+
+<div id="host-open"></div>
+<div id="host-closed"></div>
+
+<button type="button" id="outside">Dışarıdaki düğme</button>
+
+<script>
+  // Açık kök: dışarıdan okunabilir.
+  const open = document.getElementById('host-open').attachShadow({ mode: 'open' });
+  open.innerHTML =
+    '<form aria-label="Gölge form">' +
+      '<label for="s-email">Gölge e-posta</label>' +
+      '<input id="s-email" name="semail" type="email" required placeholder="shadow@site.com">' +
+      '<button type="submit" id="s-submit">Gölge gönder</button>' +
+    '</form>';
+
+  // Kapalı kök: dışarıdan okunamaz — içeriği bilerek yazmıyoruz ki
+  // ajan "görüyorum" yanılgısına düşmesin.
+  const closed = document.getElementById('host-closed').attachShadow({ mode: 'closed' });
+  closed.innerHTML = '<input id="c-secret" name="csecret" type="text" placeholder="gizli">';
+</script>
+</body>
+</html>

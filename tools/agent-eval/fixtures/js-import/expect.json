@@ -1,0 +1,18 @@
+{
+  "kind": "edit",
+  "task": "main.js dosyasına fs modülünü ekle (mevcut require satırının üstüne).",
+  "edits": [
+    {
+      "path": "main.js",
+      "op": "replace",
+      "find": "const path = require('path');",
+      "replace": "const fs = require('fs');\nconst path = require('path');"
+    }
+  ],
+  "expect": {
+    "files": {
+      "main.js": "const fs = require('fs');\nconst path = require('path');\n\nfunction abs(root, rel) {\n  return path.join(root, rel);\n}\n\nmodule.exports = { abs };\n"
+    }
+  },
+  "notes": "İçe aktarma sırası korunur; mevcut satır ezilmez."
+}

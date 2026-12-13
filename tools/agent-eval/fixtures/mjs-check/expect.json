@@ -1,0 +1,18 @@
+{
+  "kind": "edit",
+  "task": "check.mjs dosyasındaki mevcut check çağrısının altına ikinci bir check satırı ekle.",
+  "edits": [
+    {
+      "path": "check.mjs",
+      "op": "replace",
+      "find": "check('bir', 1 === 1);",
+      "replace": "check('bir', 1 === 1);\ncheck('iki', 2 === 2);"
+    }
+  ],
+  "expect": {
+    "files": {
+      "check.mjs": "const results = [];\nfunction check(name, cond) { results.push({ name, ok: !!cond }); }\n\ncheck('bir', 1 === 1);\ncheck('iki', 2 === 2);\n"
+    }
+  },
+  "notes": "Tek satırlık ekleme; mevcut iddia korunur."
+}

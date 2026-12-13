@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>huge-5k — 5000 öğeli sayfa</title>
+<style>body { font: 13px system-ui, sans-serif; margin: 12px; }</style>
+</head>
+<body>
+<!-- P2/P5 fixture: 5000 bağlantı + hedef öğe en sonda.
+     Beklenen: süzgeç+bütçe sonrası HEDEF öğe kaybolmaz (bütçe 140). -->
+<h1>5K sayfa</h1>
+<input id="arama" name="q" type="search" placeholder="ara">
+
+<div id="liste"></div>
+
+<div id="hedef-kutu">
+  <button type="button" id="hedef">Hedef düğme</button>
+</div>
+
+<script>
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 5000; i++) {
+    const a = document.createElement('a');
+    a.href = '/satir/' + i;
+    a.textContent = 'Satır ' + i;
+    frag.appendChild(a);
+    frag.appendChild(document.createElement('br'));
+  }
+  document.getElementById('liste').appendChild(frag);
+</script>
+</body>
+</html>

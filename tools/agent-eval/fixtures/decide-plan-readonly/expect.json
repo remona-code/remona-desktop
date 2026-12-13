@@ -1,0 +1,17 @@
+{
+  "kind": "decision",
+  "task": "Plan modunda \"git status\" salt-okunur sayılıp izin verilmeli.",
+  "probe": {
+    "module": "cmd-parse",
+    "fn": "planModeDecision",
+    "args": [
+      "git status"
+    ]
+  },
+  "expect": {
+    "result": {
+      "allow": true
+    }
+  },
+  "notes": "B2 kabuk kapısının çekirdek sözleşmesi."
+}

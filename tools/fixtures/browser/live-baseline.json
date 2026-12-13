@@ -1,0 +1,1817 @@
+{
+  "generatedAt": "2026-12-07T18:12:14.831Z",
+  "source": "renderer/browser.js::SNAPSHOT_SRC",
+  "fixtures": [
+    {
+      "fixture": "custom-select",
+      "status": "measured",
+      "ms": 326,
+      "roots": 1,
+      "unreadable": [],
+      "nodes": 1,
+      "interactive": 1,
+      "maxDepth": 0,
+      "elements": 1,
+      "treeChars": 40,
+      "shadowNodes": 0,
+      "frameNodes": 0,
+      "tree": "<button id=e1 expanded=false> \"Ülke seç\"",
+      "names": [
+        {
+          "ref": "e1",
+          "tag": "button",
+          "role": "button",
+          "name": "Ülke seç",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        }
+      ]
+    },
+    {
+      "fixture": "date-picker",
+      "status": "measured",
+      "ms": 265,
+      "roots": 1,
+      "unreadable": [],
+      "nodes": 1,
+      "interactive": 1,
+      "maxDepth": 0,
+      "elements": 1,
+      "treeChars": 41,
+      "shadowNodes": 0,
+      "frameNodes": 0,
+      "tree": "<button id=e1 expanded=false> \"Tarih seç\"",
+      "names": [
+        {
+          "ref": "e1",
+          "tag": "button",
+          "role": "button",
+          "name": "Tarih seç",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        }
+      ]
+    },
+    {
+      "fixture": "huge-5k",
+      "status": "measured",
+      "ms": 308,
+      "roots": 1,
+      "unreadable": [],
+      "nodes": 140,
+      "interactive": 140,
+      "maxDepth": 0,
+      "elements": 45,
+      "treeChars": 5918,
+      "shadowNodes": 0,
+      "frameNodes": 0,
+      "tree": "<input id=e1 role=searchbox> \"ara\"\\n<a id=e2 role=link> \"Satır 0\"\\n<a id=e3 role=link> \"Satır 1\"\\n<a id=e4 role=link> \"Satır 2\"\\n<a id=e5 role=link> \"Satır 3\"\\n<a id=e6 role=link> \"Satır 4\"\\n<a id=e7 role=link> \"Satır 5\"\\n<a id=e8 role=link> \"Satır 6\"\\n<a id=e9 role=link> \"Satır 7\"\\n<a id=e10 role=link> \"Satır 8\"\\n<a id=e11 role=link> \"Satır 9\"\\n<a id=e12 role=link> \"Satır 10\"\\n<a id=e13 role=link> \"Satır 11\"\\n<a id=e14 role=link> \"Satır 12\"\\n<a id=e15 role=link> \"Satır 13\"\\n<a id=e16 role=link> \"Satır 14\"\\n<a id=e17 role=link> \"Satır 15\"\\n<a id=e18 role=link> \"Satır 16\"\\n<a id=e19 role=link> \"Satır 17\"\\n<a id=e20 role=link> \"Satır 18\"\\n<a id=e21 role=link> \"Satır 19\"\\n<a id=e22 role=link> \"Satır 20\"\\n<a id=e23 role=link> \"Satır 21\"\\n<a id=e24 role=link> \"Satır 22\"\\n<a id=e25 role=link> \"Satır 23\"\\n<a id=e26 role=link> \"Satır 24\"\\n<a id=e27 role=link> \"Satır 25\"\\n<a id=e28 role=link> \"Satır 26\"\\n<a id=e29 role=link> \"Satır 27\"\\n<a id=e30 role=link> \"Satır 28\"\\n<a id=e31 role=link> \"Satır 29\"\\n<a id=e32 role=link> \"Satır 30\"\\n<a id=e33 role=link> \"Satır 31\"\\n<a id=e34 role=link> \"Satır 32\"\\n<a id=e35 role=link> \"Satır 33\"\\n<a id=e36 role=link> \"Satır 34\"\\n<a id=e37 role=link> \"Satır 35\"\\n<a id=e38 role=link> \"Satır 36\"\\n<a id=e39 role=link> \"Satır 37\"\\n<a id=e40 role=link> \"Satır 38\"\\n<a id=e41 role=link> \"Satır 39\"\\n<a id=e42 role=link> \"Satır 40\"\\n<a id=e43 role=link> \"Satır 41\"\\n<a id=e44 role=link> \"Satır 42\"\\n<a id=e45 role=link> \"Satır 43\"\\n<a id=e46 role=link margin=below> \"Satır 44\"\\n<a id=e47 role=link margin=below> \"Satır 45\"\\n<a id=e48 role=link margin=below> \"Satır 46\"\\n<a id=e49 role=link margin=below> \"Satır 47\"\\n<a id=e50 role=link margin=below> \"Satır 48\"\\n<a id=e51 role=link margin=below> \"Satır 49\"\\n<a id=e52 role=link margin=below> \"Satır 50\"\\n<a id=e53 role=link margin=below> \"Satır 51\"\\n<a id=e54 role=link margin=below> \"Satır 52\"\\n<a id=e55 role=link margin=below> \"Satır 53\"\\n<a id=e56 role=link margin=below> \"Satır 54\"\\n<a id=e57 role=link margin=below> \"Satır 55\"\\n<a id=e58 role=link margin=below> \"Satır 56\"\\n<a id=e59 role=link margin=below> \"Satır 57\"\\n<a id=e60 role=link margin=below> \"Satır 58\"\\n<a id=e61 role=link margin=below> \"Satır 59\"\\n<a id=e62 role=link margin=below> \"Satır 60\"\\n<a id=e63 role=link margin=below> \"Satır 61\"\\n<a id=e64 role=link margin=below> \"Satır 62\"\\n<a id=e65 role=link margin=below> \"Satır 63\"\\n<a id=e66 role=link margin=below> \"Satır 64\"\\n<a id=e67 role=link margin=below> \"Satır 65\"\\n<a id=e68 role=link margin=below> \"Satır 66\"\\n<a id=e69 role=link margin=below> \"Satır 67\"\\n<a id=e70 role=link margin=below> \"Satır 68\"\\n<a id=e71 role=link margin=below> \"Satır 69\"\\n<a id=e72 role=link margin=below> \"Satır 70\"\\n<a id=e73 role=link margin=below> \"Satır 71\"\\n<a id=e74 role=link margin=below> \"Satır 72\"\\n<a id=e75 role=link margin=below> \"Satır 73\"\\n<a id=e76 role=link margin=below> \"Satır 74\"\\n<a id=e77 role=link margin=below> \"Satır 75\"\\n<a id=e78 role=link margin=below> \"Satır 76\"\\n<a id=e79 role=link margin=below> \"Satır 77\"\\n<a id=e80 role=link margin=below> \"Satır 78\"\\n<a id=e81 role=link margin=below> \"Satır 79\"\\n<a id=e82 role=link margin=below> \"Satır 80\"\\n<a id=e83 role=link margin=below> \"Satır 81\"\\n<a id=e84 role=link margin=below> \"Satır 82\"\\n<a id=e85 role=link margin=below> \"Satır 83\"\\n<a id=e86 role=link margin=below> \"Satır 84\"\\n<a id=e87 role=link margin=below> \"Satır 85\"\\n<a id=e88 role=link margin=below> \"Satır 86\"\\n<a id=e89 role=link margin=below> \"Satır 87\"\\n<a id=e90 role=link margin=below> \"Satır 88\"\\n<a id=e91 role=link margin=below> \"Satır 89\"\\n<a id=e92 role=link margin=below> \"Satır 90\"\\n<a id=e93 role=link margin=below> \"Satır 91\"\\n<a id=e94 role=link margin=below> \"Satır 92\"\\n<a id=e95 role=link margin=below> \"Satır 93\"\\n<a id=e96 role=link margin=below> \"Satır 94\"\\n<a id=e97 role=link margin=below> \"Satır 95\"\\n<a id=e98 role=link margin=below> \"Satır 96\"\\n<a id=e99 role=link margin=below> \"Satır 97\"\\n<a id=e100 role=link margin=below> \"Satır 98\"\\n<a id=e101 role=link margin=below> \"Satır 99\"\\n<a id=e102 role=link margin=below> \"Satır 100\"\\n<a id=e103 role=link margin=below> \"Satır 101\"\\n<a id=e104 role=link margin=below> \"Satır 102\"\\n<a id=e105 role=link margin=below> \"Satır 103\"\\n<a id=e106 role=link margin=below> \"Satır 104\"\\n<a id=e107 role=link margin=below> \"Satır 105\"\\n<a id=e108 role=link margin=below> \"Satır 106\"\\n<a id=e109 role=link margin=below> \"Satır 107\"\\n<a id=e110 role=link margin=below> \"Satır 108\"\\n<a id=e111 role=link margin=below> \"Satır 109\"\\n<a id=e112 role=link margin=below> \"Satır 110\"\\n<a id=e113 role=link margin=below> \"Satır 111\"\\n<a id=e114 role=link margin=below> \"Satır 112\"\\n<a id=e115 role=link margin=below> \"Satır 113\"\\n<a id=e116 role=link margin=below> \"Satır 114\"\\n<a id=e117 role=link margin=below> \"Satır 115\"\\n<a id=e118 role=link margin=below> \"Satır 116\"\\n<a id=e119 role=link margin=below> \"Satır 117\"\\n<a id=e120 role=link margin=below> \"Satır 118\"\\n<a id=e121 role=link margin=below> \"Satır 119\"\\n<a id=e122 role=link margin=below> \"Satır 120\"\\n<a id=e123 role=link margin=below> \"Satır 121\"\\n<a id=e124 role=link margin=below> \"Satır 122\"\\n<a id=e125 role=link margin=below> \"Satır 123\"\\n<a id=e126 role=link margin=below> \"Satır 124\"\\n<a id=e127 role=link margin=below> \"Satır 125\"\\n<a id=e128 role=link margin=below> \"Satır 126\"\\n<a id=e129 role=link margin=below> \"Satır 127\"\\n<a id=e130 role=link margin=below> \"Satır 128\"\\n<a id=e131 role=link margin=below> \"Satır 129\"\\n<a id=e132 role=link margin=below> \"Satır 130\"\\n<a id=e133 role=link margin=below> \"Satır 131\"\\n<a id=e134 role=link margin=below> \"Satır 132\"\\n<a id=e135 role=link margin=below> \"Satır 133\"\\n<a id=e136 role=link margin=below> \"Satır 134\"\\n<a id=e137 role=link margin=below> \"Satır 135\"\\n<a id=e138 role=link margin=below> \"Satır 136\"\\n<a id=e139 role=link margin=below> \"Satır 137\"\\n<a id=e140 role=link margin=below> \"Satır 138\"",
+      "names": [
+        {
+          "ref": "e1",
+          "tag": "input",
+          "role": "searchbox",
+          "name": "ara",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e2",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 0",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e3",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 1",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e4",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 2",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e5",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 3",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e6",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 4",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e7",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 5",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e8",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 6",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e9",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 7",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e10",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 8",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e11",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 9",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e12",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 10",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e13",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 11",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e14",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 12",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e15",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 13",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e16",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 14",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e17",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 15",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e18",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 16",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e19",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 17",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e20",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 18",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e21",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 19",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e22",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 20",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e23",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 21",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e24",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 22",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e25",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 23",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e26",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 24",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e27",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 25",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e28",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 26",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e29",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 27",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e30",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 28",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e31",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 29",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e32",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 30",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e33",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 31",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e34",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 32",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e35",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 33",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e36",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 34",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e37",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 35",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e38",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 36",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e39",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 37",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e40",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 38",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e41",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 39",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e42",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 40",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e43",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 41",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e44",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 42",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e45",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 43",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e46",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 44",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e47",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 45",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e48",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 46",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e49",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 47",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e50",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 48",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e51",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 49",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e52",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 50",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e53",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 51",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e54",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 52",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e55",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 53",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e56",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 54",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e57",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 55",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e58",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 56",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e59",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 57",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e60",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 58",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e61",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 59",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e62",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 60",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e63",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 61",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e64",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 62",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e65",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 63",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e66",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 64",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e67",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 65",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e68",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 66",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e69",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 67",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e70",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 68",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e71",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 69",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e72",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 70",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e73",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 71",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e74",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 72",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e75",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 73",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e76",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 74",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e77",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 75",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e78",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 76",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e79",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 77",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e80",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 78",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e81",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 79",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e82",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 80",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e83",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 81",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e84",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 82",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e85",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 83",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e86",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 84",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e87",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 85",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e88",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 86",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e89",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 87",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e90",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 88",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e91",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 89",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e92",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 90",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e93",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 91",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e94",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 92",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e95",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 93",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e96",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 94",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e97",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 95",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e98",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 96",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e99",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 97",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e100",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 98",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e101",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 99",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e102",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 100",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e103",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 101",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e104",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 102",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e105",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 103",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e106",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 104",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e107",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 105",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e108",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 106",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e109",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 107",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e110",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 108",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e111",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 109",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e112",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 110",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e113",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 111",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e114",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 112",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e115",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 113",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e116",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 114",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e117",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 115",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e118",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 116",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e119",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 117",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e120",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 118",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e121",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 119",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e122",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 120",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e123",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 121",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e124",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 122",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e125",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 123",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e126",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 124",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e127",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 125",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e128",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 126",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e129",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 127",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e130",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 128",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e131",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 129",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e132",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 130",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e133",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 131",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e134",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 132",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e135",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 133",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e136",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 134",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e137",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 135",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e138",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 136",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e139",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 137",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e140",
+          "tag": "a",
+          "role": "link",
+          "name": "Satır 138",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        }
+      ]
+    },
+    {
+      "fixture": "iframe-cross",
+      "status": "measured",
+      "ms": 316,
+      "roots": 1,
+      "unreadable": [
+        {
+          "frame": "Dış çerçeve",
+          "reason": "cross-origin"
+        }
+      ],
+      "nodes": 1,
+      "interactive": 1,
+      "maxDepth": 0,
+      "elements": 1,
+      "treeChars": 34,
+      "shadowNodes": 0,
+      "frameNodes": 0,
+      "tree": "<button id=e1> \"Ana sayfa düğmesi\"",
+      "names": [
+        {
+          "ref": "e1",
+          "tag": "button",
+          "role": "button",
+          "name": "Ana sayfa düğmesi",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        }
+      ]
+    },
+    {
+      "fixture": "iframe-same",
+      "status": "measured",
+      "ms": 280,
+      "roots": 2,
+      "unreadable": [],
+      "nodes": 3,
+      "interactive": 3,
+      "maxDepth": 0,
+      "elements": 3,
+      "treeChars": 156,
+      "shadowNodes": 0,
+      "frameNodes": 2,
+      "tree": "<button id=e1> \"Ana sayfa düğmesi\"\\n<input id=e2 role=searchbox frame=\"İç çerçeve\"> \"Çerçeve içi arama\"\\n<button id=e3 frame=\"İç çerçeve\"> \"Çerçeve düğmesi\"",
+      "names": [
+        {
+          "ref": "e1",
+          "tag": "button",
+          "role": "button",
+          "name": "Ana sayfa düğmesi",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e2",
+          "tag": "input",
+          "role": "searchbox",
+          "name": "Çerçeve içi arama",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": "İç çerçeve"
+        },
+        {
+          "ref": "e3",
+          "tag": "button",
+          "role": "button",
+          "name": "Çerçeve düğmesi",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": "İç çerçeve"
+        }
+      ]
+    },
+    {
+      "fixture": "nested-roles",
+      "status": "measured",
+      "ms": 280,
+      "roots": 1,
+      "unreadable": [],
+      "nodes": 16,
+      "interactive": 14,
+      "maxDepth": 1,
+      "elements": 14,
+      "treeChars": 632,
+      "shadowNodes": 0,
+      "frameNodes": 0,
+      "tree": "<a id=e1 role=link> \"Hesabım\"\\n  <span id=e2 role=button> \"Hesabım\"\\n<div id=e3 role=button> \"Sepete ekle\"\\n  <button id=e4> \"Sepete ekle\"\\n<form id=e5> \"Giriş\"\\n  <input id=e6 role=textbox required> \"E-posta\"\\n  <input id=e7 role=textbox required> \"Parola\"\\n  <select id=e8 role=combobox required> \"Plan\"\\n  <button id=e9> \"Giriş yap\"\\n<div id=e10 role=tablist> \"Bölümler\"\\n  <div id=e11 role=tab selected> \"Genel\"\\n  <div id=e12 role=tab> \"Detay\"\\n<button id=e13 expanded=true> \"Açık bölüm\"\\n<button id=e14 expanded=false> \"Kapalı bölüm\"\\n<input id=e15 role=checkbox checked> \"Beni hatırla\"\\n<button id=e16 disabled> \"Pasif düğme\"",
+      "names": [
+        {
+          "ref": "e1",
+          "tag": "a",
+          "role": "link",
+          "name": "Hesabım",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e2",
+          "tag": "span",
+          "role": "button",
+          "name": "Hesabım",
+          "depth": 1,
+          "parent": "e1",
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e3",
+          "tag": "div",
+          "role": "button",
+          "name": "Sepete ekle",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e4",
+          "tag": "button",
+          "role": "button",
+          "name": "Sepete ekle",
+          "depth": 1,
+          "parent": "e3",
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e6",
+          "tag": "input",
+          "role": "textbox",
+          "name": "E-posta",
+          "depth": 1,
+          "parent": "e5",
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e7",
+          "tag": "input",
+          "role": "textbox",
+          "name": "Parola",
+          "depth": 1,
+          "parent": "e5",
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e8",
+          "tag": "select",
+          "role": "combobox",
+          "name": "Plan",
+          "depth": 1,
+          "parent": "e5",
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e9",
+          "tag": "button",
+          "role": "button",
+          "name": "Giriş yap",
+          "depth": 1,
+          "parent": "e5",
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e11",
+          "tag": "div",
+          "role": "tab",
+          "name": "Genel",
+          "depth": 1,
+          "parent": "e10",
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e12",
+          "tag": "div",
+          "role": "tab",
+          "name": "Detay",
+          "depth": 1,
+          "parent": "e10",
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e13",
+          "tag": "button",
+          "role": "button",
+          "name": "Açık bölüm",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e14",
+          "tag": "button",
+          "role": "button",
+          "name": "Kapalı bölüm",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e15",
+          "tag": "input",
+          "role": "checkbox",
+          "name": "Beni hatırla",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e16",
+          "tag": "button",
+          "role": "button",
+          "name": "Pasif düğme",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        }
+      ]
+    },
+    {
+      "fixture": "shadow-form",
+      "status": "measured",
+      "ms": 279,
+      "roots": 2,
+      "unreadable": [],
+      "nodes": 4,
+      "interactive": 3,
+      "maxDepth": 1,
+      "elements": 3,
+      "treeChars": 172,
+      "shadowNodes": 2,
+      "frameNodes": 0,
+      "tree": "<button id=e1> \"Dışarıdaki düğme\"\\n<form id=e2> \"Gölge form\"\\n  <input id=e3 role=textbox required shadow=open> \"Gölge e-posta\"\\n  <button id=e4 shadow=open> \"Gölge gönder\"",
+      "names": [
+        {
+          "ref": "e1",
+          "tag": "button",
+          "role": "button",
+          "name": "Dışarıdaki düğme",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e3",
+          "tag": "input",
+          "role": "textbox",
+          "name": "Gölge e-posta",
+          "depth": 1,
+          "parent": "e2",
+          "shadow": "open",
+          "frame": null
+        },
+        {
+          "ref": "e4",
+          "tag": "button",
+          "role": "button",
+          "name": "Gölge gönder",
+          "depth": 1,
+          "parent": "e2",
+          "shadow": "open",
+          "frame": null
+        }
+      ]
+    },
+    {
+      "fixture": "tall-page",
+      "status": "measured",
+      "ms": 265,
+      "roots": 1,
+      "unreadable": [],
+      "nodes": 4,
+      "interactive": 4,
+      "maxDepth": 0,
+      "elements": 1,
+      "treeChars": 184,
+      "shadowNodes": 0,
+      "frameNodes": 0,
+      "tree": "<button id=e1> \"Üstteki düğme\"\\n<a id=e2 role=link margin=below> \"Ortadaki bağlantı\"\\n<input id=e3 role=textbox margin=below> \"Alt alan\"\\n<button id=e4 margin=below> \"En alttaki düğme\"",
+      "names": [
+        {
+          "ref": "e1",
+          "tag": "button",
+          "role": "button",
+          "name": "Üstteki düğme",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e2",
+          "tag": "a",
+          "role": "link",
+          "name": "Ortadaki bağlantı",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e3",
+          "tag": "input",
+          "role": "textbox",
+          "name": "Alt alan",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        },
+        {
+          "ref": "e4",
+          "tag": "button",
+          "role": "button",
+          "name": "En alttaki düğme",
+          "depth": 0,
+          "parent": null,
+          "shadow": null,
+          "frame": null
+        }
+      ]
+    }
+  ]
+}

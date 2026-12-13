@@ -1,0 +1,24 @@
+{
+  "kind": "edit",
+  "task": "Aynı dosyada iki ayrı düzeltme: iki sabiti de değiştir.",
+  "edits": [
+    {
+      "path": "dup.js",
+      "op": "replace",
+      "find": "const LIMIT = 10;",
+      "replace": "const LIMIT = 12;"
+    },
+    {
+      "path": "dup.js",
+      "op": "replace",
+      "find": "const STEP = 1;",
+      "replace": "const STEP = 2;"
+    }
+  ],
+  "expect": {
+    "files": {
+      "dup.js": "const LIMIT = 12;\nconst STEP = 2;\n\nfunction advance(n) {\n  return n + STEP;\n}\n\nmodule.exports = { LIMIT, advance };\n"
+    }
+  },
+  "notes": "İki düzenleme tek dosyada; ikincisi birincinin sonucunu ezmez."
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Kurulum — Kütüphane Dokümanları</title>
+  <style>.hidden{display:none}</style>
+  <script>window.analytics=function(){return 1};</script>
+</head>
+<body>
+  <div class="cookie-consent-banner">
+    Bu site çerez kullanır. Deneyiminizi iyileştirmek için çerezleri kabul edin. Kabul Et · Reddet
+  </div>
+  <header class="site-header">
+    <nav class="main-nav" aria-label="Ana menü">
+      <ul>
+        <li><a href="/">Ana sayfa</a></li>
+        <li><a href="/docs">Dokümanlar</a></li>
+        <li><a href="/pricing">Fiyatlandırma</a></li>
+        <li><a href="/blog">Blog</a></li>
+        <li><a href="/support">Destek</a></li>
+      </ul>
+    </nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <h3>İçindekiler</h3>
+      <ul>
+        <li><a href="#install">Kurulum</a></li>
+        <li><a href="#config">Yapılandırma</a></li>
+        <li><a href="#api">API</a></li>
+      </ul>
+      <div class="promo-banner">Pro sürüme geçin — %40 indirim!</div>
+    </aside>
+    <main>
+      <article class="docs-content prose">
+        <h1>Kurulum</h1>
+        <p>Bu kütüphane iki adımda kurulur. Önce paket yöneticisiyle bağımlılık eklenir, sonra yapılandırma dosyası oluşturulur. Kurulum tamamlandığında <code>npx kutu merhaba</code> komutu çalışır ve doğrulama mesajı yazdırır.</p>
+        <h2 id="install">1. Bağımlılığı ekleyin</h2>
+        <p>Proje dizininde aşağıdaki komutu çalıştırın. Paket yöneticisi sürüm aralığını kendisi çözer, bu yüzden elle sürüm yazmanız gerekmez ve kilit dosyası güncellenir.</p>
+        <pre><code class="language-bash">npm install kutu
+npx kutu merhaba</code></pre>
+        <h2 id="config">2. Yapılandırma</h2>
+        <p>Kök dizinde <code>kutu.config.json</code> dosyası oluşturun. Aşağıdaki alanların tamamı isteğe bağlıdır; boş bırakılan alanlar varsayılan değeri alır ve çalışma zamanı hatası üretmez.</p>
+        <pre><code class="language-js">const kutu = require('kutu');
+kutu.ayarla({
+  dil: 'tr',
+  onbellek: true
+});</code></pre>
+        <h3>Alanlar</h3>
+        <table>
+          <thead>
+            <tr><th>Alan</th><th>Tür</th><th>Varsayılan</th><th>Açıklama</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>dil</td><td>string</td><td>en</td><td>Arayüz dili</td></tr>
+            <tr><td>onbellek</td><td>boolean</td><td>true</td><td>Yanıtları önbelleğe alır</td></tr>
+            <tr><td>tavan</td><td>number</td><td>100</td><td>Eşzamanlı istek sınırı</td></tr>
+          </tbody>
+        </table>
+        <h2 id="api">3. Sonraki adımlar</h2>
+        <p>Kurulum bittiğinde <a href="/docs/api">API referansına</a> bakın veya <a href="https://example.org/ornekler">örnekleri</a> inceleyin. Sorun yaşarsanız sorun giderme sayfası yol gösterir.</p>
+      </article>
+    </main>
+    <div class="related-posts">
+      <h3>İlgili yazılar</h3>
+      <ul>
+        <li><a href="/blog/a">Sürüm notları 2.0</a></li>
+        <li><a href="/blog/b">Performans ipuçları</a></li>
+      </ul>
+    </div>
+  </div>
+  <footer class="site-footer">
+    <p>© 2026 Kütüphane A.Ş. Tüm hakları saklıdır. Gizlilik · Şartlar · Çerez politikası</p>
+  </footer>
+</body>
+</html>

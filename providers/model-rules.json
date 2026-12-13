@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 1,
+  "revision": 4,
+  "note": "reMona yerleşik model kuralları: model → model-api → provider-site → template-model → provider-model. Sonra gelen öncekini OVERLAY eder; `map` alanları Restricted CEL dilindedir (providers/model-rules.js).",
+  "rules": [
+    {
+      "type": "model",
+      "note": "reMona Free: 128K bağlam · 16K çıktı.",
+      "modelMatch": ".*remona-free.*",
+      "config": {
+        "properties": {
+          "contextWindow": 131072,
+          "inputFormat": {
+            "supportsImage": false,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "maxOutputTokens": {
+            "max": 16384
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Lite: 128K bağlam · 32K çıktı · efor disabled/low/high.",
+      "modelMatch": ".*remona-lite.*",
+      "config": {
+        "properties": {
+          "contextWindow": 131072,
+          "inputFormat": {
+            "supportsImage": false,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "disabled",
+              "low",
+              "high"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 32768
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Fast: 256K bağlam · 64K çıktı · efor disabled/low/medium/high.",
+      "modelMatch": ".*remona-fast.*",
+      "config": {
+        "properties": {
+          "contextWindow": 262144,
+          "inputFormat": {
+            "supportsImage": false,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "disabled",
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 65536
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Reason Mini: 256K bağlam · 64K çıktı · efor low/medium/high.",
+      "modelMatch": ".*remona-reason-mini.*",
+      "config": {
+        "properties": {
+          "contextWindow": 262144,
+          "inputFormat": {
+            "supportsImage": false,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 65536
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Code Fast: 256K bağlam · 64K çıktı · efor disabled/low/high.",
+      "modelMatch": ".*remona-code-fast.*",
+      "config": {
+        "properties": {
+          "contextWindow": 262144,
+          "inputFormat": {
+            "supportsImage": false,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "disabled",
+              "low",
+              "high"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 65536
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Vision Fast: 256K bağlam · 32K çıktı · görsel destekli.",
+      "modelMatch": ".*remona-vision-fast.*",
+      "config": {
+        "properties": {
+          "contextWindow": 262144,
+          "supportsPdf": false,
+          "inputFormat": {
+            "supportsImage": true,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "maxOutputTokens": {
+            "max": 32768
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Pro: 1M bağlam · 128K çıktı · efor low/high/max.",
+      "modelMatch": ".*remona-pro(?:-v1)?.*",
+      "config": {
+        "properties": {
+          "contextWindow": 1000000,
+          "inputFormat": {
+            "supportsImage": false,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "low",
+              "high",
+              "max"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 128000
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Reason: 1M bağlam · 64K çıktı · efor disabled/low/high/max.",
+      "modelMatch": ".*remona-reason",
+      "config": {
+        "properties": {
+          "contextWindow": 1000000,
+          "inputFormat": {
+            "supportsImage": false,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "disabled",
+              "low",
+              "high",
+              "max"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 64000
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Code: 400K bağlam · 128K çıktı · efor low/medium/high.",
+      "modelMatch": ".*remona-code",
+      "config": {
+        "properties": {
+          "contextWindow": 400000,
+          "inputFormat": {
+            "supportsImage": false,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 128000
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Vision: 1M bağlam · 64K çıktı · görsel + PDF + JSON şema.",
+      "modelMatch": ".*remona-vision",
+      "config": {
+        "properties": {
+          "contextWindow": 1000000,
+          "supportsPdf": true,
+          "supportsJsonSchemaOutput": true,
+          "inputFormat": {
+            "supportsImage": true,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "maxOutputTokens": {
+            "max": 65536
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Ultra: 1M bağlam · 64K çıktı · efor low/high/max.",
+      "modelMatch": ".*remona-ultra.*",
+      "config": {
+        "properties": {
+          "contextWindow": 1000000,
+          "inputFormat": {
+            "supportsImage": true,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "low",
+              "high",
+              "max"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 64000
+          }
+        }
+      }
+    },
+    {
+      "type": "model",
+      "note": "reMona Max: 1.05M bağlam · 128K çıktı · efor low/medium/high.",
+      "modelMatch": ".*remona-max.*",
+      "config": {
+        "properties": {
+          "contextWindow": 1050000,
+          "inputFormat": {
+            "supportsImage": true,
+            "supportsVideo": false
+          }
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "maxOutputTokens": {
+            "max": 128000
+          }
+        }
+      }
+    },
+    {
+      "type": "model-api",
+      "note": "anthropic-messages üzerinden gelen modeller: efor → thinking + output_config.effort ('enabled' seviyesi 'high' olarak eşlenir).",
+      "modelMatch": ".*",
+      "apiTypeMatch": "anthropic-messages",
+      "config": {
+        "optionSpecs": {
+          "reasoningLevel": {
+            "map": "reasoningLevel == \"disabled\"\n  ? {\n      \"thinking\": {\n        \"type\": \"disabled\"\n      }\n    }\n  : {\n      \"thinking\": {\n        \"type\": \"adaptive\"\n      },\n      \"output_config\": {\n        \"effort\": reasoningLevel == \"enabled\" ? \"high\" : reasoningLevel\n      }\n    }"
+          },
+          "maxOutputTokens": {
+            "map": "{ \"max_tokens\": maxOutputTokens }"
+          }
+        }
+      }
+    },
+    {
+      "type": "model-api",
+      "note": "reMona Reason/Ultra konuşma ortasında system mesajını kabul eder.",
+      "modelMatch": ".*remona-(?:reason|ultra).*",
+      "apiTypeMatch": "anthropic-messages",
+      "config": {
+        "properties": {
+          "supportsMidConversationSystem": true
+        }
+      }
+    },
+    {
+      "type": "model-api",
+      "note": "openai-chat-completions: efor → reasoning_effort, çıktı tavanı → max_tokens.",
+      "modelMatch": ".*",
+      "apiTypeMatch": "openai-chat-completions",
+      "config": {
+        "optionSpecs": {
+          "reasoningLevel": {
+            "map": "{ \"reasoning_effort\": reasoningLevel }"
+          },
+          "maxOutputTokens": {
+            "map": "{ \"max_tokens\": maxOutputTokens }"
+          }
+        }
+      }
+    },
+    {
+      "type": "model-api",
+      "note": "openai-responses: çıktı tavanı alanı max_output_tokens.",
+      "modelMatch": ".*",
+      "apiTypeMatch": "openai-responses",
+      "config": {
+        "optionSpecs": {
+          "maxOutputTokens": {
+            "map": "{ \"max_output_tokens\": maxOutputTokens }"
+          },
+          "reasoningLevel": {
+            "map": "{ \"reasoning\": { \"effort\": reasoningLevel } }"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,170 @@
+# reMona — macOS kurulum dosyası (dmg + zip) üretimi.
+#
+# ── NEDEN CI (ölçüldü, 18.10.2026) ────────────────────────────────────────────
+# electron-builder mac hedefini YALNIZCA macOS üzerinde üretir. Windows'ta
+# denendi, hata şu (electron-builder 26):
+#   ⨯ Build for macOS is supported only on macOS, please see
+#     https://electron.build/multi-platform-build
+# Bu, `--mac dir` (yalnız .app) için de geçerlidir. Windows'ta iki bağımsız
+# engel daha var:
+#   · Sembolik bağ yetkisi yok (Yönetici ya da Geliştirici Modu gerekir).
+#     @electron/packager tam bu yüzden mac'i ATLAR:
+#     "Cannot create symlinks (on Windows hosts, it requires admin privileges);
+#      skipping darwin platform" — .app içindeki Framework bağları kurulamaz.
+#   · DMG'yi yazan `hdiutil` yalnız macOS'ta bulunur.
+# Yani mac paketi Windows'ta ÜRETİLEMEZ; macOS koşucusu tek yoldur.
+#
+# ── BU DOSYA NEREDE OLMALI ────────────────────────────────────────────────────
+# GitHub yalnız depoda `<kök>/.github/workflows/*.yml` dosyalarını çalıştırır.
+# Bu dosya bir alt dizinde kalırsa iş akışı HİÇ tetiklenmez — sessiz bir
+# başarısızlık. Aşağıdaki "Uygulama dizinini çöz" adımı, uygulamanın kökte ya
+# da alt dizinde (bu monorepo: desktop/) olmasına göre yolu kendisi bulur; iki
+# yerleşim de çalışır.
+#
+# ── MİMARİ ────────────────────────────────────────────────────────────────────
+# Her mimari KENDİ ana makinesinde derlenir: arm64 → macos-15, x64 →
+# macos-15-intel. Bugün pakete native modül girmiyor (ölçüldü: app.asar'da
+# node_modules yok, seed/ platform-nötr — 0 ikili), yani tek koşucuda iki
+# mimari de üretilebilirdi; ama bir gün bir bağımlılık yerel ikili getirirse
+# çapraz derleme yanlış mimariyi sessizce paketler. Ayrı koşucu bunu yapısal
+# olarak imkânsız kılar. Doğrulayıcı da her paketin Mach-O mimarisini beklenen
+# mimariyle karşılaştırır (tools/mac-pkg-verify.mjs).
+# KOŞUCU TAZELİĞİ: `macos-13` 12.2025'te emekliye ayrıldı; Intel için geçerli
+# etiket `macos-15-intel` (Ağustos 2027'ye kadar). tools/mac-check.mjs koşucu
+# etiketlerini denetler, böylece emekli bir etiket sessizce kalmaz.
+#
+# ── İMZA durumu ───────────────────────────────────────────────────────────────
+# Bu iş akışı İMZASIZ (ad-hoc) paket üretir. Sertleştirilmiş çalışma zamanı
+# (hardenedRuntime) ve yetkiler (build/entitlements.mac.plist) yine de uygulanır
+# — uygulama imzasız da çalışır; yalnız başka bir Mac'e indirilince Gatekeeper
+# "doğrulanamayan geliştirici" uyarısı verir. Notarizasyon için Apple Developer
+# kimliği gerekir; adımlar docs/MAC-KURULUM.md'de.
+name: macOS paketleme
+
+on:
+  push:
+    tags: ['v*']
+    # Ana dala DOKUNMADAN denemek için: dalı `ci/...` ya da `macos/...` diye
+    # adlandırıp gönderin; iş akışı kendiliğinden koşar ve artefakt çıkarır.
+    # (Yerel ağaç main'in 31 commit ilerisinde olduğu için `workflow_dispatch`
+    # için önce varsayılan dala göndermek gerekirdi; bu tetikleyici o adımı
+    # tamamen kaldırır.)
+    branches: ['ci/**', 'macos/**']
+  workflow_dispatch:
+  # Haftalık koşu: taze bir dmg çıkmazsa (bağımlılık dönüşü, Electron sürümü)
+  # kırılmanın sessizce kalmadığını görürüz.
+  schedule:
+    - cron: '0 6 * * 1'   # pazartesi 06:00 UTC
+
+jobs:
+  macos:
+    name: dmg + zip (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15          # Apple Silicon
+            arch: arm64
+            script: build:mac:arm64
+          - runner: macos-15-intel    # Intel
+            arch: x64
+            script: build:mac:x64
+    env:
+      # İmza keşfi kapalı: kimlik yokken electron-builder "no identity" diye
+      # başarısız olmak yerine paketi imzasız (ad-hoc) üretir.
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      # Uygulama kökte (kendi deposu olan bir reMona) ya da alt dizinde
+      # (bu monorepo: desktop/). Tek doğruluk kaynağı package.json.
+      # Bulunamazsa İŞ AKIŞI burada durur; sonraki adımlarda npm ci'nin
+      # "package.json yok" hatasıyla değil, net bir mesajla düşer.
+      - name: Uygulama dizinini çöz
+        run: |
+          set -euo pipefail
+          if [ -f package.json ] && grep -q '"electron-builder"' package.json; then
+            APP_DIR="."
+          elif [ -f desktop/package.json ]; then
+            APP_DIR="desktop"
+          else
+            echo "::error::reMona package.json bulunamadı (depo kökü ya da desktop/ bekleniyordu)"
+            exit 1
+          fi
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+          echo "Uygulama dizini: $APP_DIR"
+
+      - name: Node kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Bağımlılıkları kur
+        working-directory: ${{ env.APP_DIR }}
+        run: npm ci
+
+      - name: Taşınabilirlik denetimi
+        working-directory: ${{ env.APP_DIR }}
+        run: node tools/mac-check.mjs
+
+      - name: Sürüm bilgisini yaz
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$VERSION" = "$GITHUB_REF_NAME" ]; then
+            VERSION="$(node -p "require('./package.json').version")"
+          fi
+          VERSION="$VERSION" node -e "
+            const fs = require('fs');
+            const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            p.version = process.env.VERSION;
+            fs.writeFileSync('package.json', JSON.stringify(p, null, 2));
+          "
+          echo "Sürüm: $VERSION"
+
+      # `dir` hızlı bir duman testidir: .app iskeleti gerçekten kurulabiliyor mu?
+      # dmg/zip'ten önce koşar; hata burada yakalanınca uzun paketlemeyi beklemek
+      # gerekmez. Mimari AÇIKÇA verilir: dizin adı (mac-arm64/mac-x64) ona göre
+      # oluşur ve doğrulayıcı ile doğru mimariyi karşılaştırabilir.
+      - name: Paketle (.app hızlı denetim)
+        working-directory: ${{ env.APP_DIR }}
+        run: npx electron-builder --mac dir --${{ matrix.arch }}
+
+      - name: İçerik denetimi
+        working-directory: ${{ env.APP_DIR }}
+        run: node tools/mac-pkg-verify.mjs
+
+      - name: Paketle (dmg + zip)
+        working-directory: ${{ env.APP_DIR }}
+        run: npm run ${{ matrix.script }}
+
+      # Çıktılar depo KÖKÜNDE toplanır: upload-artifact için yol sabit kalsın,
+      # uygulamanın alt dizinde olması artefakt yolunu bozmasın.
+      - name: Çıktıları doğrula ve topla
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/out-mac"
+          find "$APP_DIR/dist" -maxdepth 1 \( -name '*.dmg' -o -name '*.zip' \) \
+            -exec cp {} "$GITHUB_WORKSPACE/out-mac/" \;
+          ls -la "$GITHUB_WORKSPACE/out-mac"
+          # Hiç çıktı yoksa bu adım sessizce "başarılı" geçmesin: asıl kural
+          # "if-no-files-found: error"a güveniyordu, o da yalnız dizinin
+          # kendisine bakar.
+          if [ -z "$(ls -A "$GITHUB_WORKSPACE/out-mac")" ]; then
+            echo "::error::dmg/zip üretilmedi — dist/ içeriği:"
+            ls -la "$APP_DIR/dist" || true
+            exit 1
+          fi
+
+      - name: dmg + zip yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: reMona-macos-${{ matrix.arch }}-${{ github.sha }}
+          path: out-mac/
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,18 @@
+{
+  "kind": "edit",
+  "task": "pick() gövdesini for döngüsü yerine Object.fromEntries ile yeniden yaz (davranış aynı).",
+  "edits": [
+    {
+      "path": "pick.js",
+      "op": "replace",
+      "find": "  const out = {};\n  for (const k of keys) {\n    if (obj[k] != null) out[k] = obj[k];\n  }\n  return out;",
+      "replace": "  return Object.fromEntries(keys.filter((k) => obj[k] != null).map((k) => [k, obj[k]]));"
+    }
+  ],
+  "expect": {
+    "files": {
+      "pick.js": "function pick(obj, keys) {\n  return Object.fromEntries(keys.filter((k) => obj[k] != null).map((k) => [k, obj[k]]));\n}\n\nmodule.exports = { pick };\n"
+    }
+  },
+  "notes": "Çok satırlı gövde: ada göre değil içeriğe göre eşleşir."
+}

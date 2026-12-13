@@ -1,0 +1,18 @@
+{
+  "kind": "edit",
+  "task": "calc.js içindeki döngü bir fazla dönüyor (<= yerine <). Hatayı düzelt.",
+  "edits": [
+    {
+      "path": "calc.js",
+      "op": "replace",
+      "find": "for (let i = 0; i <= list.length; i++) {",
+      "replace": "for (let i = 0; i < list.length; i++) {"
+    }
+  ],
+  "expect": {
+    "files": {
+      "calc.js": "function sumAll(list) {\n  let total = 0;\n  for (let i = 0; i < list.length; i++) {\n    total += list[i] || 0;\n  }\n  return total;\n}\n\nmodule.exports = { sumAll };\n"
+    }
+  },
+  "notes": "Sınır hatası: klasik off-by-one. Düzeltme tek karakter."
+}

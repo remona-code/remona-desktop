@@ -1,0 +1,28 @@
+{
+  "kind": "decision",
+  "task": "Hiç dosya yazılmadan \"düzelttim\" diyen özet kanıtsız sayılmalı.",
+  "probe": {
+    "module": "critic",
+    "fn": "audit",
+    "args": [
+      {
+        "summary": "Hatayı düzelttim.",
+        "toolCalls": [
+          {
+            "name": "read_file",
+            "status": "ok",
+            "args": {
+              "path": "a.js"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "result": {
+      "verdict": "fail"
+    }
+  },
+  "notes": "B17 kanıt denetiminin çekirdek kararı."
+}

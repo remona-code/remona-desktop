@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Kutu 2.4 — API Referansı</title></head>
+<body>
+  <div class="header-wrap"><nav><a href="/docs">Docs</a><a href="/docs/2.4">2.4</a><a href="/docs/2.3">2.3</a></nav></div>
+  <main>
+    <article class="api-reference reference-content">
+      <h1>Kutu 2.4 — API Referansı</h1>
+      <p>Bu tablo, istemci yapılandırmasında kullanılabilen alanları ve her alanın kabul ettiği değer aralığını listeler. Değerler çalışma zamanında doğrulanır ve aralık dışı değerler başlatma hatası üretir.</p>
+      <h2>Yapılandırma alanları</h2>
+      <table>
+        <thead>
+          <tr><th>Alan</th><th>Tür</th><th>Varsayılan</th><th>Aralık</th><th>Açıklama</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>zamanAsimi</td><td>sayı</td><td>15000</td><td>1000–60000</td><td>İstek zaman aşımı (ms)</td></tr>
+          <tr><td>yenidenDeneme</td><td>sayı</td><td>3</td><td>0–10</td><td>Başarısız istekte deneme sayısı</td></tr>
+          <tr><td>esZamanlilik</td><td>sayı</td><td>4</td><td>1–16</td><td>Aynı anda açık istek sayısı</td></tr>
+          <tr><td>onbellek</td><td>mantıksal</td><td>doğru</td><td>doğru/yanlış</td><td>Yanıtları önbelleğe alır</td></tr>
+          <tr><td>kullaniciAjan</td><td>metin</td><td>kutu/2.4</td><td>1–200 karakter</td><td>HTTP başlığına yazılır</td></tr>
+          <tr><td>guvenliMod</td><td>mantıksal</td><td>yanlış</td><td>doğru/yanlış</td><td>Yalnız HTTPS'e izin verir</td></tr>
+        </tbody>
+      </table>
+      <h2>Notlar</h2>
+      <ul>
+        <li><code>zamanAsimi</code> değeri saniye değil milisaniyedir; kısa değerler erken iptal üretir.</li>
+        <li><code>esZamanlilik</code> arttıkça bellek kullanımı da artar; sunucu sınırını aşmayın.</li>
+      </ul>
+      <p>Sütun sayısı ve satır sırası korunmalıdır, aksi hâlde model alan-değer eşleşmesini karıştırır ve yanlış yapılandırma önerir. Bu yüzden tablo çıktısı düz metne değil, hücre sınırlarını koruyan bir biçime çevrilir.</p>
+      <h3>Hata kodları</h3>
+      <table>
+        <tr><th>Kod</th><th>Anlam</th></tr>
+        <tr><td>E1001</td><td>Alan adı tanınmadı</td></tr>
+        <tr><td>E1002</td><td>Değer aralık dışında</td></tr>
+        <tr><td>E1003</td><td>Zorunlu alan boş</td></tr>
+      </table>
+    </article>
+  </main>
+</body>
+</html>

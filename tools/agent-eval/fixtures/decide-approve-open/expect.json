@@ -1,0 +1,24 @@
+{
+  "kind": "decision",
+  "task": "Düzenlemeler kategorisi açıkken write_file onay sormadan geçmeli.",
+  "probe": {
+    "module": "approvecat",
+    "fn": "autoApprove",
+    "args": [
+      {
+        "tool": "write_file",
+        "effect": "ask",
+        "settings": {
+          "edits": true
+        }
+      }
+    ]
+  },
+  "expect": {
+    "result": {
+      "effect": "allow",
+      "auto": true
+    }
+  },
+  "notes": "Kategori anahtarının olumlu yolu."
+}

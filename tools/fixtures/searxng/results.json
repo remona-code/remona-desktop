@@ -1,0 +1,47 @@
+{
+  "query": "electron contextBridge hata",
+  "number_of_results": 5,
+  "results": [
+    {
+      "url": "https://www.electronjs.org/docs/latest/api/context-bridge",
+      "title": "contextBridge | Electron",
+      "content": "Expose <b>safe</b> APIs from your preload script to the renderer process. Use contextBridge.exposeInMainWorld to attach a value to window.",
+      "engine": "google",
+      "publishedDate": null,
+      "score": 4.2
+    },
+    {
+      "url": "https://stackoverflow.com/questions/55164360/electron-contextbridge-not-working",
+      "title": "Electron contextBridge not working &amp; returns undefined",
+      "content": "<p>The preload path must be absolute. Also check that contextIsolation is enabled and sandbox is off.</p>",
+      "engine": "stackoverflow",
+      "publishedDate": "2024-03-11T10:12:00Z",
+      "score": 3.4
+    },
+    {
+      "url": "https://github.com/electron/electron/issues/28876",
+      "title": "contextBridge and ipcRenderer",
+      "content": "Tracked issue about exposing ipcRenderer through the bridge with a frozen API surface.",
+      "engine": "github",
+      "publishedDate": null,
+      "score": 2.1
+    },
+    {
+      "url": "",
+      "title": "Başlıksız ve adressiz kayıt",
+      "content": "Bu kayıt bozuk geldi (url yok) ve listeye girmemeli.",
+      "engine": "bozuk",
+      "score": 0.1
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage",
+      "title": "Window.postMessage() - Web APIs",
+      "content": "Alternative messaging channel; structured clone applies to the payload.",
+      "engine": "duckduckgo",
+      "score": 1.8
+    }
+  ],
+  "answers": [],
+  "infoboxes": [],
+  "suggestions": []
+}

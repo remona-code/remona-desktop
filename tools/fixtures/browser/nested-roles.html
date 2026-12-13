@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>nested-roles — iç içe roller</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; }
+  .box { border: 1px solid #ccc; padding: 8px; margin: 8px 0; }
+</style>
+</head>
+<body>
+<!-- P1/P2 fixture: iç içe rol sarmalayıcıları.
+     Beklenen: <a><span role=button> ve <div role=button><button> ağaçta
+     ebeveyn-çocuk olarak görünür; tıklanabilir çocuk KAYBOLMAZ. -->
+<h1>İç içe roller</h1>
+
+<div class="box">
+  <a href="/hesap" id="link-wrap"><span role="button" id="span-btn">Hesabım</span></a>
+</div>
+
+<div class="box">
+  <div role="button" id="div-btn" tabindex="0">
+    <button type="button" id="inner-btn">Sepete ekle</button>
+  </div>
+</div>
+
+<form aria-label="Giriş" id="login">
+  <label for="email">E-posta</label>
+  <input id="email" name="email" type="email" required placeholder="ornek@site.com">
+
+  <label for="pw">Parola</label>
+  <input id="pw" name="password" type="password" required>
+
+  <label for="plan">Plan</label>
+  <select id="plan" name="plan" aria-required="true">
+    <option value="1">Basic</option>
+    <option value="2">Pro</option>
+    <option value="3">Team</option>
+    <option value="4">Enterprise</option>
+  </select>
+
+  <button type="submit" id="submit">Giriş yap</button>
+</form>
+
+<div role="tablist" aria-label="Bölümler">
+  <div role="tab" aria-selected="true" tabindex="0" id="tab1">Genel</div>
+  <div role="tab" aria-selected="false" tabindex="0" id="tab2">Detay</div>
+</div>
+
+<div class="box" id="accordion">
+  <button type="button" id="acc-a" aria-expanded="true" aria-controls="acc-a-body">Açık bölüm</button>
+  <div id="acc-a-body">Bu bölüm açık.</div>
+  <button type="button" id="acc-b" aria-expanded="false" aria-controls="acc-b-body">Kapalı bölüm</button>
+  <div id="acc-b-body" hidden>Bu bölüm kapalı.</div>
+</div>
+
+<input type="checkbox" id="chk" checked>
+<label for="chk">Beni hatırla</label>
+
+<button type="button" id="disabled-btn" disabled>Pasif düğme</button>
+</body>
+</html>

@@ -1,0 +1,2442 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <!-- CSP: betik yalnız kendi dosyalarımızdan (satır içi/eval yok), nesne
+       eklentileri (object/embed), <base> ve form gönderimi tamamen kapalı.
+       Ağ erişimi yalnız renderer'ın kendi istekleri için serbest bırakılır
+       (sağlayıcı çağrıları ana süreçteki ağ geçidinden geçer). -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src http: https:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>reMona</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- macOS'e özel pencere kromu (trafik ışıkları için sol boşluk). Kurallar
+       <html data-os="darwin"> ile açılır; diğer platformlarda eşleşmez. -->
+  <link rel="stylesheet" href="mac.css" />
+</head>
+<body>
+
+<!-- ───────────────────── açılış (yükleme) katmanı ─────────────────────
+     Yalnız marka görünür: işaret (halka + hâle) ve kelime markası, sakin bir
+     animasyonla. Hazırlık (bağlantılar, model listeleri) arkada yürür ve
+     bitince katman kapanır; dizi uzarsa altta "Beklemeden aç" belirir
+     (app.js → initBoot). Adım/günlük metni çizilmez — durum yine
+     window.remona.bootState() ile okunur. -->
+<div id="boot" class="boot">
+  <div class="boot-inner">
+    <div class="boot-orb">
+      <span class="boot-ring" aria-hidden="true"></span>
+      <span class="boot-ring boot-ring-2" aria-hidden="true"></span>
+      <span class="boot-mark" data-icon="mark" data-icon-size="56"></span>
+    </div>
+    <div class="boot-logo">reMona</div>
+  </div>
+  <button id="bootSkip" class="btn-ghost boot-skip" type="button" hidden>Beklemeden aç</button>
+  <div class="boot-status" role="status" aria-live="polite">reMona başlatılıyor…</div>
+</div>
+
+<div id="app">
+
+  <!-- ───────────────────────── başlık çubuğu ───────────────────────── -->
+  <header id="titlebar">
+    <div class="tb-left">
+      <div class="brand"><span class="brand-mark" data-icon="mark" data-icon-size="22"></span><span class="brand-name">reMona</span></div>
+      <!-- Sohbet başlığı çubukta: tek satır, tek çerçeve (sade navbar) -->
+      <div id="chatHeader" class="tb-chat" hidden>
+        <button id="btnTitle" class="chat-title" title="Yeniden adlandırmak için tıkla" aria-label="Sohbet başlığını yeniden adlandır">Yeni sohbet</button>
+        <span id="modeBadge" class="mode-badge">Sohbet</span>
+        <div class="tb-menu-wrap">
+          <button id="btnHeaderMenu" class="icon-btn" title="Sohbet menüsü" aria-label="Sohbet menüsü">
+            <span data-icon="more" data-icon-size="16"></span>
+          </button>
+          <!-- Sohbet (görev) menüsü — reMona düzeni: görev işlemleri | yol &
+               kopyalama | dışa aktarma/ayna | gidişat | bildir | sil.
+               Ayraçlar (.menu-sep) tarama kolaylığı içindir; gruplar arasında
+               davranış farkı yoktur. -->
+          <div id="headerMenu" class="menu" role="menu" aria-label="Uygulama menüsü" hidden>
+            <button data-act="pin">Pinle</button>
+            <button data-act="rename">Yeniden adlandır</button>
+            <button data-act="fork">Buradan dal oluştur</button>
+            <button data-act="archive">Arşivle</button>
+            <button data-act="unread">Okunmadı olarak işaretle</button>
+            <div class="menu-sep" aria-hidden="true"></div>
+            <button data-act="openWs" hidden>Explorer'da aç</button>
+            <button data-act="copyPath">Yolu kopyala</button>
+            <button data-act="openData">Veri klasörünü aç</button>
+            <button data-act="openLogs">Günlük klasörünü aç</button>
+            <button data-act="copyId">Oturum kimliğini kopyala</button>
+            <div class="menu-sep" aria-hidden="true"></div>
+            <button data-act="move">Projeye taşı…</button>
+            <button data-act="copy">JSON olarak kopyala</button>
+            <button data-act="export">JSON olarak indir</button>
+            <button data-act="exportMd">Markdown olarak indir</button>
+            <div class="menu-sep" aria-hidden="true"></div>
+            <button data-act="trajectory">Model gidişatını görüntüle</button>
+            <div class="menu-sep" aria-hidden="true"></div>
+            <button data-act="report">Sorun bildir</button>
+            <button data-act="delete" class="danger">Sohbeti sil</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tb-right">
+      <!-- Üst çubukta MODEL SEÇİMİ/AD YOK (tek yer: bestecideki çalıştırma
+           rozeti → #btnRunCfg). Bağlantı durumu için başlıkta rozet de YOK:
+           durum yalnız bağlantı koptuğunda çıkan bantla ve Ayarlar → Model
+           ayarları'nda anlatılır. -->
+      <!-- Üst çubuk araç kümesi (reMona düzeni): klasör (çalışma alanını aç /
+           uygulamada aç), paylaş-dışa aktar, yardım, terminal. Hepsi menü ya
+           da modal açar — yeni yüzey eklemez (aşamalı açıklama). -->
+      <div class="tb-pop">
+        <button id="btnFolder" class="icon-btn" title="Çalışma alanı klasörü — aç ya da uygulamada aç" aria-label="Çalışma alanı klasörü" aria-haspopup="true" aria-expanded="false" data-icon="folder" data-icon-size="16"></button>
+        <div id="folderMenu" class="menu tb-menu" role="menu" aria-label="Çalışma alanı klasörü" hidden>
+          <!-- Çalışma alanı kartı (reMona oturum popover'ı): ad + tam yol +
+               son etkinlik + git dalı; altında eylemler. -->
+          <div class="tb-info" id="folderInfo">
+            <div class="tb-info-row"><b id="folderInfoName">klasör seçilmedi</b></div>
+            <div class="tb-info-path" id="folderInfoPath">—</div>
+            <div class="tb-info-row"><span id="folderInfoWhen">—</span></div>
+            <div class="tb-info-row" id="folderInfoBranchRow"><span id="folderInfoBranch">—</span></div>
+          </div>
+          <button data-tb="reveal">Explorer'da aç</button>
+          <button data-tb="vscode">VS Code'da aç</button>
+          <button data-tb="copypath">Yolu kopyala</button>
+          <button data-tb="pick">Klasör seç…</button>
+        </div>
+      </div>
+      <div class="tb-pop">
+        <button id="btnShare" class="icon-btn" title="Dışa aktar — Markdown · JSON" aria-label="Dışa aktar" aria-haspopup="true" aria-expanded="false" data-icon="upload" data-icon-size="16"></button>
+        <div id="shareMenu" class="menu tb-menu" role="menu" aria-label="Dışa aktar" hidden>
+          <button data-tb="exportMd">Markdown olarak indir</button>
+          <button data-tb="exportJson">JSON olarak indir</button>
+          <button data-tb="copyJson">JSON olarak kopyala</button>
+        </div>
+      </div>
+      <button id="btnHelp" class="icon-btn" title="Yardım — klavye kısayolları" aria-label="Yardım — klavye kısayolları" data-icon="help" data-icon-size="16"></button>
+      <button id="btnTerm" class="icon-btn" title="Terminal — bu sohbetin kabuğu, proje klasöründe (Ctrl+J)" aria-label="Terminal" aria-pressed="false" data-icon="terminal" data-icon-size="16"></button>
+      <button id="btnBrowser" class="icon-btn" title="Gömülü tarayıcı paneli (Ctrl+Shift+B)" aria-label="Gömülü tarayıcı paneli" data-icon="globe" data-icon-size="16"></button>
+      <button id="btnSidePane" class="icon-btn" title="Dosya yan paneli (Ctrl+Alt+B)" aria-label="Dosya yan paneli" data-icon="panel" data-icon-size="16"></button>
+      <button id="btnSettings" class="icon-btn" title="Ayarlar (Ctrl+,)" aria-label="Ayarlar" data-icon="gear" data-icon-size="17"></button>
+    </div>
+    <div class="tb-spacer"></div>
+  </header>
+
+  <div id="workspace">
+
+    <!-- ───────────────────────── sidebar ───────────────────────── -->
+    <aside id="sidebar">
+      <div class="side-top">
+        <!-- Ekran ayrımı (masaüstü tarzı): Sohbet ve Coder ayrı ekranlardır;
+             liste, boş durum ve yeni-sohbet akışı aktif ekrana göre çalışır. -->
+        <div class="screen-switch" id="screenSwitch" role="radiogroup" aria-label="Ekran">
+          <button class="ss-btn active" data-screen="chat" role="radio" aria-checked="true" title="Sohbet ekranı" aria-label="Sohbet ekranı">
+            <span data-icon="chat" data-icon-size="14"></span><span>Sohbet</span>
+          </button>
+          <button class="ss-btn" data-screen="agent" role="radio" aria-checked="false" title="Coder ekranı" aria-label="Coder ekranı">
+            <span data-icon="bolt" data-icon-size="14"></span><span>Coder</span>
+          </button>
+        </div>
+        <div class="new-row">
+          <button id="btnNewChat" class="btn-primary new-btn" title="Yeni sohbet (Ctrl+N)" aria-label="Yeni sohbet">
+            <span data-icon="plus" data-icon-size="15"></span>
+            <span id="newBtnLabel">Yeni sohbet</span>
+          </button>
+        </div>
+        <div class="search-wrap">
+          <span data-icon="search" data-icon-size="14"></span>
+          <input id="searchInput" placeholder="Ara…  (pin:, proje:)" aria-label="Sohbetlerde ara" spellcheck="false" />
+        </div>
+        <!-- reMona düzeni: Automations + Eklentiler bağlantıları.
+             İkisi de var olan yapıyı açar (ayırı bir "mağaza" servisi yoktur):
+             Automations → Ayarlar › Görevler (zamanlanmış istemler),
+             Eklentiler → Ayarlar › Eklentiler (çalışma alanı eklenti kodu). -->
+        <nav class="side-nav" aria-label="Bölümler">
+          <button id="btnAutomations" class="side-link" type="button" title="Zamanlanmış görevler" aria-label="Zamanlanmış görevler (Automations)">
+            <span data-icon="clock" data-icon-size="15"></span><span class="side-link-label">Otomasyonlar</span>
+          </button>
+          <button id="btnMarketplace" class="side-link" type="button" title="Çalışma alanı eklentileri" aria-label="Eklentiler (Plugin Marketplace)">
+            <span data-icon="plug" data-icon-size="15"></span><span class="side-link-label">Eklenti Mağazası</span>
+          </button>
+        </nav>
+      </div>
+
+      <div id="chatList" class="chat-list"></div>
+
+      <div class="side-bottom">
+        <!-- Güncelleme satırı: yalnız yeni sürüm varken/indirilirken görünür
+             (renderer/updater.js açar). Tıklayınca Ayarlar → Güncelleme. -->
+        <button id="updRow" class="upd-row" type="button" hidden
+                title="Yeni sürüm hazır — güncelleme ayarlarını aç" aria-label="Güncelleme ayarlarını aç">
+          <span class="upd-row-main">
+            <span id="updRowTitle" class="upd-row-title">Güncelleme hazır</span>
+            <span id="updRowSub" class="upd-row-sub dim"></span>
+          </span>
+          <span class="upd-row-go" aria-hidden="true">›</span>
+        </button>
+        <!-- reMona hesabı: uygulamanın ASIL bağlantısı. Giriş yokken marka
+             tonlu çağrı görünür; akış sürerken durum + "Vazgeç" yerini alır.
+             Ek sağlayıcılar burada anılmaz (Ayarlar → Model ayarları → Ek). -->
+        <div class="sa-auth">
+          <button id="saSignIn" class="sa-signin" type="button" title="reMona hesabıyla giriş yap (tarayıcıda onay)" aria-label="reMona hesabıyla giriş yap">
+            <span data-icon="mark" data-icon-size="15"></span>
+            <span class="sa-signin-label">reMona hesabıyla giriş yap</span>
+          </button>
+          <div id="saPending" class="sa-pending" hidden>
+            <span class="spinner sa-spin" aria-hidden="true"></span>
+            <span id="saPendingText" class="sa-pending-text">tarayıcıda giriş bekleniyor…</span>
+            <button id="saCancel" class="btn-ghost sa-cancel" type="button">Vazgeç</button>
+          </div>
+        </div>
+        <div class="side-account-wrap">
+          <button class="side-account" id="sideAccount" type="button"
+                  aria-haspopup="menu" aria-expanded="false" title="Hesap menüsü" aria-label="Hesap menüsü">
+            <span class="avatar avatar-mark" data-icon="mark" data-icon-size="24"></span>
+            <span class="sa-main">
+              <span id="saName">reMona hesabı</span>
+              <span id="saSub" class="dim">giriş yapılmadı</span>
+            </span>
+            <!-- Durum noktası: satır sınıflarını izler (giriş yok → soluk,
+                 akış sürüyor → nabız, bağlı → yeşil halka). -->
+            <span class="sa-dot" aria-hidden="true"></span>
+            <span class="sa-chev" aria-hidden="true">▾</span>
+          </button>
+          <!-- Hesap menüsü: reMona hesabı (giriş/çıkış/konsol/paket) + görünüm
+               (tema · arayüz modu) + uygulama girişleri. -->
+          <div id="accountMenu" class="menu account-menu" hidden role="menu" aria-label="Hesap">
+            <div class="am-acct">
+              <span class="am-av" data-icon="mark" data-icon-size="20"></span>
+              <span class="am-acct-main">
+                <span id="amAcctName">reMona hesabı</span>
+                <span id="amAcctSub" class="dim">giriş yapılmadı</span>
+              </span>
+            </div>
+            <div class="am-sec" id="amLoginSec">
+              <button data-am="login" id="amLogin" class="am-primary" role="menuitem">reMona hesabıyla giriş yap</button>
+            </div>
+            <div class="am-sec" id="amPlanSec" hidden>
+              <button data-am="plan" role="menuitem">Coder paketi ve kullanım</button>
+              <button data-am="console" role="menuitem">Hesabı yönet (konsol)</button>
+            </div>
+            <div class="am-sec">
+              <div class="am-sec-title">Görünüm</div>
+              <div class="am-row" role="group" aria-label="Tema">
+                <button data-am="theme" data-am-val="dark">Koyu</button>
+                <button data-am="theme" data-am-val="light">Açık</button>
+                <button data-am="theme" data-am-val="system">Sistem</button>
+              </div>
+              <div class="am-row" role="group" aria-label="Arayüz modu">
+                <button data-am="imode" data-am-val="coding">Kodlama</button>
+                <button data-am="imode" data-am-val="office">Ofis</button>
+              </div>
+            </div>
+            <div class="am-sec">
+              <button data-am="stats" role="menuitem">Kullanım istatistikleri</button>
+              <button data-am="settings" role="menuitem">Ayarlar…</button>
+            </div>
+            <!-- Çıkış EN SONDA ve ayrı bölümde (reMona "Disconnect" düzeni):
+                 yıkıcı eylem hesap eylemlerinin arasında durmaz. -->
+            <div class="am-sec" id="amLogoutSec" hidden>
+              <button data-am="logout" role="menuitem">Çıkış yap</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ───────────────────────── ana alan ───────────────────────── -->
+    <main id="main">
+
+      <!-- Alt ajan sohbeti açıkken görünen dönüş şeridi (renderChat doldurur) -->
+      <div id="subBanner" class="sub-banner" hidden></div>
+
+      <!-- Coder görev listesi: modelin `todo` aracından türeyen canlı panel
+           (app.js → renderTodoPanel). Liste yoksa gizli kalır. -->
+      <div id="todoPanel" class="todo-panel" hidden></div>
+
+      <!-- Tur gezgini (reMona v4-turn-navigator uyarlaması): mesaj alanının
+           SOLUNDA ince çentikler. Kaydırma kabının DIŞINDA durur ki içerikle
+           birlikte kaymasın; yalnız 2+ tur ve >=864px genişlikte görünür. -->
+      <div id="chatScroll" class="chat-scroll" hidden>
+        <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions text" hidden></div>
+        <nav id="turnNav" class="turn-nav" aria-label="Sohbet turları" title="Turlar — bir soruya atlamak için tıkla" hidden></nav>
+        <div id="turnTip" class="turn-tip" role="tooltip" hidden></div>
+      </div>
+
+      <div id="emptyState" class="empty">
+        <div class="empty-inner">
+          <span class="empty-mark" data-icon="mark" data-icon-size="44"></span>
+          <!-- kabuk düzeni: markanın hemen altında büyük başlık (kabuk oturum
+               adı). reMona'da etkin çalışma alanının adı yazılır. -->
+          <div class="empty-title" id="emptyTitle">reMona</div>
+          <!-- Kelime markası BURADA yok: üst çubukta zaten duruyor. Aynı ekranda
+               ikinci bir marka, tek birincil çağrı kuralını (DESIGN.md · parlaklık
+               bütçesi) bozuyordu. Giriş çağrısı da tektir: kenar çubuğundaki
+               #saSignIn; burada yalnız tek satır ipucu kalır. -->
+          <div class="empty-sub">Agent IDE — sohbetten kod görevlerine.<br>reMona hesabınızla giriş yapın; coder planı ana bağlantıdır.</div>
+          <div class="empty-cards">
+            <button class="empty-card" data-mode="chat">
+              <span class="ec-icon" data-icon="chat" data-icon-size="22"></span>
+              <b>Sohbet başlat</b>
+              <span>Sor, öğren, açıkla — sohbet modu</span>
+            </button>
+            <button class="empty-card" data-mode="agent">
+              <span class="ec-icon" data-icon="bolt" data-icon-size="22"></span>
+              <b>Coder görevi ver</b>
+              <span>Araçlarla çalışır: oku, yaz, komut çalıştır</span>
+            </button>
+          </div>
+          <div class="sample-row">
+            <button class="chip sample" data-mode="chat" data-text="bu projeyi 5 maddede anlat">bu projeyi 5 maddede anlat</button>
+            <button class="chip sample" data-mode="agent" data-text="README'yi oku ve eksikleri listele">README'yi oku, eksikleri listele</button>
+            <button class="chip sample" data-mode="agent" data-text="Go testlerini çalıştır ve hataları özetle">Go testlerini çalıştır, hataları özetle</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="offlineBanner" class="offline-banner" hidden>
+        <span data-icon="warn" data-icon-size="13"></span>
+        <span id="offlineText">reMona hesabı bağlı değil</span>
+        <span id="offlineUrl" class="mono dim"></span>
+        <span class="grow"></span>
+        <button id="btnRetry" class="btn-ghost">Yeniden dene</button>
+        <button id="btnOfflineLogin" class="btn-primary">Giriş yap</button>
+        <button id="btnOfflineSettings" class="btn-ghost">Ayarlar</button>
+      </div>
+
+      <div id="composer" class="composer" hidden>
+        <div class="composer-box">
+          <!-- Kuyruk şeridi koşu sırasında canlı bir yüzeydir: satır eklendiğinde
+               gören kullanıcı şeridi fark eder, ekran okuyucu kullanıcısı hiçbir
+               şey duymazdı. aria-live bunu kapatır (polite: akan yanıtı bölmez). -->
+          <div id="queueStrip" class="queue-strip" role="region" aria-label="Kuyruk" aria-live="polite" hidden></div>
+          <div id="attStrip" class="att-strip" role="group" aria-label="Eklenen dosyalar ve görseller" hidden></div>
+          <!-- Seçilen yetenekler: paletten eklenen eklenti/beceri çipleri.
+               Sohbetle yaşar (chat.caps) ve her turda modele not olarak gider;
+               × kaldırır. Palet açılmadan da görünür — seçim görünmez kalmasın. -->
+          <div id="capStrip" class="cap-strip" role="group" aria-label="Seçilen yetenekler" hidden></div>
+          <textarea id="input" rows="1" placeholder="reMona'ya bir şey sor…   (@ bağlam · / komutlar · $ beceriler)" aria-label="Mesaj veya görev metni" spellcheck="false"></textarea>
+          <div class="composer-toolbar">
+            <div id="composerExtras" class="ct-left" hidden>
+              <!-- Ekle (+) menüsü — reMona "+" yüzeyi: EKLE (görsel, dosya,
+                   hedef, iş akışı) + görevler bölümü; altta @ bağlam · / komut
+                   ipuçları ve süzgeç kutusu. Satırlar JS'te süzülür (attSearch). -->
+              <button id="btnAttach" class="chip att-chip" title="Ekle — görsel, dosya, hedef, iş akışı, görevler" aria-label="Ekle" aria-haspopup="true" aria-expanded="false">
+                <span data-icon="plus" data-icon-size="15"></span>
+              </button>
+              <!-- Ekle (+) menüsü — reMona "+" yüzeyi (2026-10-22 sürümü):
+                   üstte EKLE satırları, altında EKLENTİLER (kurulumla gelen
+                   paketler + çalışma alanı eklentileri, marka ikonlu tek satır
+                   açıklamayla), arama sırasında BECERİLER ve SOHBETLER.
+                   Alt şerit üç görünüm düğmesi (@ bağlam · / yetenekler ·
+                   $ beceriler) + arama kutusudur; seçilen satır besteciye
+                   yetenek çipi olarak düşer (chat.caps). -->
+              <div id="attMenu" class="menu att-menu" role="menu" aria-label="Yetenekler" hidden>
+                <div class="att-scroll">
+                  <div class="att-sec" data-sec="add" data-modes="context">EKLE</div>
+                  <button class="att-row" data-add="image" data-modes="context" data-hay="görsel resim image ekle yapıştır sürükle"><span class="att-ico" data-icon="image" data-icon-size="15"></span><span class="att-main"><b>Görseller</b><small>Görsel ekle — yapıştır, sürükle ya da seç</small></span></button>
+                  <button class="att-row" data-add="text" data-modes="context" data-hay="dosya metin bağlam context ekle"><span class="att-ico" data-icon="file" data-icon-size="15"></span><span class="att-main"><b>Dosya ekle (bağlam)</b><small>Metin dosyası göreve bağlam olarak gömülür</small></span></button>
+                  <button class="att-row" data-add="goal" data-modes="context" data-hay="hedef goal amaç görev"><span class="att-ico" data-icon="target" data-icon-size="15"></span><span class="att-main"><b>Hedef</b><small>Görevin hedefini sabitle — her turda modele hatırlatılır</small></span></button>
+                  <button class="att-row" data-add="workflow" data-modes="context" data-hay="iş akışı workflow şablon adım plan"><span class="att-ico" data-icon="flow" data-icon-size="15"></span><span class="att-main"><b>İş akışı</b><small>Adımlı çalışma şablonu ekle — keşif, plan, uygulama, doğrulama</small></span></button>
+                  <button class="att-row" data-add="imagegen" data-modes="context" data-hay="görsel üretimi image generation çizim resim modeli api"><span class="att-ico" data-icon="image" data-icon-size="15"></span><span class="att-main"><b>Görsel üretimi</b><small>AI görsel üretim aracını aç/kapat veya yapılandır</small></span></button>
+                  <div class="att-sec" data-sec="plugins" data-modes="plugins">EKLENTİLER</div>
+                  <div id="capPlugList" class="cap-list" data-modes="plugins">
+                    <div class="cap-loading dim">yetenekler yükleniyor…</div>
+                  </div>
+                  <div class="att-sec" data-sec="files" data-modes="context" data-onsearch="1" hidden>DOSYALAR</div>
+                  <div id="capFileList" class="cap-list" data-modes="context" data-onsearch="1" hidden></div>
+                  <div class="att-sec" data-sec="skills" data-modes="skills" data-onsearch="1" hidden>BECERİLER</div>
+                  <div id="capSkillList" class="cap-list" data-modes="skills" data-onsearch="1" hidden></div>
+                  <div class="att-sec" data-sec="chats" data-modes="context" data-onsearch="1" hidden>SOHBETLER</div>
+                  <div id="capChatList" class="cap-list" data-modes="context" data-onsearch="1" hidden></div>
+                  <div class="att-sec" data-sec="tasks" data-modes="tasks">GÖREVLER</div>
+                  <button class="att-row" data-add="automations" data-modes="tasks" data-hay="zamanlanmış görev automation eklenti"><span class="att-ico" data-icon="clock" data-icon-size="15"></span><span class="att-main"><b>Zamanlanmış görevler</b><small>Kendiliğinden koşan görevler (Ayarlar → Görevler)</small></span></button>
+                  <div class="att-empty dim" hidden>Eşleşen satır yok</div>
+                </div>
+                <div class="cap-foot">
+                  <div class="att-hints" role="group" aria-label="Yetenek görünümü">
+                    <button type="button" class="cap-mode" data-capmode="context" aria-pressed="false"><b>@</b> Bağlam</button>
+                    <button type="button" class="cap-mode" data-capmode="plugins" aria-pressed="false"><b>/</b> Yetenekler</button>
+                    <button type="button" class="cap-mode" data-capmode="skills" aria-pressed="false"><b>$</b> Beceriler</button>
+                  </div>
+                  <label class="att-search">
+                    <span data-icon="search" data-icon-size="13"></span>
+                    <input id="attSearch" placeholder="Eklenti, dosya ve sohbet ara…" aria-label="Eklenti, dosya ve sohbet ara" spellcheck="false" autocomplete="off" />
+                  </label>
+                </div>
+              </div>
+              <button id="btnPerm" class="chip perm-chip" data-perm="full" title="İzin modu — coder görevinin ne yapabileceğini sınırlandırır" aria-label="İzin modu" aria-haspopup="listbox" aria-expanded="false">
+                <span id="permIcon" data-icon="bolt" data-icon-size="13"></span><span id="permLabel">Full access</span><span class="perm-chev">▾</span>
+              </button>
+              <!-- İzin modu seçici: TEK seçimli bir liste (listbox). Satırlar
+                   reMona "Switch mode" listesiyle BİREBİR aynıdır — sıra, ad
+                   ve açıklama oradan gelir (reMona `Yr` + IntlProvider
+                   `mode.label.glm.*` / `mode.description.glm.*`):
+                     build   → bizde `ask`      "Değişiklikten önce sor"
+                     guarded → bizde `guarded`  "Otonom mod"
+                     plan    → bizde `plan`     "Plan modu"
+                     yolo    → bizde `full`     "Full access"
+                   reMona `edit` modu ("Edit automatically") listesinde YOKTUR
+                   ama geçerlidir; aynı şekilde bizim `build` modumuz da geçerli
+                   ama burada listelenmez. "Plan modu" satırı kendi başına
+                   plan→onay akışını açar — ayrı bir "önce planla" anahtarı
+                   YOKTUR (tek tıkla gir, tek tıkla çık). Menü kapanmadan önce
+                   seçili satır ✓ ile işaretlenir; ↑/↓/Home/End gezinir, Enter
+                   seçer. -->
+              <div id="permMenu" class="menu perm-menu" role="listbox" aria-label="İzin modu" hidden>
+                <button data-perm="ask" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="hand" data-icon-size="15"></span><span class="pm-main"><b>Değişiklikten önce sor</b><small>Her dosya değişikliğinden önce sorar</small></span></button>
+                <button data-perm="guarded" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="shield" data-icon-size="15"></span><span class="pm-main"><b>Otonom mod</b><small>Risk olduğunda sorar</small></span></button>
+                <button data-perm="plan" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="bulb" data-icon-size="15"></span><span class="pm-main"><b>Plan modu</b><small>Düzenlemeden önce kodu inceler ve plan sunar</small></span></button>
+                <button data-perm="full" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="shield-check" data-icon-size="15"></span><span class="pm-main"><b>Full access</b><small>Daha az onayla düzenler ve komut çalıştırır</small></span></button>
+              </div>
+              <!-- Plan işaretçisi (reMona `v4-composer-plan-marker`, birebir):
+                   plan modu AÇIKKEN mod çipinin hemen yanında ince bir ayraç ve
+                   "Plan" düğmesi görünür. Düğme planı kapatır (mod önceki izin
+                   moduna döner); başlık/aria reMona `chat.plan.removeMarker`
+                   metnidir. Fareyle üzerine gelince ampul → çarpı döner
+                   (reMona `group-hover/plan:hidden` davranışı). -->
+              <span id="planMarker" class="plan-marker" hidden>
+                <span class="plan-marker-sep" aria-hidden="true"></span>
+                <button id="btnPlanOff" class="chip plan-chip-off" type="button" aria-label="Sonraki gönderimden Plan'ı kaldır" title="Sonraki gönderimden Plan'ı kaldır">
+                  <span class="pm-bulb" data-icon="bulb" data-icon-size="14"></span><span class="pm-x" data-icon="x" data-icon-size="14"></span><span class="pm-text">Plan</span>
+                </button>
+              </span>
+              <button id="btnWs" class="chip ws-chip" title="Coder çalışma alanını seç" aria-label="Coder çalışma alanını seç">
+                <span data-icon="folder" data-icon-size="13"></span>
+                <span id="wsLabel">varsayılan</span>
+              </button>
+              <!-- Görev hedefi (Goal): Ekle → Hedef ile sabitlenir; her coder
+                   turunda görev metninin başına not olarak eklenir. -->
+              <button id="btnGoal" class="chip goal-chip" hidden title="Görev hedefi — düzenlemek için tıkla" aria-label="Görev hedefini düzenle">
+                <span data-icon="target" data-icon-size="13"></span>
+                <span id="goalLabel"></span>
+              </button>
+            <!-- Bilgisayar kullanımı rozeti: kapı açıkken görünür, tıklamak açar/
+                   kapatır. Modele verilen en geniş yetki olduğu için görünür
+                   olmalı — kullanıcı koşu sırasında da durdurabilmeli. -->
+              <button id="btnComputerUse" class="chip pc-chip" hidden aria-pressed="false"
+                      title="Bilgisayar kullanımı — ajan ekranı, fareyi ve klavyeyi denetleyebilir (yalnız Full access modunda)" aria-label="Bilgisayar kullanımı">
+                <span data-icon="monitor" data-icon-size="13"></span>
+                <span>bilgisayar</span>
+              </button>
+              <button id="btnImageGen" class="chip pc-chip" hidden aria-pressed="false"
+                      title="Görsel üretimi — ajan generate_image aracıyla görsel üretebilir (kapatmak için tıkla, sağ tık → ayarlar)" aria-label="Görsel üretimi">
+                <span data-icon="image" data-icon-size="13"></span>
+                <span>görsel</span>
+              </button>
+            </div>
+            <div class="ct-right">
+              <input id="attInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Görsel ekle" multiple hidden />
+              <input id="ctxInput" type="file" aria-label="Metin dosyası ekle" multiple hidden
+                     accept=".txt,.md,.markdown,.json,.js,.mjs,.cjs,.ts,.tsx,.jsx,.py,.go,.rs,.java,.kt,.c,.h,.cpp,.cc,.cs,.rb,.php,.sh,.bash,.ps1,.bat,.cmd,.sql,.html,.htm,.css,.scss,.yml,.yaml,.toml,.ini,.cfg,.conf,.csv,.log,.xml,.svg,.env,.gradle,.properties,.dockerfile,Dockerfile" />
+              <!-- Bağlam pencereleri: halka kullanım oranını gösterir; tıklayınca
+                   panel açılır (toplam + kategori kırılımı + önbellek isabeti).
+                   reMona besteci şeridindeki bağlam göstergesi karşılığı. -->
+              <button id="btnCtx" class="chip ctx-chip" hidden title="Bağlam pencereleri" aria-label="Bağlam pencereleri" aria-haspopup="true" aria-expanded="false">
+                <svg class="ctx-ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="ctx-track" cx="10" cy="10" r="7.6"/><circle class="ctx-fill" cx="10" cy="10" r="7.6"/></svg>
+                <span id="ctxPct" class="ctx-pct"></span>
+              </button>
+              <div id="ctxPop" class="menu ctx-pop" hidden role="dialog" aria-label="Bağlam pencereleri"></div>
+              <button id="btnRunCfg" class="chip runcfg-chip" title="Çalıştırma ayarları — model · efor · arama (Ctrl+M)" aria-label="Çalıştırma ayarları — model, efor ve arama" aria-haspopup="true" aria-expanded="false" aria-keyshortcuts="Control+M">
+                <!-- Menü açıkken çip "Model seç" yazar (reMona birleşik
+                     tetikleyicisi): boşta duran içerik görünmez kalır, böylece
+                     çipin genişliği zıplamaz; etiket üstte ortalanır. -->
+                <span class="runcfg-idle">
+                  <span data-icon="gear" data-icon-size="13"></span><span id="runCfgLabel">model</span>
+                  <span id="runCfgEffort" class="runcfg-effort" hidden>
+                    <span id="runCfgEffortLabel"></span>
+                    <span class="runcfg-effort-meter" aria-hidden="true"><i id="runCfgEffortFill"></i></span>
+                  </span>
+                  <span class="perm-chev">▾</span>
+                </span>
+                <span id="runCfgOpenLabel" class="runcfg-open">Model seç</span>
+              </button>
+              <!-- Çalıştırma menüsü (reMona düzeni): üstte AKTİF sağlayıcı —
+                   tıklanınca/üzerine gelince SAĞA sağlayıcı menüsü açılır
+                   (sağlayıcı seçimi + "Modelleri yönet"). Altında o
+                   sağlayıcının modelleri (seçili model ✓), efor kaydırıcısı
+                   ve arama yolu. Alt şerit YOKTUR: bağlam halkası ve gönder
+                   düğmesi composer satırının kendisidir (reMona düzeni).
+                   Model adı yalnız burada ve rozette geçer; üst çubukta
+                   yazılmaz. Efor TEK yüzeydir: kaydırıcı burada, çipin içindeki
+                   ölçer (#runCfgEffort) seçili seviyeyi özetler — ikisi de
+                   `setEffort` üzerinden tek değere yazar.
+                   Model listesi KAPALI bir kabuktur: satırlar app.js'ten
+                   (renderModels) basılır. -->
+              <div id="runCfgMenu" class="menu runcfg-menu" role="dialog" aria-label="Çalıştırma ayarları" hidden>
+                <div class="rc-head">
+                  <button type="button" id="rcProvBtn" class="rc-prov-head" aria-haspopup="true" aria-expanded="false"
+                          title="Sağlayıcı seç — model listesi seçilen sağlayıcıya göre süzülür">
+                    <span id="rcProvLogo" class="rc-logo" aria-hidden="true"></span>
+                    <span id="rcProvName" class="rc-prov-title">—</span>
+                    <span id="rcProvKind" class="rc-badge kind">API</span>
+                    <span class="rc-chev" aria-hidden="true"><i data-icon="chevron" data-icon-size="13"></i></span>
+                  </button>
+                  <!-- Sağlayıcı menüsü: sağa açılır; satırlar app.js'ten
+                       (renderProvFly). Seçili satır ✓ alır, son satır
+                       "Modelleri yönet" → Model ayarları. -->
+                  <div id="rcProvFly" class="rc-prov-fly" role="listbox" aria-label="Sağlayıcı seçimi" hidden></div>
+                </div>
+                <div class="rc-sec">
+                  <div class="rc-title">
+                    <span>Modeller</span>
+                    <button type="button" id="rcFilterClear" class="rc-filter-chip" hidden
+                            title="Süzgeci temizle (Esc)"></button>
+                  </div>
+                  <div id="rcModelList" class="rc-models" role="listbox" aria-label="Model seçimi"></div>
+                </div>
+                <div class="rc-sec">
+                  <div class="rc-title">
+                    <span>Efor</span>
+                    <span id="rcEffortVal" class="rc-eff-val"></span>
+                    <kbd class="rc-kbd">Ctrl+T</kbd>
+                  </div>
+                  <!-- Kaydırıcı (reMona composer-thought-slider): iz gri, dolgu
+                       gradyan; konum "Otomatik" (sol) ile son seviye (sağ)
+                       arasındadır. Seviye noktaları ve EN YÜKSEK seviyede
+                       dolgu içinde yüzen baloncuklar dekoratiftir. Etkileşim:
+                       tıklama/sürükleme + ←/→ (↑/↓), Home/End; yazma yolu TEK:
+                       setEffort. -->
+                  <div id="rcEffortSlider" class="rc-slider" role="slider" tabindex="0"
+                       aria-label="Düşünme eforu" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+                    <span class="rc-slider-track" aria-hidden="true">
+                      <span id="rcEffortFill" class="rc-slider-fill"><span id="rcEffortBubbles" class="rc-slider-bubbles"></span></span>
+                      <span id="rcEffortStops" class="rc-slider-stops"></span>
+                    </span>
+                    <span id="rcEffortKnob" class="rc-slider-knob" aria-hidden="true"></span>
+                  </div>
+                  <div id="rcEffortNote" class="rc-note dim"></div>
+                </div>
+                <div class="rc-sec">
+                  <div class="rc-title">Arama</div>
+                  <select id="inSearch" class="model-select" aria-label="Arama">
+                    <option value="">Otomatik</option>
+                    <option value="native">yerleşik arama</option>
+                    <option value="local">uygulama araması</option>
+                  </select>
+                  <div id="inSearchNote" class="rc-note dim"></div>
+                </div>
+              </div>
+              <button id="btwPill" class="chip btw-pill" hidden title="/btw sorusuna dön" aria-label="/btw sorusuna dön">
+                <span data-icon="sparkle" data-icon-size="13"></span><span>/btw</span>
+              </button>
+              <button id="btnVoice" class="icon-btn voice-btn" type="button" title="Sesli dikte (Ctrl+Shift+M)" aria-label="Sesli dikte" aria-keyshortcuts="Control+Shift+M">
+                <i data-icon="mic" data-icon-size="16"></i>
+              </button>
+              <button id="btnSend" class="send-btn" title="Gönder" aria-label="Gönder">
+                <i id="sendIcon" data-icon="send" data-icon-size="17"></i>
+                <i id="stopIcon" data-icon="stop" data-icon-size="17" hidden aria-label="Durdur"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="composer-hint"><span id="hintMode"></span><span class="grow"></span><span id="hintKey" class="dim"></span></div>
+      </div>
+
+      <button id="scrollDown" class="scroll-down" hidden title="En alta in" aria-label="En alta in">↓</button>
+
+      <!-- ── tümleşik terminal (sohbet başına kabuk) ──────────────────────
+           Üst çubuktaki terminal düğmesi (Ctrl+J) bu paneli açar/kapatır.
+           Panel sohbetin ALTINDA, proje klasöründe açılan KALICI bir kabuğu
+           gösterir; oturum sohbete özeldir (sohbet değişince o sohbetin
+           kabuğu görünür) ve panel kapansa da süreç yaşar. Görünürlüğün tek
+           sahibi terminal.js'tir; buradaki düğmeler yalnız onun API'sini
+           çağırır (bkz. renderer/terminal.js başlığı). -->
+      <div id="termSplit" class="term-split" hidden title="Yüksekliği sürükleyerek ayarla"></div>
+      <section id="termDock" class="term-dock" hidden aria-label="Tümleşik terminal">
+        <div class="term-head">
+          <span class="term-title">Terminal</span>
+          <span id="termScope" class="term-scope">—</span>
+          <span class="grow"></span>
+          <span id="termStatus" class="term-status"></span>
+          <span id="termSandboxShield" class="sandbox-shield-badge" hidden title="Sandbox Shield — izole kabuk koruması"><i data-icon="shield" data-icon-size="13"></i></span>
+          <button id="termCopy" class="icon-btn" title="Çıktının tamamını kopyala" aria-label="Çıktının tamamını kopyala"><i data-icon="clipboard" data-icon-size="14"></i></button>
+          <button id="termClear" class="icon-btn" title="Görünümü temizle (Ctrl+L)" aria-label="Görünümü temizle"><i data-icon="trash" data-icon-size="14"></i></button>
+          <button id="termRestart" class="icon-btn" title="Kabuğu yeniden başlat" aria-label="Kabuğu yeniden başlat"><i data-icon="refresh" data-icon-size="14"></i></button>
+          <button id="termStop" class="icon-btn" title="Kabuğu durdur (süreç ağacı kapatılır)" aria-label="Kabuğu durdur"><i data-icon="stop" data-icon-size="14"></i></button>
+          <button id="termClose" class="icon-btn" title="Terminali kapat (Ctrl+J) — kabuk çalışmaya devam eder" aria-label="Terminali kapat"><i data-icon="x" data-icon-size="14"></i></button>
+        </div>
+        <div id="termBody" class="term-body" tabindex="0" role="textbox" aria-multiline="true"
+             aria-label="Terminal — bu sohbetin kabuğu" spellcheck="false"></div>
+        <button id="termJump" class="term-jump" hidden title="En alta in" aria-label="En alta in">↓</button>
+      </section>
+    </main>
+
+    <!-- ───────────────────── sağ yan panel (dock) ─────────────────────
+         Tarayıcı ve dosya önizlemesi TEK yan panelde sekmeli yaşar (reMona
+         "Side Pane" karşılığı): ikisi ayrı asides olsaydı dar pencerede
+         sohbeti birlikte yutardı. Rail'deki sekme başlıkları panelin
+         sekmeleridir; panel gizlense de içerik yaşar (tarayıcı sekmeleri
+         yüklenmeye, dosya sekmeleri listede durmaya devam eder).
+         Boş durum ("Panel sekmesi aç") rail'deki + ile ya da panel hiç sekmesiz
+         açıldığında görünür. -->
+    <div id="sideDock" class="side-dock" hidden>
+      <div id="browserSplit" class="browser-split" hidden role="separator" aria-orientation="vertical"
+           aria-label="Yan panel genişliği" aria-valuemin="320" aria-valuemax="1200" aria-valuenow="520"
+           tabindex="0" title="Genişliği sürükleyerek ayarla — klavyeyle ← → (Shift: geniş adım, Home/End: uçlar)"></div>
+      <div class="side-pane">
+        <div class="sp-rail">
+          <div id="spTabs" class="sp-tabs" role="tablist" aria-label="Yan panel sekmeleri"></div>
+          <button id="spAdd" class="sp-add" title="Sekme aç — Tarayıcı · Dosyalar" aria-label="Sekme aç" aria-haspopup="true" aria-expanded="false"><i data-icon="plus" data-icon-size="15"></i></button>
+          <span class="grow"></span>
+          <button id="spOverview" class="sp-control" title="Sekme ara" aria-label="Sekme ara" aria-haspopup="dialog" aria-expanded="false"><i data-icon="search" data-icon-size="14"></i></button>
+          <button id="spMax" class="sp-control" title="Paneli genişlet" aria-label="Paneli genişlet" aria-pressed="false"><i data-icon="body" data-icon-size="14"></i></button>
+          <button id="spHide" class="icon-btn sp-hide" title="Yan paneli gizle (Ctrl+Alt+B)" aria-label="Yan paneli gizle"><i data-icon="chevron" data-icon-size="13"></i></button>
+        </div>
+        <div id="spEmpty" class="sp-empty" hidden>
+          <div class="sp-empty-title">Panel sekmesi aç</div>
+          <p class="sp-empty-note">Yan panelde açmak istediğiniz sekmeyi seçin. Sekmeler arasında üstteki şeritten geçilir; panel gizlense de sekmeler yaşar.</p>
+          <div class="sp-cards">
+            <button class="sp-card" data-sp-open="workbench" type="button">
+              <span class="sp-card-ico" data-icon="folder" data-icon-size="22"></span>
+              <span class="sp-card-name">Çalışma</span>
+              <span class="sp-card-note">Dosya ağacı · git renkli · değişiklikler · görevler</span>
+            </button>
+            <button class="sp-card" data-sp-open="browser" type="button">
+              <span class="sp-card-ico" data-icon="globe" data-icon-size="22"></span>
+              <span class="sp-card-name">Tarayıcı</span>
+              <span class="sp-card-note">Gömülü web görünümü · sekmeler · mobil önizleme · ajan kontrolü</span>
+            </button>
+            <button class="sp-card" data-sp-open="files" type="button">
+              <span class="sp-card-ico" data-icon="file" data-icon-size="22"></span>
+              <span class="sp-card-name">Dosyalar</span>
+              <span class="sp-card-note">Araç çıktıları ve metin ekleri için dosya önizlemesi</span>
+            </button>
+            <button class="sp-card" data-sp-open="artifacts" type="button">
+              <span class="sp-card-ico" data-icon="artifact" data-icon-size="22"></span>
+              <span class="sp-card-name">Çıktılar</span>
+              <span class="sp-card-note">Planlar · raporlar · etkileşimli bileşenler · PDF indirme</span>
+            </button>
+            <button class="sp-card" data-sp-open="agents" type="button">
+              <span class="sp-card-ico" data-icon="nodes" data-icon-size="22"></span>
+              <span class="sp-card-name">Ajanlar</span>
+              <span class="sp-card-note">Bu projede çalışan ajanlar ve tuttukları dosyalar</span>
+            </button>
+            <button class="sp-card" data-sp-open="git" type="button">
+              <span class="sp-card-ico" data-icon="branch" data-icon-size="22"></span>
+              <span class="sp-card-name">Git</span>
+              <span class="sp-card-note">Değişenler · sahne · commit · dal · fark görünümü</span>
+            </button>
+          </div>
+        </div>
+
+      <!-- ── gömülü tarayıcı paneli ──
+           Her sohbetin KENDİ tarayıcı sandbox'ı vardır (ayrı sekmeler + ayrı
+           kalıcı profil: persist:remona-chat-<sohbet>); panel sohbet değişince o
+           sohbetin kapsamına döner. Her sekme kendi <webview>'inde yaşar ve
+           panel kapansa da sekmeler yaşar; ajan `browser` aracıyla sekmeleri
+           listeler, açar/kapatır ve istediği sekmeyi sürer. -->
+      <aside id="browserPanel" class="browser-panel" hidden aria-label="Gömülü tarayıcı">
+        <!-- 2. DÜZEY sekme şeridi: BU panelin sayfaları. Üstteki rail (#spTabs)
+             panel TÜRÜNÜ seçer (Tarayıcı · Dosyalar · …), burası o panelin
+             içeriğini: favicon + sayfa başlığı + kapatma. `+` tablist'in
+             DIŞINDA durur — role="tablist" yalnız sekme barındırır. -->
+        <div id="bpTabRow" class="bp-tabs-row">
+          <div id="bpTabs" class="bp-tabs" role="tablist" aria-label="Tarayıcı sekmeleri"></div>
+          <button id="bpTabNew" class="bp-tab-new" title="Yeni sekme (Ctrl+T)" aria-label="Yeni sekme"><i data-icon="plus" data-icon-size="13"></i></button>
+        </div>
+        <div class="bp-head">
+          <div class="bp-nav" role="group" aria-label="Gezinme">
+            <button id="bpBack" class="icon-btn" title="Geri" aria-label="Geri" data-icon="chevron" data-icon-size="14"></button>
+            <button id="bpFwd" class="icon-btn" title="İleri" aria-label="İleri" data-icon="chevron" data-icon-size="14"></button>
+            <button id="bpReload" class="icon-btn" title="Yenile" aria-label="Yenile" data-icon="refresh" data-icon-size="14"></button>
+            <button id="bpStop" class="icon-btn" title="Durdur" aria-label="Durdur" data-icon="x" data-icon-size="13" hidden></button>
+          </div>
+          <div class="bp-addr">
+            <button id="bpSec" class="bp-sec" title="Bağlantı bilgisi" aria-label="Bağlantı bilgisi" data-icon="globe" data-icon-size="12"></button>
+            <input id="bpUrl" class="bp-url" placeholder="http://localhost:3000" aria-label="Sayfa adresi" spellcheck="false" />
+            <select id="bpPresets" class="bp-presets" title="Hızlı adresler" aria-label="Hızlı adresler">
+              <option value="">▾</option>
+              <option value="http://localhost:3000">localhost:3000</option>
+              <option value="http://localhost:5173">localhost:5173 (Vite)</option>
+              <option value="http://localhost:8080">localhost:8080</option>
+            </select>
+          </div>
+          <button id="bpGo" class="btn-ghost bp-go" title="Git" aria-label="Adrese git">Git</button>
+          <button id="bpClose" class="icon-btn bp-close" title="Paneli kapat (Ctrl+Shift+B)" aria-label="Paneli kapat" data-icon="x" data-icon-size="14"></button>
+          <div class="bp-head-2">
+            <span id="bpTitle" class="bp-title">—</span>
+            <span class="grow"></span>
+            <select id="bpDevice" class="bp-device" title="Görünüm: panelin tamamı, masaüstü ölçüsü ya da mobil cihaz (responsive test)" aria-label="Görünüm ölçüsü">
+              <option value="desktop">Masaüstü · panel</option>
+              <option value="wide1280">Masaüstü yatay · 1280×800</option>
+              <option value="wide1440">Masaüstü yatay · 1440×900</option>
+              <option value="wide1920">Masaüstü yatay · 1920×1080</option>
+              <option value="tall800">Masaüstü dikey · 800×1100</option>
+              <option value="custom">Özel boyut…</option>
+              <option value="tablet820">iPad Air · 820×1180</option>
+              <option value="ipad">iPad · 768×1024</option>
+              <option value="iphone12">iPhone 12 · 390×844</option>
+              <option value="iphone-se">iPhone SE · 375×667</option>
+              <option value="pixel5">Pixel 5 · 393×851</option>
+              <option value="galaxy-s20">Galaxy S20 · 360×800</option>
+            </select>
+            <span id="bpSize" class="bp-size" hidden>
+              <input id="bpW" class="bp-size-in" type="number" min="240" max="3840" step="1" value="1280" aria-label="Görünüm genişliği (piksel)" title="Genişlik (piksel)" />
+              <span class="bp-size-x">×</span>
+              <input id="bpH" class="bp-size-in" type="number" min="240" max="2160" step="1" value="800" aria-label="Görünüm yüksekliği (piksel)" title="Yükseklik (piksel)" />
+            </span>
+            <div class="bp-actions" role="group" aria-label="Sayfa eylemleri">
+              <button id="bpPick" class="icon-btn" title="Öğe seç — sayfada bir öğeye tıkla, seçici sohbete gider" aria-label="Öğe seç" data-icon="search" data-icon-size="14"></button>
+              <button id="bpShot" class="icon-btn" title="Ekran görüntüsü al" aria-label="Ekran görüntüsü al" data-icon="image" data-icon-size="14"></button>
+              <button id="bpFullShot" class="icon-btn" title="Tam sayfa ekran görüntüsü (kaydırarak gizlenen kısım dahil)" aria-label="Tam sayfa ekran görüntüsü" data-icon="body" data-icon-size="14"></button>
+              <button id="bpPdf" class="icon-btn" title="Sayfayı PDF olarak indir" aria-label="Sayfayı PDF olarak indir" data-icon="file" data-icon-size="14"></button>
+              <button id="bpConsoleBtn" class="icon-btn" title="Konsol" aria-label="Konsol" data-icon="terminal" data-icon-size="14"></button>
+              <button id="bpSend" class="icon-btn" title="Sayfayı sohbete gönder" aria-label="Sayfayı sohbete gönder" data-icon="chat" data-icon-size="14"></button>
+              <button id="bpDevTools" class="icon-btn" title="DevTools" aria-label="DevTools" data-icon="wrench" data-icon-size="14"></button>
+              <button id="bpExternal" class="icon-btn" title="Sistem tarayıcısında aç" aria-label="Sistem tarayıcısında aç" data-icon="globe" data-icon-size="14"></button>
+            </div>
+          </div>
+        </div>
+        <div id="bpProgress" class="bp-progress"></div>
+        <!-- Sayfada bul (Ctrl+F): webview findInPage; eşleşme sayacı + ileri/geri -->
+        <div id="bpFindBar" class="bp-find" hidden>
+          <span data-icon="search" data-icon-size="13"></span>
+          <input id="bpFindInput" class="bp-find-input" placeholder="Sayfada bul…" aria-label="Sayfada bul" spellcheck="false" autocomplete="off" />
+          <span id="bpFindCount" class="bp-find-count">0/0</span>
+          <button id="bpFindPrev" class="icon-btn" title="Önceki (Shift+Enter)" aria-label="Önceki" data-icon="chevron" data-icon-size="13"></button>
+          <button id="bpFindNext" class="icon-btn" title="Sonraki (Enter)" aria-label="Sonraki" data-icon="chevron" data-icon-size="13"></button>
+          <button id="bpFindClose" class="icon-btn" title="Bul çubuğunu kapat (Esc)" aria-label="Bul çubuğunu kapat" data-icon="x" data-icon-size="13"></button>
+        </div>
+        <div id="bpViewHost" class="bp-view-host"></div>
+        <!-- Geliştirici çekmecesi: KONSOL · AĞ · İNDİRİLENLER.
+             Üçü de bu sohbetin KAPSAMINA aittir: konsol sekmenin günlüğüdür,
+             ağ istekleri o sohbetin oturumundan (partition) gelir, indirmeler
+             yine o oturumun klasörüne düşer. Başka sohbetin isteği bu listede
+             GÖRÜNMEZ (bkz. browser/observe.js kapsam sözleşmesi). -->
+        <div id="bpConsoleBox" class="bp-console" hidden>
+          <div class="bpc-head">
+            <div class="bpc-tabs" role="tablist" aria-label="Geliştirici çekmecesi">
+              <button id="bpTabConsole" class="bpc-tab-btn on" type="button" role="tab" aria-selected="true" aria-controls="bpConsoleLog" tabindex="0" data-bpc="console" title="Sayfa konsolu (sekmenin günlüğü)">Konsol</button>
+              <button id="bpTabNet" class="bpc-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="bpNetBody" tabindex="-1" data-bpc="net" title="Ağ istekleri — bu sohbetin tarayıcı oturumundan">Ağ</button>
+              <button id="bpTabDl" class="bpc-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="bpDlBody" tabindex="-1" data-bpc="dl" title="İndirilenler — bu sohbetin indirme klasörü">İndirilenler</button>
+            </div>
+            <span id="bpConsoleTab" class="bpc-tab"></span>
+            <span class="grow"></span>
+            <button id="bpClearConsole" class="btn-ghost bp-mini" title="Aktif listeyi temizle">Temizle</button>
+          </div>
+          <pre id="bpConsoleLog" class="bpc-body" role="tabpanel" aria-labelledby="bpTabConsole" tabindex="0"></pre>
+          <div id="bpNetBody" class="bpc-body bpc-list" role="tabpanel" aria-labelledby="bpTabNet" tabindex="0" hidden></div>
+          <div id="bpDlBody" class="bpc-body bpc-list" role="tabpanel" aria-labelledby="bpTabDl" tabindex="0" hidden></div>
+        </div>
+        <div id="bpShotBox" class="bp-shot" hidden>
+          <div class="bpc-head">
+            <span>Ekran görüntüsü</span><span class="grow"></span>
+            <button id="bpShotSave" class="btn-ghost bp-mini">Diske kaydet</button>
+            <button id="bpShotClose" class="icon-btn" title="Kapat" aria-label="Kapat" data-icon="x" data-icon-size="13"></button>
+          </div>
+          <img id="bpShotImg" alt="ekran görüntüsü" />
+          <div id="bpShotInfo" class="bp-shot-info"></div>
+          <div id="bpShotStrip" class="bw-rec-strip"></div>
+        </div>
+        <div class="bp-foot">
+          <span id="bpStatus" class="bp-status"></span>
+          <span class="grow"></span>
+          <span id="bpLink" class="bp-link" hidden></span>
+          <button id="bpZoom" class="bp-zoom" hidden title="Yakınlaştırma — sıfırlamak için tıkla (Ctrl+0)" aria-label="Yakınlaştırmayı sıfırla">100%</button>
+        </div>
+        <!-- sekme sağ tık menüsü (yinele · kopyala · taşı · diğerlerini kapat) -->
+        <div id="bpTabMenu" class="menu bp-tab-menu" role="menu" aria-label="Sekme işlemleri" hidden></div>
+      </aside>
+
+      <!-- ── sağ dosya yan paneli (dock sekmesi) ──
+           Sohbet yazan/düzenleyen dosyalar burada sekmeli açılır; araç
+           kartlarındaki 🔍 ve metin ek çipleri buraya sekme açar. -->
+      <aside id="filePane" class="file-pane" hidden aria-label="Dosya yan paneli">
+        <div class="fp-head">
+          <div id="fpTabs" class="fp-tabs" role="tablist" aria-label="Dosya sekmeleri"></div>
+          <button id="fpClose" class="icon-btn" title="Dosyalar sekmesini kapat (Ctrl+Alt+B)" aria-label="Dosyalar sekmesini kapat" data-icon="x" data-icon-size="14"></button>
+        </div>
+        <div class="fp-tools" role="group" aria-label="Dosya eylemleri">
+          <button id="fpWrap" class="icon-btn" title="Satırları sar (kod kaydırma ayarı)" aria-label="Satırları sar" data-icon="wrap" data-icon-size="14"></button>
+          <button id="fpCopy" class="icon-btn" title="İçeriği kopyala" aria-label="İçeriği kopyala" data-icon="clipboard" data-icon-size="14"></button>
+          <button id="fpExternal" class="icon-btn" title="Sistem uygulamasında aç" aria-label="Sistem uygulamasında aç" data-icon="globe" data-icon-size="14"></button>
+          <span class="grow"></span>
+          <button id="fpCloseAll" class="icon-btn" title="Tüm dosya sekmelerini kapat" aria-label="Tüm dosya sekmelerini kapat" data-icon="trash" data-icon-size="14"></button>
+        </div>
+        <div id="fpBody" class="fp-body"></div>
+        <div class="fp-foot"><span id="fpInfo" class="fp-info"></span></div>
+      </aside>
+
+      <!-- ── çıktılar (artifacts + generative UI + sidecar) paneli ── -->
+      <aside id="artifactsPane" class="file-pane artifacts-pane" hidden aria-label="Çıktılar yan paneli">
+        <div class="fp-head">
+          <div id="artTabs" class="fp-tabs" role="tablist" aria-label="Çıktı sekmeleri"></div>
+          <button id="artClose" class="icon-btn" title="Çıktılar sekmesini kapat" aria-label="Çıktılar sekmesini kapat" data-icon="x" data-icon-size="14"></button>
+        </div>
+        <div class="fp-tools" role="group" aria-label="Çıktı eylemleri">
+          <button id="artPdf" class="btn-ghost bp-mini" type="button" title="PDF olarak dışa aktar" aria-label="PDF olarak dışa aktar">PDF İndir</button>
+          <button id="artCopy" class="icon-btn" title="İçeriği kopyala" aria-label="İçeriği kopyala" data-icon="clipboard" data-icon-size="14"></button>
+          <span class="grow"></span>
+          <button id="artScratchToggle" class="btn-ghost bp-mini" type="button" aria-label="Geçici dosyalar" hidden>Geçici dosyalar (0)</button>
+        </div>
+        <div id="artFeedbackBar" class="art-feedback-bar" hidden>
+          <span class="art-fb-text">Bu plan veya çıktı onayınızı bekliyor.</span>
+          <span class="grow"></span>
+          <button id="artProceedBtn" class="btn-primary bp-mini" type="button">Onayla ve Uygula</button>
+        </div>
+        <div id="artScratchList" class="art-scratch-list" hidden></div>
+        <div id="artBody" class="fp-body art-body"></div>
+        <div class="fp-foot"><span id="artInfo" class="fp-info"></span></div>
+      </aside>
+
+      <!-- ── ajanlar paneli ──
+           Aynı projede çalışan ajanların defteri (providers/collab.js): kim
+           canlı, hangi yolu tutuyor, hangi mesajlar gitti. Salt okunurdur —
+           yazma kapısı ajan tarafında çalışır; buradaki liste yalnız
+           görünürlük sağlar (kullanıcı kimin neyi değiştirdiğini görsün). -->
+      <aside id="agentsPane" class="agents-pane" hidden aria-label="Çalışan ajanlar">
+        <div class="ag-head">
+          <span class="ag-title">Çalışan ajanlar</span>
+          <span class="grow"></span>
+          <button id="agRefresh" class="btn-ghost" type="button">Yenile</button>
+          <button id="agClose" class="icon-btn" title="Ajanlar sekmesini kapat" aria-label="Ajanlar sekmesini kapat" data-icon="x" data-icon-size="14"></button>
+        </div>
+        <div id="agBody" class="ag-body"></div>
+        <div class="ag-foot"><span id="agInfo" class="ag-info"></span></div>
+      </aside>
+
+      <!-- ── git paneli ──
+           Çalışma alanının deposu: değişenler, sahne, commit, dal ve fark
+           görünümü. Bütün git çağrıları ANA SÜREÇTEDİR (providers/git.js →
+           git:* IPC): panel komut üretmez, yalnız çizer ve tıklamayı iletir.
+           "geri al" iki adımlıdır (ikinci tıklama uygular) ve izlenmeyen
+           dosyalarda hiç çizilmez. -->
+      <aside id="gitPane" class="git-pane" hidden aria-label="Git">
+        <div class="gt-head">
+          <span class="gt-title">Git</span>
+          <span class="grow"></span>
+          <button id="gtRefresh" class="icon-btn" title="Yenile" aria-label="Yenile" data-icon="refresh" data-icon-size="14"></button>
+          <button id="gtClose" class="icon-btn" title="Git sekmesini kapat" aria-label="Git sekmesini kapat" data-icon="x" data-icon-size="14"></button>
+        </div>
+        <div id="gtBranch" class="gt-branch"></div>
+        <div id="gtBody" class="gt-body"></div>
+        <div class="gt-commit-box">
+          <textarea id="gtMsg" class="gt-msg" rows="2" placeholder="Commit mesajı — Ctrl+Enter ile commit" aria-label="Commit mesajı" spellcheck="false"></textarea>
+          <div class="gt-commit-row">
+            <button id="gtCommit" class="btn-ghost gt-commit-btn" type="button">Commit</button>
+            <span id="gtCommitHint" class="gt-hint"></span>
+          </div>
+          <label class="gt-amend" title="Sahnedekiler son commit'in YERİNE yazılır — yeni commit doğmaz">
+            <input type="checkbox" id="gtAmend" />
+            <span>Son commit'i düzelt (amend)</span>
+          </label>
+        </div>
+        <div class="gt-foot"><span id="gtInfo" class="gt-info"></span><span class="grow"></span><span id="gtSum" class="gt-sum"></span></div>
+      </aside>
+      <!-- ── çalışma tezgâhı: dosya ağacı + değişiklikler (dock sekmesi) ──
+           Görünürlüğün ve sohbet kapsamının sahibi sidedock.js; bu panelin
+           içeriğini renderer/tree.js çizer. Ağaç ANA SÜREÇTEN okunur
+           (tree:list → providers/workspace-tree.js: kök içinde kalma, sembolik
+           bağ reddi, derinlik 1–4 · dizin başına 500 · toplam 4000 tavanı).
+           Değişiklik listesi MEVCUT git:status + git:stats uçlarından türetilir
+           — renderer git komutu üretmez. Dosya adına tık → RemonaSideDock.openFile
+           (Dosyalar panelinde sekme açılır). -->
+      <aside id="workbenchPane" class="workbench-pane" hidden aria-label="Çalışma tezgâhı">
+        <div class="wb-head">
+          <div class="wb-seg" role="tablist" aria-label="Çalışma görünümü">
+            <button id="wbTabFiles" class="wb-seg-btn on" type="button" role="tab" aria-selected="true" aria-controls="wbFiles" tabindex="0">Dosyalar</button>
+            <button id="wbTabChanges" class="wb-seg-btn" type="button" role="tab" aria-selected="false" aria-controls="wbChanges" tabindex="-1">Değişiklikler</button>
+            <button id="wbTabTasks" class="wb-seg-btn" type="button" role="tab" aria-selected="false" aria-controls="wbTasks" tabindex="-1">Görevler</button>
+          </div>
+          <span class="grow"></span>
+          <button id="wbHidden" class="icon-btn wb-hidden" type="button" title="Gizli dizinleri göster (node_modules · .git)" aria-label="Gizli dizinleri göster" aria-pressed="false" data-icon="eye" data-icon-size="14"></button>
+          <button id="wbRefresh" class="icon-btn" type="button" title="Yenile" aria-label="Yenile" data-icon="refresh" data-icon-size="14"></button>
+          <button id="wbClose" class="icon-btn" type="button" title="Çalışma sekmesini kapat" aria-label="Çalışma sekmesini kapat" data-icon="x" data-icon-size="14"></button>
+        </div>
+        <div id="wbFiles" class="wb-body" role="tabpanel" aria-label="Dosyalar">
+          <div class="wb-treebar">
+            <span id="wbRoot" class="wb-root" title=""></span>
+          </div>
+          <div id="wbTree" class="wb-tree" role="tree" aria-label="Dosya ağacı"></div>
+        </div>
+        <div id="wbChanges" class="wb-body" role="tabpanel" aria-label="Değişiklikler" hidden>
+          <div id="wbChangesBody" class="wb-changes"></div>
+        </div>
+        <!-- Görevler: paylaşılan görev panosunun SALT-OKUR görünümü
+             (providers/team-board.js → team:state). Çizim renderer/team-panel.js.
+             Periyodik tazeleme yok: panel açılınca + "Yenile". -->
+        <div id="wbTasks" class="wb-body" role="tabpanel" aria-label="Görevler" hidden>
+          <div id="wbTasksBody" class="wb-tasks"></div>
+        </div>
+        <div class="wb-foot"><span id="wbInfo" class="wb-info"></span></div>
+      </aside>
+      </div>
+      <div id="spMenu" class="menu sp-menu" role="menu" aria-label="Sekme aç" hidden>
+        <div class="sp-menu-title">Yeni sekme</div>
+        <button type="button" class="sp-menu-item" role="menuitem" data-sp-open="workbench">
+          <span class="sp-mi-ico" data-icon="folder" data-icon-size="15"></span>
+          <span class="sp-mi-text"><b>Çalışma sekmesi</b><small>Dosya ağacı, değişiklikler ve görevler.</small></span>
+        </button>
+        <button type="button" class="sp-menu-item" role="menuitem" data-sp-open="browser">
+          <span class="sp-mi-ico" data-icon="globe" data-icon-size="15"></span>
+          <span class="sp-mi-text"><b>Tarayıcı sekmesi</b><small>Web sayfası açın ve önizleyin.</small></span>
+        </button>
+        <button type="button" class="sp-menu-item" role="menuitem" data-sp-action="terminal">
+          <span class="sp-mi-ico" data-icon="terminal" data-icon-size="15"></span>
+          <span class="sp-mi-text"><b>Terminal</b><small>Komut çalıştırın ve çıktıyı görün.</small></span>
+        </button>
+        <button type="button" class="sp-menu-item" role="menuitem" data-sp-action="devtools">
+          <span class="sp-mi-ico" data-icon="wrench" data-icon-size="15"></span>
+          <span class="sp-mi-text"><b>Geliştirici Araçları</b><small>Uygulamayı inceleyin ve hata ayıklayın.</small></span>
+        </button>
+        <button type="button" class="sp-menu-item" role="menuitem" data-sp-open="files">
+          <span class="sp-mi-ico" data-icon="file" data-icon-size="15"></span>
+          <span class="sp-mi-text"><b>Dosyalar sekmesi</b><small>Araç çıktılarını ve dosyaları önizleyin.</small></span>
+        </button>
+        <button type="button" class="sp-menu-item" role="menuitem" data-sp-open="artifacts">
+          <span class="sp-mi-ico" data-icon="artifact" data-icon-size="15"></span>
+          <span class="sp-mi-text"><b>Çıktılar sekmesi</b><small>Planları ve üretilen çıktıları açın.</small></span>
+        </button>
+        <button type="button" class="sp-menu-item" role="menuitem" data-sp-open="agents">
+          <span class="sp-mi-ico" data-icon="nodes" data-icon-size="15"></span>
+          <span class="sp-mi-text"><b>Ajanlar sekmesi</b><small>Çalışan ajanları ve tuttukları dosyaları görün.</small></span>
+        </button>
+        <button type="button" class="sp-menu-item" role="menuitem" data-sp-open="git">
+          <span class="sp-mi-ico" data-icon="branch" data-icon-size="15"></span>
+          <span class="sp-mi-text"><b>Git sekmesi</b><small>Değişenleri, farkı ve commit'i yönetin.</small></span>
+        </button>
+      </div>
+      <div id="spTabMenu" class="menu sp-tab-menu" role="menu" aria-label="Sekme işlemleri" hidden>
+        <button type="button" role="menuitem" data-sp-tabmenu="close">Sekmeyi kapat</button>
+        <button type="button" role="menuitem" data-sp-tabmenu="others">Diğer sekmeleri kapat</button>
+        <button type="button" role="menuitem" data-sp-tabmenu="all">Tüm sekmeleri kapat</button>
+      </div>
+      <div id="spOverviewPop" class="sp-overview" role="dialog" aria-label="Sekme ara" hidden>
+        <div class="sp-ov-search">
+          <span data-icon="search" data-icon-size="13"></span>
+          <input id="spOverviewSearch" type="search" placeholder="Sekme ara…" aria-label="Sekme ara" spellcheck="false" autocomplete="off" />
+        </div>
+        <div class="sp-ov-scroll">
+          <div class="sp-ov-label">Açık sekmeler</div>
+          <div id="spOverviewList" class="sp-ov-list"></div>
+          <div id="spOverviewRecentWrap" hidden>
+            <div class="sp-ov-label">Son kapatılanlar</div>
+            <div id="spOverviewRecent" class="sp-ov-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── ayarlar ekranı (tam sayfa) ─────────────────────────
+     Sekmeli modal yerine tam sayfa: solda gruplu bölüm gezinmesi, sağda bölüm
+     içeriği. "Model ayarları" usta-detaydır — sol pane sağlayıcı listesi, sağ
+     pane seçili sağlayıcının detayı ("Sağlayıcı ekle" katalog görünümünü açar).
+     Sağlayıcı hesapları buradan yönetilir; istekler ana süreçteki sağlayıcı ağ
+     geçidinden geçer (API anahtarları arayüze hiç gelmez).
+     Başlık çubuğundaki "Ayarlar" düğmesi ve Ctrl+, buraya bağlıdır. -->
+<section id="settingsScreen" class="settings-screen hidden" aria-label="Ayarlar">
+  <nav class="set-nav">
+    <button id="btnSettingsBack" class="set-back" type="button">
+      <span data-icon="arrow-left" data-icon-size="15"></span>Çalışma alanına dön
+    </button>
+    <!-- Gezinme metin-only: bölüm adları zaten kendi kendini anlatıyor, ikon
+         sütunu tekrar ettiği için gürültüydü (üç satırda AYNI "nodes" vardı).
+         Simge yalnız etiketini anlatmadığı yerde kalır (bkz. DESIGN.md). -->
+    <div class="set-nav-scroll">
+      <div class="set-group">Temel</div>
+      <button class="set-item active" data-spanel="genel" type="button">
+        <span class="set-item-label">Genel</span>
+      </button>
+      <button class="set-item" data-spanel="gorunum" type="button">
+        <span class="set-item-label">Görünüm</span>
+      </button>
+      <button class="set-item" data-spanel="modeller" type="button">
+        <span class="set-item-label">Model ayarları</span>
+      </button>
+      <button class="set-item" data-spanel="mobil" type="button">
+        <span class="set-item-label">Mobil uzaktan</span>
+      </button>
+      <div class="set-group">Ajan yetenekleri</div>
+      <button class="set-item" data-spanel="bellek" type="button">
+        <span class="set-item-label">Bellek</span>
+      </button>
+      <button class="set-item" data-spanel="mcp" type="button">
+        <span class="set-item-label">MCP sunucuları</span>
+      </button>
+      <button class="set-item" data-spanel="beceriler" type="button">
+        <span class="set-item-label">Beceri kitaplığı</span>
+      </button>
+      <button class="set-item" data-spanel="gorsel" type="button">
+        <span class="set-item-label">Görsel üretimi</span>
+      </button>
+      <button class="set-item" data-spanel="gorselkopru" type="button">
+        <span class="set-item-label">Görüntü köprüsü</span>
+      </button>
+      <button class="set-item" data-spanel="altajanlar" type="button">
+        <span class="set-item-label">Alt ajanlar</span>
+      </button>
+      <button class="set-item" data-spanel="terminal" type="button">
+        <span class="set-item-label">Terminal takibi</span>
+      </button>
+      <button class="set-item" data-spanel="gorevler" type="button">
+        <span class="set-item-label">Görevler</span>
+      </button>
+      <button class="set-item" data-spanel="eklentiler" type="button">
+        <span class="set-item-label">Eklentiler</span>
+      </button>
+      <div class="set-group">Veri ve istatistik</div>
+      <button class="set-item" data-spanel="istatistik" type="button">
+        <span class="set-item-label">Kullanım istatistikleri</span>
+      </button>
+      <button class="set-item" data-spanel="log" type="button">
+        <span class="set-item-label">Günlük</span>
+      </button>
+      <div class="set-group">Uygulama</div>
+      <button class="set-item" data-spanel="guncelleme" type="button">
+        <span class="set-item-label">Güncelleme</span>
+      </button>
+    </div>
+  </nav>
+  <div class="set-main">
+    <div class="set-page">
+      <div class="set-body">
+
+      <!-- ── Model ayarları: bağlantı listesi + seçili bağlantının detayı ── -->
+      <section class="set-panel" data-spanel="modeller" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Model ayarları</h1>
+            <p>Model uçlarını yönetin. Tanımlandığında sohbette ve coder
+              koşularında seçilebilirler.</p>
+          </div>
+          <div class="set-head-actions">
+            <button id="btnProvReload" class="icon-btn" type="button" title="Bağlantıları ve modelleri yenile" aria-label="Bağlantıları ve modelleri yenile" data-icon="refresh" data-icon-size="16"></button>
+            <button id="btnProvAdd" class="btn-primary" type="button">Sağlayıcı ekle</button>
+          </div>
+        </header>
+        <div class="ms-card">
+          <aside class="ms-side">
+            <div class="ms-side-title">Sağlayıcılar</div>
+            <div id="provSideList" class="ms-side-body"></div>
+            <div class="ms-side-foot">
+              <button id="btnProvImport" class="set-mini" type="button">Paketi içe aktar…</button>
+              <button id="btnProvExport" class="set-mini" type="button">Tümünü dışa aktar</button>
+              <div class="ms-note">Yedek dosyası <b>API anahtarlarını içerir</b> — paylaşmayın. Anahtarlar IDE'nin veri dizininde (<code>providers.json</code>) durur, arayüze hiç gelmez.</div>
+            </div>
+          </aside>
+          <div id="provDetail" class="ms-detail"></div>
+        </div>
+      </section>
+
+      <!-- ── Genel: yeni sohbet/coder varsayılanları ── -->
+      <section class="set-panel" data-spanel="genel" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Genel</h1>
+            <p>Yeni sohbetlerin ve coder koşularının başlangıç değerleri. Her sohbette
+              besteci üzerinden de değiştirilebilir.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Terminal</h3>
+          <div class="row">
+            <label class="steps-label" title="Kabuk ve yazı tipini sistem profilinden devral">
+              <input id="inInheritTerminal" type="checkbox" checked /> sistem terminal profilini devral
+            </label>
+          </div>
+          <div class="row">
+            <label class="field-inline"><span>Terminal yazı tipi</span>
+              <input id="inTerminalFont" placeholder="Cascadia Code" aria-label="Terminal yazı tipi" spellcheck="false" />
+            </label>
+            <label class="field-inline"><span>Tümleşik terminal kabuğu</span>
+              <select id="inTerminalShell" class="model-select" aria-label="Tümleşik terminal kabuğu">
+                <option value="auto">Otomatik</option>
+                <option value="bash">Bash</option>
+                <option value="cmd">cmd</option>
+                <option value="powershell">PowerShell</option>
+                <option value="wsl">WSL</option>
+              </select>
+            </label>
+          </div>
+        </section>
+        <section class="msec">
+          <h3>Varsayılanlar</h3>
+          <label class="field"><span>Model</span><select id="inDefaultModel" aria-label="Varsayılan model"></select></label>
+          <label class="field"><span>Coder çalışma alanı</span>
+            <span class="input-row">
+              <input id="inWorkspace" placeholder="(klasör seçilmedi)" aria-label="Coder çalışma alanı" spellcheck="false" />
+              <button id="btnPickWs" class="btn-ghost">Gözat…</button>
+            </span>
+          </label>
+          <label class="field"><span>Koşu bütçesi (USD)</span>
+            <input id="inRunBudget" placeholder="boş = sınırsız (ör. 0.50)" aria-label="Koşu bütçesi (USD)" spellcheck="false" inputmode="decimal" />
+          </label>
+          <p class="note note-tight">Coder koşusu bu tutarı aşınca <b>bir sonraki modele turuna geçmeden</b> durur;
+            %80'de uyarı verilir. Fiyatı bilinmeyen modellerde (özel uç) bütçe uygulanamaz.</p>
+          <div class="row">
+            <label class="field-inline"><span>İzin modu</span>
+              <!-- Etiketler PERM_MODES ile BİREBİR aynıdır (İlke 4: aynı bilgi
+                   iki yerde farklı yazılmaz — besteci menüsüyle aynı adlar). -->
+              <select id="inPermMode" class="model-select">
+                <option value="ask">Değişiklikten önce sor</option>
+                <option value="guarded">Otonom mod</option>
+                <option value="plan">Plan modu</option>
+                <option value="full">Full access</option>
+                <option value="build">Otomatik düzenle</option>
+              </select>
+            </label>
+            <label class="field-inline"><span>Düşünme eforu</span>
+              <!-- Seçenekler app.js `fillEffortDefault()` ile modellerin
+                   bildirdiği seviyelerden toplanır (sabit liste yok). -->
+              <select id="inEffortDefault" class="model-select">
+                <option value="">(model varsayılanı)</option>
+              </select>
+            </label>
+            <label class="field-inline"><span>Arama</span>
+              <select id="inSearchDefault" class="model-select" title="Yeni sohbetlerin varsayılanı. Arama her zaman açıktır: modelin yerleşik araması varsa modelin kendi kanalı, yoksa uygulamanın web_search/web_fetch araçları kullanılır. Coder koşusu araçları her zaman elindedir.">
+                <option value="">otomatik (model yeteneğine göre)</option>
+                <option value="native">yerleşik arama (model destekliyorsa)</option>
+                <option value="local">uygulama araması</option>
+              </select>
+            </label>
+          </div>
+          <p class="note">Bu değerler <b>yeni</b> sohbetlerin başlangıcıdır; besteci üzerinden her sohbette değiştirilebilir.</p>
+        </section>
+        <!-- Güvenlik: Full access'te onay kapısının kalıp kalmayacağı. Tek bir
+             bayrak (config.fullAccessAsk) hem yerel ajan döngüsünü hem sistem
+             istemini besler; full dışındaki modlar kendi sözleşmesini korur. -->
+        <section class="msec">
+          <h3>Güvenlik</h3>
+          <div class="row">
+            <label class="steps-label" title="Kapatılırsa Full access modunda hiçbir çağrı onay kartına düşmez. Açıkken hassas dosyalar (.env, özel anahtarlar, kimlik depoları) bu modda da sorulur.">
+              <input id="inFullAccessAsk" type="checkbox" checked /> Full access'te özel durumlarda yine sor
+            </label>
+          </div>
+          <div class="row">
+            <label class="steps-label" title="Kategoriyle otomatik onaylanan her eylem (düzenleme, terminal, MCP) ikinci ve küçük bir modelle denetlenir. Şüpheli eylem kullanıcıya sorulur; reddedilen eylem 'Yine de çalıştır' ile geçebilir. Kapatılırsa otomatik onay yeniden sessiz olur.">
+              <input id="inGuardian" type="checkbox" checked /> otomatik onayı guardian denetiminden geçir
+            </label>
+            <input id="inGuardianModel" class="model-select" placeholder="denetçi modeli (boş = koşunun modeli)" aria-label="Guardian denetçi modeli" spellcheck="false" />
+          </div>
+          <p class="note" id="guardianNote">Guardian bir <b>güvenlik duvarı değil, ikinci gözdür</b>: otomatik onaylanan eylemi
+            kısa bir istemle denetler. Karar verilemezse (zaman aşımı, bozuk yanıt) eylem <b>sorulmaya</b> düşer —
+            sessizce izin verilmez. Gerekçeler onay kartında ve Günlük'te görünür.</p>
+          <p class="note">Açıkken <b>.env</b>, özel anahtar ve kimlik depoları gibi hassas dosyalar <b>Full access'te de</b>
+            onaya düşer. Kapatırsanız bu modda hiç onay kartı çıkmaz — ajan sorulmadan çalışır. Kapatmak yalnız
+            onay akışını etkiler: yıkıcı komut reddi (<code>rm -rf</code>, <code>format</code>) ve çalışma alanı sınırı
+            <b>her modda</b> yürürlükte kalır, geçen hassas erişimler <b>Günlük</b>'e yazılır. Diğer izin modları
+            (plan / sor / otomatik düzenle) etkilenmez; uç kendi ajan döngüsünü koşuyorsa onay politikasını o uç belirler.</p>
+          <div class="row" id="secretVaultRow" hidden>
+            <span class="note note-flush" id="secretVaultNote"></span>
+          </div>
+        </section>
+        <section class="msec">
+          <h3>Bilgisayar kullanımı</h3>
+          <div class="row">
+            <label class="steps-label" title="Ajanın ekranı, fareyi, klavyeyi, pencereleri ve panoyu denetlemesini açar. Kapalıyken computer aracı modele hiç sunulmaz.">
+              <input id="inComputerUse" type="checkbox" /> bilgisayar kullanımına izin ver
+            </label>
+            <span id="computerSupport" class="ms-note"></span>
+          </div>
+          <div class="row">
+            <label class="steps-label" title="Kapatıldığında besteci çubuğundaki bilgisayar düğmesi gizlenir.">
+              <input id="inComputerComposer" type="checkbox" /> bilgisayar düğmesini besteci çubuğunda göster
+            </label>
+          </div>
+          <p class="note" id="computerPermNote">Bilgisayar kullanımı açıldığında ekran yakalama ve giriş denetimi bu makinede hazırdır.
+            Windows'ta ayrı bir işletim sistemi izni gerekmez; ilk araç çağrısı yardımcıyı kendiliğinden başlatır.</p>
+          <p class="note">Alt ajanlarla birlikte: Ajanın kendi işini paralel alt görevlere bölmesi ve bilgisayarı sürmesi.</p>
+          <p class="note">Kapalıyken ajan yalnız <b>dosya araçları ve gömülü tarayıcı</b> ile çalışır. Açıldığında
+            masaüstü denetimi <b>yalnız "Full access" izin modunda</b> sunulur ve "değişiklikten önce sor"
+            modunda her fare/klavye eylemi onay kartına düşer. Gömülü tarayıcı ayrı bir anahtardır
+            (<b>Ayarlar → Tarayıcı</b>) ve her modda okunabilir.</p>
+        </section>
+      </section>
+
+      <!-- ── Tarayıcı kullanımı: gömülü tarayıcı paneli ── -->
+      <!-- ── Mobil uzaktan denetim (yalnız LAN, jetonlu, opt-in) ──
+           Telefon aynı ağdan bağlanır: transkripti CANLI okur (SSE), mesaj
+           gönderir, koşuyu durdurur, yeni sohbet açar; ana ekrana eklenebilir
+           (PWA). QR'daki adres jetonu taşır; sunucu internetе açılmaz, tünel
+           kurmaz. "Durdur" sunucuyu kapatır, "QR'ı yenile" jetonu döndürür
+           (eski bağlantı geçersiz olur). -->
+      <section class="set-panel" data-spanel="mobil" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Mobil uzaktan denetim</h1>
+            <p>QR'ı okutun ya da bağlantıyı telefonunuzda açın — okuyun, yazın, koşuyu durdurun, yeni sohbet açın.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Telefondan tara</h3>
+          <p class="note note-flush">Telefonunuzun kamerasıyla bu çalışma alanını uzaktan açın. Telefon <b>aynı ağda</b> olmalı; bağlantı yalnız yerel ağda çalışır.</p>
+          <div class="remote-card">
+            <div class="remote-row">
+              <div class="remote-main">
+                <b id="remoteTitle">Telefon bekleniyor</b>
+                <span id="remoteSub" class="dim">QR'ı okutun ya da bağlantıyı telefonda açın.</span>
+              </div>
+              <span id="remoteBadge" class="remote-badge" hidden><span class="dot"></span><span id="remoteBadgeText">Hazır</span></span>
+              <button id="btnRemoteToggle" class="btn-secondary" type="button">Başlat</button>
+            </div>
+            <div class="remote-row remote-actions">
+              <span class="dim">QR'ı okutamıyor musunuz? Bağlantıyı telefonda açın.</span>
+              <span class="grow"></span>
+              <button id="btnRemoteRefresh" class="btn-ghost" type="button" title="Yeni jeton üretir — eski QR geçersiz olur" aria-label="Yeni jeton üretir — eski QR geçersiz olur">QR'ı yenile</button>
+              <button id="btnRemoteCopy" class="btn-ghost" type="button">Bağlantıyı kopyala</button>
+            </div>
+            <label class="remote-check">
+              <input type="checkbox" id="chkRemoteHome">
+              <span>Telefon <b>kullanıcı klasörünü</b> de okuyabilsin (dosya gezgini kökü genişler; varsayılan: yalnız çalışma alanı)</span>
+            </label>
+          </div>
+          <div class="remote-qr" id="remoteQrBox" hidden>
+            <canvas id="remoteQr" width="264" height="264" aria-label="Bağlantı QR kodu"></canvas>
+          </div>
+          <div class="remote-url">
+            <label for="remoteUrl">Bağlantı adresi</label>
+            <input id="remoteUrl" type="text" readonly spellcheck="false"
+                   placeholder="Sunucu kapalı — Başlat ile açılır"
+                   aria-label="Telefon bağlantı adresi (jetonlu)">
+          </div>
+          <ul class="remote-devices" id="remoteDevices" hidden></ul>
+          <p class="note" id="remoteCounters"></p>
+          <p class="note" id="remoteNote">Sunucu kapalı — <b>Başlat</b> ile açılır. Yalnız yerel ağ (LAN); jeton her bağlantıda doğrulanır.</p>
+        </section>
+
+        <!-- ── Genel bağlantı (relay): telefon mobil verideyken de erişsin ──
+             Masaüstü DIŞA bağlanır (remona.net üzerindeki köprüye), telefon
+             herkese açık adresten aynı yerel sunucuya ulaşır. Yetki kararı
+             yine burada: köprü jetonu doğrulamaz, yalnız taşır. -->
+        <section class="msec">
+          <h3>Genel bağlantı (remona.net)</h3>
+          <p class="note note-flush">Telefon <b>aynı ağda değilken</b> de erişsin:
+            masaüstü <b>remona.net</b> üzerindeki köprüye bağlanır, size bir genel adres
+            üretilir. Köprü veriyi yorumlamaz ve diskte tutmaz; jeton doğrulaması ve tüm
+            komut kararları bu uygulamada kalır. LAN bağlantısı bundan bağımsız çalışır.</p>
+          <div class="remote-card">
+            <div class="remote-row">
+              <div class="remote-main">
+                <b id="relayTitle">Genel bağlantı kapalı</b>
+                <span id="relaySub" class="dim">Açınca bağlantı adresi remona.net üzerinden üretilir.</span>
+              </div>
+              <span id="relayBadge" class="remote-badge" hidden><span class="dot"></span><span id="relayBadgeText">Bağlı</span></span>
+              <button id="btnRelayToggle" class="btn-secondary" type="button">Aç</button>
+            </div>
+            <div class="remote-row remote-actions">
+              <span class="dim">Köprü ucu</span>
+              <input id="relayEndpoint" class="text-input" type="text" spellcheck="false"
+                     placeholder="https://remona.net/r" aria-label="Köprü ucu">
+              <span class="grow"></span>
+              <button id="btnRelayKey" class="btn-ghost" type="button" title="Yeni cihaz anahtarı üretir — eski genel adres geçersiz olur" aria-label="Yeni cihaz anahtarı üretir — eski genel adres geçersiz olur">Anahtarı yenile</button>
+              <button id="btnRelayCopy" class="btn-ghost" type="button">Genel bağlantıyı kopyala</button>
+            </div>
+            <div class="remote-row remote-actions">
+              <span class="dim" id="relayKeyText"></span>
+            </div>
+          </div>
+          <div class="remote-qr" id="relayQrBox" hidden>
+            <canvas id="relayQr" width="264" height="264" aria-label="Genel bağlantı QR kodu"></canvas>
+          </div>
+          <p class="note" id="relayNote">Genel bağlantı kapalı. Açarken cihaz anahtarı üretilir
+            (yalnız bu cihazın köprü kanalını açar).</p>
+        </section>
+      </section>
+
+      <!-- ── Klavye kısayolları: aranabilir, düzenlenebilir tablo ── -->
+      <!-- ── Terminal takibi: arka planda süreç izleme ── -->
+      <section class="set-panel" data-spanel="terminal" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Terminal takibi</h1>
+            <p>Uzun süren bir komutu arka planda çalıştırıp terminalde bir şey olduğunda sohbeti kendiliğinden sürdür.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Yeni izleme</h3>
+          <div class="row row-tight">
+            <input id="inProcLabel" class="text-input field-narrow" type="text" placeholder="etiket (örn. web sunucusu)" aria-label="Süreç etiketi" />
+            <input id="inProcCmd" class="text-input field-wide" type="text" placeholder="komut (örn. npm run dev)" aria-label="Çalıştırılacak komut" />
+            <button id="btnProcAdd" class="btn-ghost" type="button">Başlat ve izle</button>
+          </div>
+          <p class="note">
+            Komut uygulamanın bulunduğu <b>çalışma alanında</b> kabukta çalışır. Kurallar tutarsa
+            bağlı sohbet sürdürülür: model önce okur, gerekirse terminal aracını kullanır.
+          </p>
+        </section>
+        <section class="msec">
+          <h3>İzlenen süreçler</h3>
+          <div id="procList" class="cmd-list"></div>
+          <p class="note note-gap" id="procEmpty">Henüz izlenen süreç yok.</p>
+        </section>
+      </section>
+
+
+      <!-- ── Alt ajanlar: reMona Ayarlar → Subagents eşi ──────────────────────
+           Kullanıcı/çalışma alanı `.remona/agents/*.md` profilleri: liste,
+           arama, kapsam, oluştur/düzenle/sil, aç/kapat ve model geçersiz
+           kılması. Yerleşik ve eklenti profilleri salt-okur görünür; yalnız
+           modelleri değiştirilebilir. Eşzamanlılık ayrı bir bölümde kalır. -->
+      <section class="set-panel" data-spanel="altajanlar" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Alt ajanlar</h1>
+            <p>reMona ajanının kullandığı alt ajan Markdown dosyalarını yönetin.
+              Yerleşik ve eklenti profilleri burada düzenlenmez, yalnız model
+              geçersiz kılınabilir.</p>
+          </div>
+          <div class="set-head-actions">
+            <button id="btnSaRefresh" class="icon-btn" type="button" title="Listeyi yenile"
+                    aria-label="Listeyi yenile" data-icon="refresh" data-icon-size="16"></button>
+          </div>
+        </header>
+
+        <div id="saListWrap">
+          <div class="sa-top">
+            <div class="sa-scopes" role="radiogroup" aria-label="Alt ajan kapsamı">
+              <button class="sa-scope active" data-sa-scope="user" type="button" role="radio" aria-checked="true">Kullanıcı</button>
+              <button class="sa-scope" data-sa-scope="workspace" type="button" role="radio" aria-checked="false">Çalışma alanı</button>
+            </div>
+            <span class="sa-title">Alt ajanlar <span id="saCount" class="dim"></span></span>
+            <input id="saSearch" class="sa-search" type="search" placeholder="Alt ajan ara…"
+                   autocomplete="off" aria-label="Alt ajan ara" />
+          </div>
+
+          <div id="saError" class="sa-banner sa-error" hidden></div>
+          <p id="saNotice" class="sa-banner sa-notice" hidden></p>
+          <p id="saLoading" class="dim sa-loading">alt ajanlar okunuyor…</p>
+
+          <div id="saGroups" class="sa-groups" hidden>
+            <section class="sa-group">
+              <div class="sa-group-head">
+                <span id="saInstalledTitle">Kurulu</span>
+                <span id="saInstalledCount" class="dim"></span>
+                <span class="grow"></span>
+                <button id="btnSaNew" class="btn-ghost" type="button">
+                  <span data-icon="plus" data-icon-size="14"></span> Yeni alt ajan
+                </button>
+              </div>
+              <div id="saListInstalled" class="sa-list"></div>
+            </section>
+            <div id="saPluginGroups"></div>
+            <section class="sa-group" id="saBuiltinGroup">
+              <div class="sa-group-head">
+                <span>Yerleşik alt ajanlar</span>
+                <span id="saBuiltinCount" class="dim"></span>
+                <span class="sa-hint">çalışma zamanı varsayılanları — burada düzenlenemez</span>
+              </div>
+              <div id="saListBuiltin" class="sa-list"></div>
+            </section>
+            <p id="saEmpty" class="sa-empty" hidden>Alt ajan bulunamadı</p>
+          </div>
+        </div>
+
+        <!-- Yeni/düzenle görünümü (reMona formu): liste yerine tam genişlik. -->
+        <form id="saForm" class="sa-form" hidden>
+          <div class="sa-form-head">
+            <button id="btnSaBack" class="sa-back" type="button">
+              <span data-icon="arrow-left" data-icon-size="14"></span> Alt ajanlar
+            </button>
+            <h3 id="saFormTitle">Yeni alt ajan</h3>
+            <p id="saFormDesc" class="dim">Alt ajan adını, araçlarını ve sistem istemini
+              doldurun; kaydedince listeye dönün.</p>
+          </div>
+
+          <div class="sa-scope-row">
+            <span>Kapsam</span>
+            <div class="sa-scopes" id="saFormScopes" role="group" aria-label="Alt ajan kapsamı">
+              <button class="sa-scope" data-sa-fscope="user" type="button">Kullanıcı</button>
+              <button class="sa-scope" data-sa-fscope="workspace" type="button">Çalışma alanı</button>
+            </div>
+          </div>
+
+          <div class="sa-form-grid">
+            <label class="sa-field">
+              <span>Ad</span>
+              <input id="saFormName" class="text-input" type="text" maxlength="50"
+                     placeholder="code-reviewer" spellcheck="false" autocomplete="off" />
+              <small id="saNameErr" class="sa-err"></small>
+            </label>
+            <div class="sa-field">
+              <span>Renk</span>
+              <div id="saColors" class="sa-colors" role="radiogroup" aria-label="Alt ajan rengi"></div>
+            </div>
+            <div class="sa-field sa-wide">
+              <span>Model</span>
+              <select id="saModel" class="model-select" aria-label="Alt ajan modeli"></select>
+              <small id="saModelErr" class="sa-err"></small>
+            </div>
+          </div>
+
+          <label class="sa-field">
+            <span>Açıklama</span>
+            <input id="saDesc" class="text-input" type="text"
+                   placeholder="Modele gösterilen kısa açıklama" autocomplete="off" />
+            <small id="saDescErr" class="sa-err"></small>
+          </label>
+
+          <div class="sa-field">
+            <span>İzin verilen araçlar</span>
+            <div class="sa-tools-mode">
+              <label><input id="saToolsAll" type="radio" name="saToolsMode" value="all" checked /> Varsayılan: tüm izinler</label>
+              <label><input id="saToolsCustom" type="radio" name="saToolsMode" value="custom" /> Özel izinli araçlar</label>
+            </div>
+            <p class="sa-tools-hint">Bu alt ajanın kullanabileceği araçları denetleyin.</p>
+            <div id="saTools" class="sa-tool-grid" hidden></div>
+          </div>
+
+          <label class="sa-field">
+            <span>Sistem istemi</span>
+            <textarea id="saPrompt" class="text-input sa-prompt" rows="5"
+                      placeholder="Bu alt ajanın rolünü ve kurallarını yazın…"></textarea>
+            <small id="saPromptErr" class="sa-err"></small>
+          </label>
+
+          <label class="sa-check">
+            <input id="saAgentsMd" type="checkbox" checked />
+            <span>AGENTS.md ekle</span>
+            <small>Alt ajan görev bağlamına çalışma alanının AGENTS.md talimatları eklenir.</small>
+          </label>
+
+          <div class="sa-form-actions">
+            <button id="btnSaSave" class="btn-primary" type="submit">Kaydet</button>
+            <button id="btnSaCancel" class="btn-ghost" type="button">İptal</button>
+            <span class="grow"></span>
+            <button id="btnSaDelete" class="btn-ghost sa-danger" type="button" hidden>
+              <span data-icon="trash" data-icon-size="14"></span> Sil
+            </button>
+          </div>
+        </form>
+
+        <section class="msec sa-concurrency">
+          <h3>Eşzamanlılık</h3>
+          <div class="row">
+            <label class="steps-label" title="Aynı anda koşacak en fazla alt ajan sayısı">
+              paralellik <input id="inSubMax" class="num-inline" type="number" min="1" max="4" value="3" aria-label="En fazla alt ajan sayısı" />
+            </label>
+          </div>
+          <p class="note">Üst sınır 4'tür: her alt ajan ayrı bir model çağrısıdır, kota ve hız
+            sınırı paylaşılır.</p>
+        </section>
+      </section>
+
+      <!-- ── Bellek: çalışma alanındaki kalıcı notlar (.remona/memory.md) ── -->
+      <section class="set-panel" data-spanel="bellek" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Bellek</h1>
+            <p>Ajanın <code>memory</code> aracının çalışma alanında tuttuğu kalıcı notlar.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Proje belleği</h3>
+          <p class="note note-flush">
+            Ajan bu dosyayı (<code>.remona/memory.md</code>) her coder koşusunda bağlama ekler —
+            buradan görüntüleyip düzenleyebilirsiniz.
+          </p>
+          <label class="field"><span>Çalışma alanı</span>
+            <span class="input-row">
+              <input id="inMemWs" placeholder="(Genel → Coder çalışma alanı)" aria-label="Bellek çalışma alanı" spellcheck="false" />
+              <button id="btnMemPick" class="btn-ghost">Gözat…</button>
+              <button id="btnMemLoad" class="btn-ghost">Yükle</button>
+            </span>
+          </label>
+          <textarea id="memText" class="mem-text" rows="9" placeholder="Bellek dosyası burada görünür — düzenleyip kaydedebilirsiniz." aria-label="Proje belleği içeriği" spellcheck="false"></textarea>
+          <div class="row">
+            <button id="btnMemSave" class="btn-ghost">Kaydet</button>
+            <button id="btnMemClear" class="btn-ghost">Temizle</button>
+            <span id="memInfo" class="dim dim-xs"></span>
+          </div>
+        </section>
+      </section>
+
+      <!-- ── MCP sunucuları: Model Context Protocol istemcisi ── -->
+      <section class="set-panel" data-spanel="mcp" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>MCP sunucuları</h1>
+            <p>Ajana dış araçlar ekleyin (Model Context Protocol). Bağlı sunucuların araçları coder koşularında
+              <code>mcp__sunucu__araç</code> adıyla görünür; plan modunda yalnız <code>readOnly</code> sunucular sunulur,
+              “değişiklikten önce sor” modunda her MCP çağrısı onay ister (<code>autoApprove</code> değilse).</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Kayıtlı sunucular</h3>
+          <p class="note note-flush">
+            Yapılandırma iki katmanlıdır: <b>proje</b> katmanı (<code>&lt;çalışma alanı&gt;/.remona/mcp.json</code> ya da
+            uyumluluk için <code>.mcp.json</code>) uygulama katmanını ezer. Bu panel yalnız uygulama katmanına yazar
+            (kullanıcı veri klasöründeki <code>mcp.json</code>).
+          </p>
+          <label class="field"><span>Çalışma alanı</span>
+            <span class="input-row">
+              <input id="inMcpWs" placeholder="(Genel → Coder çalışma alanı)" aria-label="MCP çalışma alanı" spellcheck="false" />
+              <button id="btnMcpPick" class="btn-ghost">Gözat…</button>
+              <button id="btnMcpLoad" class="btn-ghost">Yükle</button>
+            </span>
+          </label>
+          <div id="mcpList" class="mcp-list"><p class="dim">yükleniyor…</p></div>
+          <div class="row">
+            <span id="mcpInfo" class="dim dim-xs"></span>
+          </div>
+        </section>
+        <section class="msec">
+          <h3>Sunucu ekle / düzenle</h3>
+          <label class="field"><span>Ad</span>
+            <input id="inMcpName" placeholder="ör. filesystem" aria-label="MCP sunucu adı" spellcheck="false" />
+          </label>
+          <label class="field"><span>Tanım (JSON)</span>
+            <textarea id="inMcpSpec" class="mem-text" rows="6" aria-label="MCP sunucu tanımı (JSON)" spellcheck="false"
+              placeholder='{"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","."]}'></textarea>
+          </label>
+          <div class="row">
+            <button id="btnMcpSave" class="btn-ghost">Kaydet ve bağlan</button>
+            <button id="btnMcpTemplate" class="btn-ghost">Şablon</button>
+            <button id="btnMcpRemove" class="btn-ghost">Seçili sunucuyu sil</button>
+          </div>
+          <p class="note">
+            İsteğe bağlı alanlar: <code>enabled:false</code> (kapalı), <code>readOnly:true</code> (plan modunda da sunulur),
+            <code>autoApprove:true</code> (ask modunda onay sorulmaz — yalnız okuduğundan emin olduğunuz sunucularda),
+            <code>timeoutMs</code>, stdio için <code>env</code>/<code>cwd</code>, uzak için <code>type:"http"</code>/<code>"sse"</code>,
+            <code>url</code>/<code>headers</code>. Değerlerde <code>${DEĞİŞKEN}</code> ortam değişkeninden genişletilir.
+          </p>
+        </section>
+      </section>
+
+      <!-- ── Eklentiler: mağaza (katalog) + çalışma alanına kodla davranış ekleyen
+           yerel eklentiler. Yerel eklenti ".remona/plugins/*.js" dosyasıdır
+           (providers/plugins.js koşu başında yükler); mağaza reMona/reMona
+           biçimli marketplace.json kataloglarını okur ve kurar (providers/market.js).
+           Kimlik doğrulamalı bir mağaza servisi YOKTUR; kaynak güveni kullanıcıdadır. -->
+      <section class="set-panel" data-spanel="eklentiler" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Eklentiler</h1>
+            <p>Çalışma alanına <b>kodla</b> yeni davranış ekleyin: özel araçlar, araç kancaları ve
+              sistem istemine katkı. Beceriler (SKILL.md) yalnız açıklama verir; eklentiler koşan koddur.</p>
+          </div>
+          <div class="set-head-actions">
+            <button id="btnPlugRefresh" class="btn-secondary" type="button">Yenile</button>
+          </div>
+        </header>
+
+        <!-- ── Mağaza: başlık + araç çubuğu (kaynaklar · yenile · Ekle menüsü),
+             arama, "Kurulu" ikon şeridi, Genel/Kişisel sekmeleri ve kategori
+             bölümleri. Katalog okuma AĞA çıkar: yalnız bu panel açıldığında ve
+             "Yenile" ile. Kurulum çalışma alanına KOD ekler, bu yüzden her
+             yıkıcı eylem iki adımlı onay ister (renderer/market.js). ── -->
+        <section class="msec mkt">
+          <header class="mkt-head">
+            <div class="mkt-head-text">
+              <h3 class="mkt-title">Eklenti Mağazası</h3>
+              <p class="mkt-sub">Beceriler, komutlar ve MCP sunucularıyla çalışma alanını genişletin —
+                standart katalog biçimi (<code>marketplace.json</code>).</p>
+            </div>
+            <div class="mkt-tools">
+              <button id="btnMktSrc" class="icon-btn" type="button" aria-expanded="false" aria-controls="mktSrcBox"
+                title="Kaynaklar" aria-label="Mağaza kaynakları"><span data-icon="gear" data-icon-size="15"></span></button>
+              <button id="btnMktRefresh" class="icon-btn" type="button"
+                title="Yenile" aria-label="Mağazayı yenile"><span data-icon="refresh" data-icon-size="15"></span></button>
+              <div class="mkt-add">
+                <button id="btnMktAdd" class="btn-secondary" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mktAdd">
+                  <span>Ekle</span><span class="mkt-caret" data-icon="chev-down" data-icon-size="13"></span>
+                </button>
+                <div id="mktAdd" class="mkt-menu" role="menu" aria-label="Eklenti ekle" hidden>
+                  <button class="mkt-menu-item" type="button" role="menuitem" data-mktadd="source">Kaynak bağlantısı yaz…</button>
+                  <button class="mkt-menu-item" type="button" role="menuitem" data-mktadd="folder">Yerel klasör seç…</button>
+                  <button class="mkt-menu-item" type="button" role="menuitem" data-mktadd="sample">Örnek eklenti oluştur</button>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <label class="mkt-search" for="inMktSearch">
+            <span class="mkt-search-ico" data-icon="search" data-icon-size="15"></span>
+            <input id="inMktSearch" placeholder="Eklenti ara (ad · açıklama · etiket)" aria-label="Mağaza arama" spellcheck="false" />
+          </label>
+
+          <div class="mkt-railwrap">
+            <h4 class="mkt-h4">Kurulu<span id="mktInstCount" class="mkt-count"></span></h4>
+            <div id="mktInstalled" class="mkt-rail"></div>
+          </div>
+
+          <div id="mktTabs" class="mkt-tabs" role="tablist" aria-label="Mağaza görünümü">
+            <button class="mkt-tab is-on" type="button" role="tab" aria-selected="true" aria-controls="mktList" tabindex="0" data-mkttab="public">Genel</button>
+            <button class="mkt-tab" type="button" role="tab" aria-selected="false" aria-controls="mktList" tabindex="-1" data-mkttab="personal">Kişisel</button>
+          </div>
+
+          <div id="mktList" class="mkt-list" role="tabpanel" aria-label="Mağaza kataloğu" tabindex="0" aria-live="polite"><p class="dim">katalog burada listelenir</p></div>
+
+          <div class="mkt-foot"><span id="mktInfo" class="dim"></span></div>
+
+          <div id="mktSrcBox" class="mkt-src" hidden>
+            <label class="field"><span>Kaynak ekle</span>
+              <span class="input-row">
+                <input id="inMktSource" placeholder="örn. sahip/depo  ·  https://örnek.com/marketplace.json  ·  C:\pazar" aria-label="Mağaza kaynağı ekle" spellcheck="false" />
+                <button id="btnMktAddSource" class="btn-ghost" type="button">Ekle</button>
+              </span>
+            </label>
+            <p class="note note-flush">
+              Kaynak türleri: GitHub deposu (<code>sahip/depo</code>), git bağlantısı, düz JSON bağı veya yerel klasör.
+              <b>Kaynak güveni:</b> kurulan eklenti çalışma alanına <b>kod</b> ekler ve koşu başında yüklenir —
+              yalnız güvendiğiniz kaynakları ekleyin. Uygulama açılışında ağ çağrısı yapılmaz.
+            </p>
+            <div id="mktSources" class="mcp-list"><p class="dim">kaynak yok</p></div>
+          </div>
+        </section>
+
+        <section class="msec">
+          <h3>Kurulu eklentiler</h3>
+          <p class="note note-flush">
+            Eklentiler <code>&lt;çalışma alanı&gt;/.remona/plugins/*.js</code> dosyalarıdır (CommonJS).
+            Koşu başında yüklenir — dosya değiştikçe bir sonraki tur yeni hâlini görür.
+            Eklenti araçları plan modunda <b>sunulmaz</b> (yazabilirler); kanca hataları koşuyu
+            durdurmaz.
+          </p>
+          <label class="field"><span>Çalışma alanı</span>
+            <span class="input-row">
+              <input id="inPlugWs" placeholder="(Genel → Coder çalışma alanı)" aria-label="Eklenti çalışma alanı" spellcheck="false" />
+              <button id="btnPlugOpen" class="btn-ghost">Klasörü aç</button>
+            </span>
+          </label>
+          <div id="plugList" class="mcp-list"><p class="dim">yükleniyor…</p></div>
+          <div class="row">
+            <span id="plugInfo" class="dim dim-xs"></span>
+          </div>
+        </section>
+        <section class="msec">
+          <h3>Ek biçimi</h3>
+          <pre class="plug-tpl"><code>module.exports = {
+  name: 'notlar',
+  tools: [{
+    name: 'not_bul',
+    description: 'Notlarda ara.',
+    parameters: { type: 'object', properties: { q: { type: 'string' } }, required: ['q'] },
+    execute: async (args, ctx) =&gt; 'sonuç',
+  }],
+  hooks: {
+    beforeTool: async ({ tool, args }) =&gt; ({ args }),
+    afterTool: async ({ tool, result }) =&gt; ({ output: result.output }),
+    prompt: ({ mode }) =&gt; 'ek sistem istemi metni',
+  },
+};</code></pre>
+          <div class="row">
+            <button id="btnPlugNew" class="btn-ghost">Örnek eklenti oluştur</button>
+            <span class="dim dim-xs">oluşturulan örnek kendi başına çalışır; üzerine yazın</span>
+          </div>
+        </section>
+      </section>
+
+      <!-- ── Beceri kitaplığı: SKILL.md talimat paketleri kataloğu (salt-okunur) ──
+           Paketler proje klasörüyle gezer (<çalışma alanı>/.remona/skills); burada
+           yalnız listelenir ve gövdesi okunur. Yükleme ana süreçte providers/skills.js
+           üzerinden olur. -->
+      <section class="set-panel" data-spanel="beceriler" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Beceri kitaplığı</h1>
+            <p>Modelin gerektiğinde yüklediği talimat paketleri (SKILL.md). Kurulum
+              gerektirmez — kitaplığın kaynağındaki görünümüdür.</p>
+          </div>
+          <div class="set-head-actions">
+            <button id="btnSklRefresh" class="icon-btn" type="button" title="Kitaplığı yenile" aria-label="Kitaplığı yenile" data-icon="refresh" data-icon-size="16"></button>
+          </div>
+        </header>
+        <div class="skl-tools">
+          <input id="inSklSearch" class="skl-search" type="text" placeholder="beceri ara…" autocomplete="off">
+        </div>
+        <div id="sklList" class="mcp-list"><p class="dim">kitaplık burada listelenir</p></div>
+        <div class="row">
+          <span id="sklInfo" class="dim dim-xs"></span>
+        </div>
+      </section>
+
+      <!-- ── Görsel üretimi: AI görsel modeli + API / MCP yapılandırması ── -->
+      <section class="set-panel" data-spanel="gorsel" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Görsel üretimi</h1>
+            <p>Ajanın <code>generate_image</code> aracıyla görsel üretmesini sağlayın. Açık olduğunda yapay zeka bu yeteneği bilir, istediğinizde görsel üretir ve çalışma alanına kaydeder.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Durum ve yetki</h3>
+          <div class="row">
+            <label class="steps-label" title="Açık olduğunda generate_image aracı modele sunulur ve sistem isteminde bildirilir; kapalıyken tamamen gizlenir.">
+              <input id="inImgGenEnabled" type="checkbox" /> görsel üretimini etkinleştir (AI bu aracı kullanabilsin)
+            </label>
+            <span id="imgGenStatus" class="ms-note"></span>
+          </div>
+          <p class="note">Açık olduğunda ajan hem <b>Coder</b> hem <b>Sohbet</b> modunda <code>generate_image</code> aracına sahip olur (Plan modunda yalnız okuma yapıldığı için kapalıdır, "Değişiklikten önce sor" modunda onay kartına düşer). Besteci çubuğundaki <b>görsel</b> rozetinden veya <b>+ → Görsel üretimi</b> menüsünden her an açıp kapatabilirsiniz.</p>
+        </section>
+        <section class="msec">
+          <h3>Görsel modeli ve API bağlantısı</h3>
+          <div class="row">
+            <label class="field-inline"><span>Yöntem / Sağlayıcı</span>
+              <select id="inImgGenProvider" class="model-select" aria-label="Görsel üretim sağlayıcısı">
+                <option value="custom">Özel görsel API ucu (/v1/images/generations)</option>
+                <option value="mcp">MCP Sunucusu üzerinden (mcp__…)</option>
+              </select>
+            </label>
+            <label class="field-inline"><span>Varsayılan boyut</span>
+              <select id="inImgGenSize" class="model-select" aria-label="Varsayılan görsel boyutu">
+                <option value="1024x1024">1024×1024 (Kare)</option>
+                <option value="1792x1024">1792×1024 (Yatay)</option>
+                <option value="1024x1792">1024×1792 (Dikey)</option>
+                <option value="512x512">512×512 (Hızlı)</option>
+              </select>
+            </label>
+          </div>
+          <label class="field"><span>Görsel modeli (Model ID)</span>
+            <input id="inImgGenModel" placeholder="ör. remona-image" aria-label="Görsel modeli" spellcheck="false" />
+          </label>
+          <label class="field"><span>API uç noktası (Base URL)</span>
+            <input id="inImgGenUrl" placeholder="ör. https://api.example.com/v1/images/generations" aria-label="Görsel API uç noktası" spellcheck="false" />
+          </label>
+          <label class="field"><span>API anahtarı</span>
+            <span class="input-row">
+              <input id="inImgGenKey" type="password" placeholder="API anahtarı (providers.json içinde güvenle saklanır)" aria-label="Görsel API anahtarı" spellcheck="false" autocomplete="off" />
+              <button id="btnImgGenClearKey" class="btn-ghost" type="button">Anahtarı sil</button>
+            </span>
+          </label>
+          <div class="row row-actions">
+            <button id="btnImgGenSave" class="btn-primary" type="button">Görsel ayarlarını kaydet</button>
+            <button id="btnImgGenTest" class="btn-ghost" type="button">Bağlantıyı ve üretimi test et</button>
+            <button id="btnImgGenMcpTemplate" class="btn-ghost" type="button">MCP görsel şablonu aç</button>
+            <span id="imgGenProviderHint" class="dim dim-xs"></span>
+          </div>
+          <div id="imgGenPreviewBox" class="preview-box" hidden>
+            <div class="dim preview-cap">Son test çıktısı:</div>
+            <img id="imgGenPreviewImg" class="img-preview" alt="Test görseli önizlemesi" />
+            <div id="imgGenPreviewMeta" class="dim preview-meta"></div>
+          </div>
+          <p class="note">
+            API anahtarı arayüz deposuna (<code>store.json</code>) yazılmaz; sağlayıcı anahtarlarıyla aynı güvenli depoda (<code>providers.json</code>) saklanır.
+            <b>MCP</b> seçeneğinde bağlı MCP sunucularınızın görsel araçları veya yerel <code>generate_image</code> köprüsü kullanılır.
+          </p>
+        </section>
+      </section>
+
+      <!-- ── D2 Görüntü köprüsü: metin-only model için kanıt (modlens deseni) ── -->
+      <section class="set-panel" data-spanel="gorselkopru" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Görüntü köprüsü</h1>
+            <p>Metin tabanlı bir model görsel ekleri göremez. Köprü açıkken görsel, istek anında yapılandırılmış <b>kanıta</b> (tam transkript + okuma sırası bölgeleri + belirsizlik listesi) çevrilir; model görmediği şeyi uydurmaz. <b>Varsayılan kapalıdır</b>: açmak, görselin ayrı bir sağlayıcıya gönderilmesine izin vermek demektir.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Durum</h3>
+          <div class="row">
+            <label class="steps-label" title="Açıkken görsel içeren mesajlar ve read_file ile açılan görsel dosyaları kanıta çevrilir; kapalıyken davranış bugünküyle aynıdır.">
+              <input id="inVisionEnabled" type="checkbox" /> görüntü köprüsünü etkinleştir
+            </label>
+            <span id="visionStatus" class="ms-note"></span>
+          </div>
+        </section>
+        <section class="msec">
+          <h3>Kanıt sağlayıcısı</h3>
+          <div class="row">
+            <label class="field-inline"><span>Sağlayıcı (kimlik)</span>
+              <input id="inVisionProvider" placeholder="ör. remona-platform, custom" aria-label="Kanıt sağlayıcı kimliği" spellcheck="false" />
+            </label>
+            <label class="field-inline"><span>İstek başına en çok görsel</span>
+              <input id="inVisionMax" type="number" min="1" max="8" step="1" value="4" aria-label="İstek başına en çok görsel" />
+            </label>
+          </div>
+          <label class="field"><span>Görsel yetenekli model</span>
+            <input id="inVisionModel" placeholder="ör. remona-vision, remona-vision-fast" aria-label="Kanıt modeli" spellcheck="false" />
+          </label>
+          <div class="row row-actions">
+            <button id="btnVisionSave" class="btn-primary" type="button">Köprü ayarlarını kaydet</button>
+            <span id="visionProviderHint" class="dim dim-xs"></span>
+          </div>
+          <p class="note">Sağlayıcı ve model boşsa köprü çalışmaz. Kanıt metinleri <code>&lt;userData&gt;/vision-cache/</code> altında önbelleklenir (sha256 anahtarı). Sağlayıcı çağrısı uygulamanın kendi yerel ağ geçidinden geçer; API anahtarı arayüze sızmaz.</p>
+        </section>
+      </section>
+
+      <!-- ── Görünüm: tema, sohbet kolonu, kod kaydırma ── -->
+      <section class="set-panel" data-spanel="gorunum" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Görünüm</h1>
+            <p>Tema, sohbet genişliği, köşe yuvarlaklığı ve yoğunluk. Değişiklikler anında uygulanır ve kaydedilir.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Tema ve kod görünümü</h3>
+          <div class="row">
+            <label class="field-inline"><span>Tema</span>
+              <select id="inTheme" class="model-select">
+                <option value="dark">Koyu</option>
+                <option value="light">Açık</option>
+                <option value="system">Sistem</option>
+              </select>
+            </label>
+            <!-- Sohbet kolonu: büyük ekranda ortada küçük kalmasın diye ölçü
+                 panele bağlıdır; "dar" eski sabit 720px ölçüsüdür. -->
+            <label class="field-inline"><span>Sohbet genişliği</span>
+              <select id="inChatWidth" class="model-select">
+                <option value="dar">Dar — sabit 720px</option>
+                <option value="dengeli">Dengeli — pencereyle büyür</option>
+                <option value="genis">Geniş — paneli doldurur</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <!-- Köşe yuvarlaklığı: bütün --r-* tokenlarını çarpan tek tercih. -->
+            <label class="field-inline"><span>Köşe yuvarlaklığı</span>
+              <select id="inRadius" class="model-select">
+                <option value="sik">Sıkı — keskin hatlar</option>
+                <option value="dengeli">Dengeli</option>
+                <option value="yuvarlak">Yuvarlak — yumuşak yüzeyler</option>
+              </select>
+            </label>
+            <!-- Yoğunluk: yalnız dikey ritim (mesaj aralığı + üst dolgu). -->
+            <label class="field-inline"><span>Yoğunluk</span>
+              <select id="inDensity" class="model-select">
+                <option value="ferah">Ferah — geniş aralık</option>
+                <option value="dengeli">Dengeli</option>
+                <option value="sik">Sıkı — daha çok içerik</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="steps-label" title="Kod bloklarında uzun satırları yatay kaydırma yerine alta sarar">
+              <input id="inCodeWrap" type="checkbox" /> uzun kod satırlarını kaydır
+            </label>
+          </div>
+        </section>
+      </section>
+
+      <!-- ── Görevler: uygulama açıkken kendiliğinden koşan zamanlanmış istemler ── -->
+      <section class="set-panel" data-spanel="gorevler" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Görevler</h1>
+            <p>Zamanı gelince yeni bir sohbet/coder görevi açıp istemi kendiliğinden gönderen
+              zamanlanmış istemler. Her görev bir projeye bağlıdır; koşusu o projenin
+              klasöründe yapılır ve açılan görev o projenin altında görünür.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <p class="note note-flush">
+            Görevler bu uygulama penceresi açıkken tetiklenir (arka planda koşmaz). Son 10
+            koşu görev kartında tutulur. Projesiz görevler Genel → Coder çalışma alanında koşar.
+          </p>
+          <div id="taskList" class="task-list"></div>
+          <div class="row">
+            <button id="btnTaskAdd" class="btn-ghost">+ Görev ekle</button>
+            <span class="dim dim-xs">koşular bu uygulama penceresi açıkken tetiklenir</span>
+          </div>
+        </section>
+      </section>
+
+      <!-- ── İstatistik: yerel sohbet kayıtlarından token kullanımı + Coder paketi ── -->
+      <section class="set-panel" data-spanel="istatistik" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Kullanım istatistikleri</h1>
+            <p>Yerel sohbet kayıtlarından hesaplanır — model yanıtındaki
+              <code>usage</code> alanı.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Coder paketi</h3>
+          <p class="note note-flush">
+            reMona Platform bağlantısının kullanım pencereleri (rolling 5 saat / haftalık / aylık);
+            mağazanın <code>/v1/account</code> ucundan okunur. Yalnız coder turları ölçülür.
+          </p>
+          <div id="planBox" class="plan-box"></div>
+        </section>
+        <section class="msec">
+          <p class="note note-flush">
+            Coder koşuları araç turu başına ölçülmediği için bu sayfaya dahil değildir;
+            sohbet yanıtlarını kapsar.
+          </p>
+          <div id="statsBox"></div>
+          <div class="row">
+            <button id="btnStatsCsv" class="btn-ghost">CSV olarak indir</button>
+            <span class="dim dim-xs">satır = token bildiren her asistan yanıtı</span>
+          </div>
+        </section>
+      </section>
+
+      <!-- ── Günlük: sağlayıcı ağ geçidi hataları ── -->
+      <section class="set-panel" data-spanel="log" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Günlük</h1>
+            <p>Ağ geçidinin son satırları — bağlantı sorunlarını
+              buradan izleyin.</p>
+          </div>
+        </header>
+        <section class="msec">
+          <pre id="appLog" class="log-box"></pre>
+          <div class="row">
+            <button id="btnLogClear" class="btn-ghost">Temizle</button>
+            <span class="dim dim-xs">son 200 satır</span>
+          </div>
+        </section>
+      </section>
+
+      <!-- ── Güncelleme: sürüm yayını remona.net'ten gelir ── -->
+      <section class="set-panel" data-spanel="guncelleme" hidden>
+        <header class="set-head">
+          <div class="set-head-text">
+            <h1>Güncelleme</h1>
+            <p>Yeni sürümler remona.net'ten denetlenir. Kurulum dosyası indirilir,
+              sha256 ile doğrulanır ve sessizce YERİNDE güncellenir; indirme ve
+              kurulum yalnız sizin onayınızla başlar.</p>
+          </div>
+          <div class="set-head-actions">
+            <button id="btnUpdCheck" class="btn-secondary" type="button">
+              Güncellemeyi denetle
+            </button>
+          </div>
+        </header>
+        <section class="msec">
+          <h3>Sürüm durumu</h3>
+          <!-- İçerik renderer/updater.js tarafından duruma göre çizilir. -->
+          <div id="updStatus" class="upd-status"></div>
+        </section>
+        <section class="msec">
+          <h3>Otomatik denetim</h3>
+          <div class="row">
+            <label class="steps-label" title="Açılıştan sonra ve 6 saatte bir yeni sürüm denetlenir (indirme kendiliğinden başlamaz)">
+              <input id="updAuto" type="checkbox" checked /> açılışta ve 6 saatte bir denetle
+            </label>
+          </div>
+          <div class="ms-note">Denetim yalnız sürüm bilgisini okur (remona.net → <code>/api/desktop/latest</code>).
+            İndirme kendiliğinden başlamaz; kurulum dosyası doğrulanmadan çalıştırılmaz ve kurulum
+            sessiz modda yerinde yapılır (verileriniz ve ayarlarınız korunur).</div>
+        </section>
+      </section>
+
+      </div><!-- /.set-body -->
+
+      <!-- Tek kaydetme çubuğu: her sekmede görünür. "Çalışma alanına dön"
+           yalnız kapatır; değişiklikler ancak burada diske yazılır. -->
+      <footer class="set-foot">
+        <span class="dim set-foot-note">Değişiklikler kaydedilene kadar yalnız bu ekranda tutulur.</span>
+        <span class="grow"></span>
+        <button id="btnSettingsCancel" class="btn-ghost" type="button">Vazgeç</button>
+        <button id="btnSaveSettings" class="btn-primary" type="button">Kaydet ve kapat</button>
+      </footer>
+    </div><!-- /.set-page -->
+  </div><!-- /.set-main -->
+</section>
+
+<!-- ─────────────── model ayarları (Ayarlar → Model listesi → kalem) ───────────────
+     Tek modelin bağlam/çıktı/akıl yürütme ayarları. "Akıllı yapılandırma"
+     açıkken çıktı sınırı ve seviyeler sağlayıcının model meta'sından türetilir
+     ve kilitlidir; BAĞLAM PENCERESİ her iki durumda da düzenlenebilir — elle
+     yazılan değer "elle ayar" sayılır ve model listesi yeniden çekilse de
+     korunur. Gelişmiş ayarlar girdi türleri, model yetenekleri, akıl yürütme
+     seviyeleri ve parametre eşlemesini taşır. -->
+<div id="modalModel" class="modal-mask hidden">
+  <div class="modal mm" role="dialog" aria-modal="true" aria-labelledby="mmTitle">
+    <div class="modal-head">
+      <h2 id="mmTitle">Model ayarlarını düzenle</h2>
+      <span id="mmModel" class="mm-sub"></span>
+      <button class="icon-btn modal-close" data-mm-close title="Kapat" aria-label="Kapat" data-icon="x" data-icon-size="15"></button>
+    </div>
+    <div class="modal-body">
+      <div class="mm-row">
+        <span class="mm-label">Akıllı yapılandırma
+          <span class="mm-help" title="Açıkken en çok çıktı token'ı ve akıl yürütme seviyeleri modelin meta verisinden türetilir; bu alanlar kilitlidir. Bağlam penceresine elle yazdığınız değer model listesi yeniden çekilse de korunur." data-icon="help" data-icon-size="13"></span>
+        </span>
+        <input id="mmSmart" type="checkbox" checked aria-label="Akıllı yapılandırma" />
+      </div>
+      <p class="mm-hint" id="mmSmartHint"></p>
+
+      <label class="mm-field"><span class="mm-label">Bağlam penceresi
+          <span class="mm-help" title="Modelin tek istekte görebildiği en çok token. Boş bırakılırsa ucun bildirdiği değer kullanılır. Elle yazdığınız değer model listesi yeniden çekilse de korunur; bağlam göstergesi bunu ölçüt alır." data-icon="help" data-icon-size="13"></span>
+        </span>
+        <input id="mmCtx" type="number" min="1024" step="1024" placeholder="uç değeri" aria-label="Bağlam penceresi" />
+      </label>
+      <p class="mm-hint" id="mmCtxHint"></p>
+      <label class="mm-field"><span class="mm-label">En çok çıktı token'ı
+          <span class="mm-help" title="Yanıtın kesilebileceği üst sınır (max_tokens). 0 = sınır yok; istekte alan gönderilmez." data-icon="help" data-icon-size="13"></span>
+        </span>
+        <input id="mmMaxOut" type="number" min="0" step="256" placeholder="0 — sınır yok" aria-label="En çok çıktı token'ı" />
+      </label>
+
+      <button id="mmAdv" class="mm-adv" type="button" aria-expanded="false" aria-controls="mmAdvBody">
+        <span class="mm-adv-ico" data-icon="chevron" data-icon-size="14"></span>Gelişmiş ayarlar
+      </button>
+      <div id="mmAdvBody" class="mm-adv-body" hidden>
+        <div class="mm-field">
+          <span class="mm-label">Girdi türleri
+            <span class="mm-help" title="Modelin kabul ettiği içerik türleri. Görsel kapatılırsa bu modelde dosya iliştirilemez; metin her modelde açıktır." data-icon="help" data-icon-size="13"></span>
+          </span>
+          <div class="mm-chips" id="mmInputs">
+            <label class="mm-chip locked" title="Metin girdisi her modelde açıktır">
+              <input id="mmInputText" type="checkbox" data-input="text" checked disabled aria-label="Metin girdisi" /><span>Metin</span>
+              <span class="mm-lock" data-icon="lock" data-icon-size="11"></span>
+            </label>
+            <label class="mm-chip"><input id="mmInputImage" type="checkbox" data-input="image" aria-label="Görsel girdisi" /><span>Görsel</span></label>
+            <label class="mm-chip"><input id="mmInputPdf" type="checkbox" data-input="pdf" aria-label="PDF girdisi" /><span>PDF</span></label>
+          </div>
+        </div>
+        <div class="mm-field">
+          <span class="mm-label">Model yetenekleri
+            <span class="mm-help" title="Uç tarafından bu model için bildirilen yetenekler. “Yerleşik web araması” işaretliyse arama sağlayıcının sunucu destekli arama kanalından gelir; işaretli değilse ya da uç bu alanı tanımıyorsa arama uygulamanın kendi araçlarıyla (web_search/web_fetch) yapılır. Arama her iki yolda da açıktır." data-icon="help" data-icon-size="13"></span>
+          </span>
+          <div class="mm-chips">
+            <label class="mm-chip" title="Model kendi içinde web araması yapabiliyorsa işaretleyin: arama modelin kendi kanalından gelir, kaynaklar ucun sunucusunda toplanır."><input id="mmCapWebSearch" type="checkbox" data-cap="webSearch" aria-label="Yerleşik web araması" /><span>Yerleşik web araması</span></label>
+            <label class="mm-chip"><input id="mmCapStructured" type="checkbox" data-cap="structured" aria-label="Yapılandırılmış çıktı" /><span>Yapılandırılmış çıktı</span></label>
+            <label class="mm-chip"><input id="mmCapMidSystem" type="checkbox" data-cap="midSystem" aria-label="Sohbet ortası sistem mesajı" /><span>Sohbet ortası sistem mesajı</span></label>
+          </div>
+        </div>
+        <div class="mm-field">
+          <span class="mm-label">Akıl yürütme seviyeleri (düşükten yükseğe)
+            <span class="mm-help" title="Bu modelde seçilebilen düşünme seviyeleri (jeton: low, medium, high, xhigh, max). Bestecideki efor menüsü AYNI seviyeleri aynı adlarla gösterir. Uç 'efor yok' diyorsa liste boş kalır ve sohbet menüsünde yalnız “Otomatik” görünür." data-icon="help" data-icon-size="13"></span>
+          </span>
+          <div class="mm-chips" id="mmLevels"></div>
+        </div>
+        <div class="mm-field">
+          <span class="mm-label">Akıl yürütme parametresi eşlemesi
+            <span class="mm-help" title="Efor alanını doğrudan kabul etmeyen uçlar için istek gövdesine eklenecek JSON şablonu. reasoningLevel yer tutucusu seçilen seviyeyle değiştirilir (ör. {&quot;output_config&quot;:{&quot;effort&quot;:reasoningLevel}})." data-icon="help" data-icon-size="13"></span>
+          </span>
+          <textarea id="mmMapping" rows="6" spellcheck="false" aria-label="Akıl yürütme parametresi eşlemesi" placeholder='{ "output_config": { "effort": reasoningLevel } }'></textarea>
+          <p class="mm-hint" id="mmMappingHint">Boş = eşleme yok. Geçersiz JSON kaydedilmez.</p>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot mm-foot">
+      <button id="mmReset" class="mm-reset" type="button">Formu sıfırla</button>
+      <span class="grow"></span>
+      <button id="mmCancel" class="btn-ghost" type="button">Vazgeç</button>
+      <button id="mmSave" class="btn-primary" type="button">Kaydet</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── genel soru modali ───────────────────────── -->
+<div id="modalAsk" class="modal-mask hidden">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+    <div class="modal-head"><h2 id="askTitle">…</h2></div>
+    <div class="modal-body">
+      <p id="askText" class="ask-text"></p>
+      <input id="askInput" aria-label="Yanıt" spellcheck="false" hidden />
+    </div>
+    <div class="modal-foot">
+      <button id="askCancel" class="btn-ghost">Vazgeç</button>
+      <button id="askOk" class="btn-primary">Tamam</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── liste seçim modali (projeye taşı vb.) ───────────────────────── -->
+<div id="modalPick" class="modal-mask hidden">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+    <div class="modal-head"><h2 id="pickTitle">…</h2></div>
+    <div class="modal-body">
+      <div id="pickList" class="pick-list"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="pickCancel" class="btn-ghost">Vazgeç</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────── proje düzenleyici (reMona ProjectEditor karşılığı) ───────────────
+     reMona proje ad + N kaynak klasör + bir "ana" klasörden oluşur. Ana
+     klasör çalışma alanıdır; aynı klasör iki kez eklenmez. Yeni proje
+     kaydedilirken köklerden biri var olan bir projeye bağlıysa ikinci kayıt
+     açılmaz (restore/open). -->
+<div id="modalProject" class="modal-mask hidden">
+  <div class="modal pm-modal" role="dialog" aria-modal="true" aria-labelledby="projEditorTitle">
+    <div class="modal-head"><h2 id="projEditorTitle">Yeni proje</h2></div>
+    <div class="modal-body">
+      <label class="pm-label" for="projEditorName">Proje adı</label>
+      <input id="projEditorName" class="pm-input" spellcheck="false" placeholder="Yeni proje" aria-label="Proje adı" />
+      <div class="pm-label pm-folders-label">Kaynak klasörler</div>
+      <div id="projEditorRoots" class="pm-roots"></div>
+      <button type="button" id="projEditorAdd" class="pm-add"><i data-icon="plus" data-icon-size="13"></i><span>Klasör ekle</span></button>
+    </div>
+    <div class="modal-foot">
+      <button id="projEditorDelete" class="btn-ghost pm-delete" hidden>Projeyi sil</button>
+      <span class="grow"></span>
+      <button id="projEditorCancel" class="btn-ghost">Vazgeç</button>
+      <button id="projEditorSave" class="btn-primary">Kaydet</button>
+    </div>
+  </div>
+</div>
+
+
+     İzin modunu Full access'e ÇIKARAN her yol bu diyaloğu açar (izin menüsü,
+     komut paleti, ayarlar ve plan onay kartı; bkz. renderer/app.js
+     confirmFullAccess). Onay olmadan mod değişmez. -->
+<div id="modalFullAccess" class="modal-mask hidden">
+  <div class="modal fa-modal" role="dialog" aria-modal="true" aria-labelledby="faTitle">
+    <div class="modal-head">
+      <span class="fa-head-ico" data-icon="warn" data-icon-size="17"></span>
+      <h2 id="faTitle">Tam erişim açılsın mı?</h2>
+    </div>
+    <div class="modal-body">
+      <p class="fa-lead">reMona, izniniz olmadan bu bilgisayarın herhangi bir yerinde komut çalıştırabilecek, internete erişebilecek ve dosya oluşturup düzenleyebilecek. Buna şunlar dahildir ancak bunlarla sınırlı değildir:</p>
+      <div class="fa-perms">
+        <div class="fa-perm">
+          <span class="fa-ico" data-icon="folder" data-icon-size="16"></span>
+          <span class="fa-main"><b>Dosyalar ve klasörler</b><small>Bu bilgisayarın herhangi bir yerindeki dosyaları okuma, oluşturma, değiştirme, yükleme veya silme</small></span>
+        </div>
+        <div class="fa-perm">
+          <span class="fa-ico" data-icon="terminal" data-icon-size="16"></span>
+          <span class="fa-main"><b>Terminal komutları</b><small>Komutları çalıştırma, yazılım yükleme ve sistem ayarlarını değiştirme</small></span>
+        </div>
+        <div class="fa-perm">
+          <span class="fa-ico" data-icon="globe" data-icon-size="16"></span>
+          <span class="fa-main"><b>İnternet ve bağlı uygulamalar</b><small>Web sitelerine erişim, veri gönderme ve etkinleştirilmiş eklentileri kullanma</small></span>
+        </div>
+      </div>
+      <p class="fa-note" id="faNote">Bu, hassas verilerin kaybedilmesi veya açığa çıkması ve prompt enjeksiyonu gibi riskleri beraberinde getirir. Modu istediğiniz zaman geri alabilirsiniz; <b>.env</b> ve anahtar depoları gibi hassas dosyalar bu modda da onaya bağlı kalır.</p>
+    </div>
+    <div class="modal-foot">
+      <button id="faCancel" class="btn-ghost" type="button">İptal et</button>
+      <button id="faOk" class="btn-ghost fa-approve" type="button"><span data-icon="warn" data-icon-size="13"></span>Onayla</button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+
+<!-- ───────────────────────── klavye kısayolları ───────────────────────── -->
+<div id="modalKeys" class="modal-mask hidden">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
+    <div class="modal-head"><h2 id="keysTitle">Klavye kısayolları</h2>
+      <button class="icon-btn modal-close" data-close-keys title="Kapat" aria-label="Kapat" data-icon="x" data-icon-size="15"></button>
+    </div>
+    <div class="modal-body">
+      <input id="keysSearch" placeholder="Kısayol ara…" aria-label="Kısayol ara" spellcheck="false" class="field-full" />
+      <table class="stats-table keys-table"><thead><tr><th>Eylem</th><th>Kısayol</th></tr></thead><tbody id="keysBody"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ── /btw: Yan Soru Çekmecesi (Side Question Drawer) ────────────────
+     Ana konuşma geçmişini ve ajanın bağlamını kirletmeden hızlı soru sorup
+     anında yanıt almayı sağlar. Sonuç gerekirse ana sohbete aktarılabilir. -->
+<div id="btwDrawer" class="btw-drawer" hidden role="dialog" aria-modal="false" aria-label="Hızlı yan soru">
+  <div class="btw-head">
+    <span class="btw-title"><i data-icon="sparkle" data-icon-size="14"></i> <strong>/btw</strong> — Hızlı Yan Soru</span>
+    <span class="grow"></span>
+    <button id="btwMinimize" class="icon-btn" title="Küpüğe küçült" aria-label="Küçült"><i data-icon="chevron" data-icon-size="13"></i></button>
+    <button id="btwClose" class="icon-btn" title="Kapat (Esc)" aria-label="Kapat"><i data-icon="x" data-icon-size="13"></i></button>
+  </div>
+  <div class="btw-body">
+    <div id="btwAnswer" class="btw-answer" hidden>
+      <!-- `.msg-body`: markdown tipografisi (p/ul/tablo/kod çipi/.md-alert) TEK
+           yerde `.msg-body` altında tanımlı. Burada eskiden `md-body` yazıyordu ve
+           o sınıfın CSS karşılığı YOKTU — çekmecedeki yanıt ham HTML olarak,
+           kod çipi ve tablo çerçevesi olmadan çiziliyordu. -->
+      <div id="btwAnswerBody" class="msg-body"></div>
+      <div class="btw-actions">
+        <button id="btwSendToChat" class="btn-ghost" type="button">Sohbete Ekle</button>
+        <button id="btwCopyAnswer" class="btn-ghost" type="button">Kopyala</button>
+      </div>
+    </div>
+    <div class="btw-input-row">
+      <input id="btwInput" class="btw-input" placeholder="Bağlamı kirletmeden hızlıca bir şey sor…" aria-label="Yan soru sor" spellcheck="false" autocomplete="off" />
+      <button id="btwAskBtn" class="btn-ghost" type="button">Sor</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── dosya önizleme ───────────────────────── -->
+<div id="modalFile" class="modal-mask hidden">
+  <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="fileTitle">
+    <div class="modal-head">
+      <h2 id="fileTitle">Dosya</h2>
+      <div id="fileTabs" class="file-tabs"></div>
+      <button class="icon-btn modal-close" data-close-file title="Kapat" aria-label="Kapat" data-icon="x" data-icon-size="15"></button>
+    </div>
+    <div class="modal-body">
+      <pre id="fileContent" class="file-view"></pre>
+    </div>
+    <div class="modal-foot">
+      <span id="fileInfo" class="dim"></span>
+      <span class="grow"></span>
+      <button id="btnFileExternal" class="btn-ghost">Dış uygulamada aç</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── mesaj düzenleme ───────────────────────── -->
+<div id="modalEditMsg" class="modal-mask hidden">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="editMsgTitle">
+    <div class="modal-head"><h2 id="editMsgTitle">Mesajı düzenle</h2>
+      <button class="icon-btn modal-close" data-close-editmsg title="Kapat" aria-label="Kapat" data-icon="x" data-icon-size="15"></button>
+    </div>
+    <div class="modal-body">
+      <p class="note note-flush">Bu mesajdan sonraki yanıtlar silinir ve sohbet düzenlenen metinle yeniden koşar.</p>
+      <textarea id="editMsgText" rows="7" aria-label="Mesaj metni" spellcheck="false" class="field-full"></textarea>
+    </div>
+    <div class="modal-foot">
+      <button id="editMsgCancel" class="btn-ghost">Vazgeç</button>
+      <button id="editMsgSave" class="btn-primary">Kaydet ve yeniden koş</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── ilk açılış sihirbazı ───────────────────────── -->
+<div id="modalOnboard" class="modal-mask hidden">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="obTitle">
+    <div class="modal-head"><h2 id="obTitle">reMona'ya hoş geldiniz</h2></div>
+    <div class="modal-body">
+      <div class="ob-steps"><span class="ob-dot" data-ob="1"></span><span class="ob-dot" data-ob="2"></span><span class="ob-dot" data-ob="3"></span></div>
+      <div class="ob-page" data-obpage="1">
+        <p><b>Ne iş yapıyorsunuz?</b> Arayüzü ve önerileri buna göre ayarlayacağız.</p>
+        <div class="ob-jobs">
+          <button class="ob-job" data-objob="software">Yazılım / Veri / AI</button>
+          <button class="ob-job" data-objob="biz">Girişimcilik / Freelance</button>
+          <button class="ob-job" data-objob="qa">QA / Operasyon / Güvenlik</button>
+          <button class="ob-job" data-objob="pm">Ürün / Proje / Çözüm</button>
+          <button class="ob-job" data-objob="ux">UI/UX / Görsel Tasarım</button>
+          <button class="ob-job" data-objob="edu">Öğrenci / Eğitim / Araştırma</button>
+          <button class="ob-job" data-objob="finance">Finans / Muhasebe / Danışmanlık</button>
+          <button class="ob-job" data-objob="media">Medya / İçerik Üretimi</button>
+          <button class="ob-job" data-objob="ops">Operasyon / Ticaret / Destek</button>
+          <button class="ob-job" data-objob="marketing">Pazarlama / Marka / PR</button>
+          <button class="ob-job" data-objob="legal">Hukuk / İdari / İK</button>
+          <button class="ob-job" data-objob="other">Diğer</button>
+        </div>
+      </div>
+      <div class="ob-page" data-obpage="2" hidden>
+        <p><b>Arayüz modu:</b> günlük işinize en uygun görünümü seçin.</p>
+        <div class="row">
+          <button class="btn-ghost ob-imode" data-obimode="coding">Kodlama — tam arayüz, coder görevleri</button>
+          <button class="btn-ghost ob-imode" data-obimode="office">Ofis — sohbet odaklı, sade görünüm</button>
+        </div>
+        <p class="note">Tema seçimi — sonra Ayarlar → Görünüm'den değişir:</p>
+        <div class="row">
+          <button class="btn-ghost ob-theme" data-obtheme="dark">Koyu tema</button>
+          <button class="btn-ghost ob-theme" data-obtheme="light">Açık tema</button>
+        </div>
+      </div>
+      <div class="ob-page" data-obpage="3" hidden>
+        <p class="note note-flush">Coder çalışma alanı: araç görevlerinin hangi klasörde çalışacağı.</p>
+        <div class="row">
+          <button id="obPickWs" class="btn-ghost">Klasör seç…</button>
+          <span id="obWsLabel" class="dim"></span>
+        </div>
+        <p class="note">Bağlantı: <b>reMona Platform</b> ana sağlayıcıdır — reMona hesabınızla
+          giriş yapın (tarayıcıda onay, anahtar gerekmez) ya da konsoldan aldığınız
+          <code>sk-rmn-…</code> anahtarını yapıştırın. Özel API veya yerel sunucu
+          uçları isteğe bağlıdır.</p>
+        <div class="row">
+          <button id="obLogin" class="btn-primary">reMona hesabıyla giriş yap</button>
+          <button id="obProviders" class="btn-ghost">Anahtarla / başka sağlayıcı</button>
+          <button id="obSkipProviders" class="btn-ghost">Daha sonra</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span id="obHint" class="dim"></span>
+      <span class="grow"></span>
+      <button id="obBack" class="btn-ghost" hidden>Geri</button>
+      <button id="obNext" class="btn-primary">İleri</button>
+      <button id="obDone" class="btn-primary" hidden>Başla</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────── plan kapısı (animasyonlu uyarı) ─────────────────────
+     reMona hesabı Free plandayken ya da Coder paketinin pencereleri dolmuşken
+     coder görevi gönderilmeye çalışıldığında açılır (renderer/plangate.js).
+     Karar mağazanın /v1/account yanıtından TEK sözlükle gelir
+     (providers/quota.js → blockedRunInfo: kod + mesaj + pencere); metin
+     karşılaştırması yoktur. Görsel: boşalmış kredi göstergesi — halka nabız
+     atar, tank kırmızıya boşalır; birincil eylem paketi satın alma yoludur. -->
+<div id="modalPlanGate" class="modal-mask hidden">
+  <div class="modal pg-modal" role="dialog" aria-modal="true" aria-labelledby="pgTitle">
+    <div class="modal-head">
+      <span class="pg-head-ico" data-icon="bolt" data-icon-size="16"></span>
+      <h2 id="pgTitle">Plan paketiniz yok</h2>
+      <button class="icon-btn modal-close" data-pg-close title="Kapat (Esc)" aria-label="Kapat" data-icon="x" data-icon-size="15"></button>
+    </div>
+    <div class="modal-body">
+      <div class="pg-visual" aria-hidden="true">
+        <span class="pg-halo"></span>
+        <span class="pg-halo pg-d2"></span>
+        <span class="pg-mark" data-icon="warn" data-icon-size="20"></span>
+        <span class="pg-tag" id="pgTag"></span>
+      </div>
+      <div class="pg-tank" id="pgTank">
+        <div class="pg-tank-bar"><i id="pgTankFill"></i></div>
+        <span class="pg-tank-label" id="pgTankLabel"></span>
+      </div>
+      <p class="pg-msg" id="pgMsg"></p>
+      <div class="pg-chips" id="pgChips"></div>
+      <div class="pg-meters" id="pgMeters"></div>
+    </div>
+    <div class="modal-foot">
+      <span class="pg-note" id="pgNote"></span>
+      <span class="grow"></span>
+      <button id="pgClose" class="btn-ghost">Kapat</button>
+      <button id="pgBuy" class="btn-primary">Paketi satın al</button>
+    </div>
+  </div>
+</div>
+
+<script src="../providers/quota.js"></script>
+<!-- run-events.js: koşu olay defteri + zaman çizelgesi projeksiyonu. Aynı
+     dosya ana süreçte de yüklenir (gateway defteri buradan besler); renderer
+     tarafı `reduce` ile CANLI yolun TEK uygulamasını kullanır — replay ile
+     canlı kart ayrışamaz. app.js'ten ÖNCE yüklenir. -->
+<script src="../providers/run-events.js"></script>
+<script src="icons.js"></script>
+<script src="menunav.js"></script>
+<script src="palette.js"></script>
+<!-- caps.js: yetenek (eklenti/beceri) seçiminin SAF mantığı —
+     normalizasyon, aç/kapat ve modele giden not. app.js'ten önce yüklenir. -->
+<script src="caps.js"></script>
+<script src="usd.js"></script>
+<script src="flowchart.js"></script>
+<script src="markdown.js"></script>
+<script src="toolparse.js"></script>
+<!-- streamdiff.js: düzenleyen araç çağrılarının KALICI diff bloğu (mesaj
+     balonunda). app.js'ten ÖNCE yüklenir (app.js window.RemonaStreamDiff
+     üzerinden çağırır). -->
+<script src="streamdiff.js"></script>
+<script src="agentctx.js"></script>
+<script src="providers.js"></script>
+<script src="plan.js"></script>
+<!-- plangate.js: plan kapısı modali — plan.js'ten SONRA (pencere metrelerini
+     ondan alır), app.js'ten ÖNCE (gönderim yolu kapıyı çağırır). -->
+<script src="plangate.js"></script>
+<script src="stats.js"></script>
+<script src="automations.js"></script>
+<!-- sidedock.js: sağ yan panel (dock) sahibi — browser.js panel açarken
+     RemonaSideDock.enter/leave çağırır; bu yüzden browser.js'ten ÖNCE yüklenir. -->
+<script src="sidedock.js"></script>
+<script src="browser.js"></script>
+<script src="agents.js"></script>
+<script src="git.js"></script>
+<!-- tree.js: "Çalışma" dock sekmesi (dosya ağacı + değişiklikler). Görünürlük
+     ve kapsam sahibi sidedock.js'tir; bu modül yalnız içeriği çizer ve veriyi
+     ana süreçten okur (tree:list · git:status · git:stats). Dock, sekme
+     açılışında window.RemonaTree'yi OLAY ANINDA arar; yine de bağımlılık
+     sırası görünür kalsın diye sidedock.js'ın hemen arkasından yüklenir. -->
+<script src="tree.js"></script>
+<!-- team-panel.js: "Çalışma → Görevler" alt görünümü (salt-okur görev panosu;
+     veri team:state IPC'sinden gelir). tree.js alt görünümü açınca onEnter()
+     çağırır; periyodik tazeleme yoktur. -->
+<script src="team-panel.js"></script>
+<!-- computer.js: "bilgisayar kontrol ediliyor" bandı + eylem günlüğü. DOM'unu
+     kendisi kurar (index.html'de kap yok), bu yüzden diğer modüller gibi
+     bir panel/dock kaydına bağlı değildir. -->
+<script src="computer.js"></script>
+<script src="subagents.js"></script>
+<!-- subagents-admin.js: Ayarlar → Alt ajanlar.
+     Liste/form yönetimi; ana süreç uçları subagents:* IPC'leridir. -->
+<script src="subagents-admin.js"></script>
+<!-- recall.js: aynı projedeki DİĞER sohbetlerden bağlama (app.js'de taskNotes
+     içinde kullanılır). procwatch.js: terminal süreç takibi; ikisi de saf
+     modül, app.js'ten önce yüklenir. agentctx.js yukarıda zaten yüklü. -->
+<script src="recall.js"></script>
+<script src="vendor/qrcode-generator.js"></script>
+<script src="procwatch.js"></script>
+<!-- terminal.js: sohbet başına tümleşik terminal paneli (sahibi); app.js'ten
+     önce yüklenir çünkü app.js kapsam senkronunu ve düğmeyi ona bağlar. -->
+<script src="terminal.js"></script>
+<!-- queue.js: takip mesajı kuyruğu ("efsane kuyruk"). Saf mantık + şerit
+     çizimi; app.js'ten önce yüklenir çünkü app.js init() ile kuyruğa API'sini
+     verir (chatById, steer, send, toast, ask…) ve olayları ona bağlar. -->
+<script src="queue.js"></script>
+<!-- turn-nav.js: sohbet turu gezgini.
+     Saf mantık Node'da turnnav-check ile sınanır; DOM katmanını app.js
+     renderChat her turunda besler. -->
+<script src="turn-nav.js"></script>
+<!-- updater.js: güncelleme paneli + kenar çubuğu rozeti (durum main'den gelir);
+     app.js'ten ÖNCE yüklenir çünkü app.js toast ve ayarlar açıcısını ona bağlar. -->
+<script src="updater.js"></script>
+<script src="conn.js"></script>
+<script src="market.js"></script>
+<script src="skills.js"></script>
+<!-- selection.js: seçim + SAĞ TIK sözleşmesi. Alanların hangisinin
+     kopyalanabilir olduğunu ve her alanın KENDİ menüsünü tanımlar
+     (renderer/selection.js → AREAS; CSS karşılığı styles.css → "SEÇİM
+     SÖZLEŞMESİ"). app.js'ten önce yüklenir çünkü app.js init() ile menü
+     eylemlerinin gövdelerini (quote, deleteChat, renameProject…) ona bağlar;
+     kural ve menü listeleri tek yerde (o dosyada) durur. -->
+<script src="selection.js"></script>
+<!-- editor.js: kod düzenleyici bileşeni (B20). Vurgulama + satır numarası +
+     Ctrl+K satır içi talimat. app.js'ten ÖNCE yüklenir: app.js dosya
+     görüntüleyicide `window.RemonaEditor.create(...)` çağırıyor. Modül kendi
+     başına durur (bağımlılığı yok); tarayıcı globali + CommonJS dışa aktarımı
+     aynı dosyada, böylece ağsız denetlenebiliyor. -->
+<script src="editor.js"></script>
+<!-- i18n: çok dilli arayüz. Sıra ÖNEMLİ — motor (shared/i18n.js) DOM'u ilk
+     boyamada çevirir, sözlük dosyaları I18N_DICTS'e yazar, panel (i18n-panel.js)
+     Ayarlar gezinmesine kendi bölümünü enjekte eder. Hepsi app.js'ten ÖNCE
+     yüklenir: app.js ayarlar düğmelerini bağladığında "Dil" düğmesi de DOM'da
+     olmalı, yoksa tıklama yolu (goSettingsSection) ona bağlanmaz. -->
+<script src="../shared/i18n.js"></script>
+<script src="../shared/locales/en.js"></script>
+<script src="../shared/locales/en--dynamic.js"></script>
+<script src="../shared/locales/en--ui.js"></script>
+<script src="../shared/locales/en--app.js"></script>
+<script src="../shared/locales/de.js"></script>
+<script src="../shared/locales/fr.js"></script>
+<script src="../shared/locales/es.js"></script>
+<script src="../shared/locales/it.js"></script>
+<script src="../shared/locales/pt-BR.js"></script>
+<script src="../shared/locales/ru.js"></script>
+<script src="../shared/locales/ar.js"></script>
+<script src="../shared/locales/hi.js"></script>
+<script src="../shared/locales/zh-CN.js"></script>
+<script src="../shared/locales/ja.js"></script>
+<script src="../shared/locales/ko.js"></script>
+<script src="../shared/locales/id.js"></script>
+<script src="i18n-panel.js"></script>
+<!-- mcpapp.js: MCP Apps (io.modelcontextprotocol/ui) yüzeyi — araç sonucu
+     `ui://` kaynağı bildirdiğinde sandbox'lı iframe'de açar. Sandbox/CSP kararı
+     ana süreçte (providers/mcpapps.js) verilir; app.js yalnız open() çağırır. -->
+<script src="mcpapp.js"></script>
+<script src="vision-settings.js"></script>
+<script src="app.js"></script>
+
+<!-- Görsel büyütme (mesajlardaki ve ek şeridindeki küçük resimlere tıklayınca) -->
+<div id="imgLightbox" class="img-lightbox" role="dialog" aria-modal="true" aria-labelledby="imgLightboxName" hidden>
+  <div class="lb-card">
+    <div class="lb-head">
+      <div class="lb-titles">
+        <span id="imgLightboxName" class="lb-name"></span>
+        <span id="imgLightboxSub" class="lb-sub"></span>
+      </div>
+      <button id="imgLightboxClose" class="icon-btn" title="Kapat (Esc)" aria-label="Kapat" data-icon="x" data-icon-size="16"></button>
+    </div>
+    <div class="lb-body">
+      <button id="imgLightboxPrev" class="lb-nav prev" title="Önceki görsel (←)" aria-label="Önceki görsel" data-icon="chevron" data-icon-size="16" hidden></button>
+      <img id="imgLightboxImg" alt="" />
+      <button id="imgLightboxNext" class="lb-nav next" title="Sonraki görsel (→)" aria-label="Sonraki görsel" data-icon="chevron" data-icon-size="16" hidden></button>
+    </div>
+  </div>
+</div>
+
+
+  <!-- ── çalışan işler rozeti + paneli ──
+       Terminal arka plandayken (panel kapalıyken) ve arka plan komutları
+       sürerken köşede "çalışıyor" rozeti görünür. Tıklayınca panel açılır
+       (besteciyle çakışmaz — `.toasts` bandının üstünde açılır) ve her işin
+       yanında Durdur butonu vardır. Dış tık / Esc / kapat düğmesi kapatır. -->
+  <button id="jobBadge" class="job-badge" hidden aria-label="Çalışan işler" title="Çalışan işler"
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="jobPanel">
+    <span class="job-badge-dot"></span>
+    <span id="jobBadgeCount" class="job-badge-count">0</span>
+  </button>
+  <div id="jobPanel" class="job-panel" hidden role="dialog" aria-label="Çalışan işler">
+    <div class="job-panel-head">
+      <span class="job-panel-title">Çalışan işler</span>
+      <button id="jobPanelClose" class="icon-btn" title="Kapat" aria-label="Kapat" data-icon="x" data-icon-size="14"></button>
+    </div>
+    <div id="jobList" class="job-list"></div>
+    <div id="jobEmpty" class="job-empty" hidden>Çalışan iş yok</div>
+  </div>
+</body>
+</html>
+>0</span>
+  </button>
+  <div id="jobPanel" class="job-panel" hidden role="dialog" aria-label="Çalışan işler">
+    <div class="job-panel-head">
+      <span class="job-panel-title">Çalışan işler</span>
+      <button id="jobPanelClose" class="icon-btn" title="Kapat" aria-label="Kapat" data-icon="x" data-icon-size="14"></button>
+    </div>
+    <div id="jobList" class="job-list"></div>
+    <div id="jobEmpty" class="job-empty" hidden>Çalışan iş yok</div>
+  </div>
+</body>
+</html>

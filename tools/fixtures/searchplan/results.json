@@ -1,0 +1,25 @@
+{
+  "query": "sabit taban kümesi",
+  "number_of_results": 2,
+  "results": [
+    {
+      "url": "https://www.electronjs.org/docs/latest/api/context-bridge",
+      "title": "contextBridge | Electron",
+      "content": "Expose <b>safe</b> APIs from your preload script to the renderer process.",
+      "engine": "google",
+      "publishedDate": null,
+      "score": 4.2
+    },
+    {
+      "url": "https://stackoverflow.com/questions/55164360/electron-contextbridge-not-working",
+      "title": "Electron contextBridge not working &amp; returns undefined",
+      "content": "<p>The preload path must be absolute. Also check that contextIsolation is enabled.</p>",
+      "engine": "stackoverflow",
+      "publishedDate": "2024-03-11T10:12:00Z",
+      "score": 3.4
+    }
+  ],
+  "answers": [],
+  "infoboxes": [],
+  "suggestions": []
+}

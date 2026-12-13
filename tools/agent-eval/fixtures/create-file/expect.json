@@ -1,0 +1,23 @@
+{
+  "kind": "edit",
+  "task": "docs/notlar.md dosyasını oluştur: başlık \"Notlar\", altında tek cümle.",
+  "edits": [
+    {
+      "path": "docs/notlar.md",
+      "op": "write",
+      "content": "# Notlar\n\nBu dosya kısa notlar için.\n"
+    }
+  ],
+  "expect": {
+    "files": {
+      "README.md": "# Proje\n"
+    },
+    "contains": [
+      {
+        "path": "docs/notlar.md",
+        "text": "# Notlar"
+      }
+    ]
+  },
+  "notes": "Var olan dosya değişmemeli; yeni dosya alt klasörde."
+}

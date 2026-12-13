@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>iframe-same — aynı köken çerçeve</title>
+<style>body { font: 14px system-ui, sans-serif; margin: 16px; }</style>
+</head>
+<body>
+<!-- P6 fixture: aynı kökenli çerçeve. Beklenen: içerik ana ağaca bağlanır,
+     koordinatlar çerçeve mahsuplu hesaplanır. -->
+<h1>Aynı köken çerçeve</h1>
+<button type="button" id="ana-btn">Ana sayfa düğmesi</button>
+
+<iframe id="ic" title="İç çerçeve" width="420" height="200"
+        srcdoc="&lt;!doctype html&gt;&lt;html lang=tr&gt;&lt;head&gt;&lt;meta charset=utf-8&gt;&lt;title&gt;iç&lt;/title&gt;&lt;/head&gt;&lt;body style='font:13px system-ui;margin:8px'&gt;
+          &lt;label for=q&gt;Çerçeve içi arama&lt;/label&gt;
+          &lt;input id=q name=q type=search placeholder='ara'&gt;
+          &lt;button type=button id=iç-btn&gt;Çerçeve düğmesi&lt;/button&gt;
+        &lt;/body&gt;&lt;/html&gt;"></iframe>
+</body>
+</html>

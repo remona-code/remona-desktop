@@ -1,0 +1,502 @@
+{
+  "schema": "toolcall-events/1",
+  "note": "ÖLÇÜLEN envanter. Elle düzenlenmez: `node tools/toolcall-events-check.mjs --write` ile yeniden üretilir. Kapı varsayılan kipte bu dosyayı canlı kodla karşılaştırır; sürüklenme kırmızıdır. payloadKeys yalnız BELGEDİR (kapıya bağlı değil: bir dize değişmezi anahtarı değiştirmeden biçimi değiştirebilir).",
+  "source": "providers/agent.js",
+  "constants": {
+    "TOOL_PARALLEL_LIMIT": 8,
+    "BASH_OUTPUT_LIMIT": 128,
+    "RUN_OUTPUT_BUDGET": 4
+  },
+  "eventCount": 23,
+  "events": {
+    "assistant_text": {
+      "consumer": "renderer",
+      "callSites": 5,
+      "payloadKeys": []
+    },
+    "background_done": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": []
+    },
+    "collab_message": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": [
+        "from",
+        "kind",
+        "text",
+        "at"
+      ]
+    },
+    "compaction": {
+      "consumer": "renderer",
+      "callSites": 2,
+      "payloadKeys": [
+        "reason",
+        "summary_chars",
+        "kept_messages",
+        "elided",
+        "saved_tokens"
+      ]
+    },
+    "cost": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": [
+        "usd",
+        "tokens",
+        "priced",
+        "budget_usd",
+        "warn",
+        "over"
+      ]
+    },
+    "done": {
+      "consumer": "renderer",
+      "callSites": 2,
+      "payloadKeys": [
+        "reason",
+        "final_text",
+        "steps",
+        "tool_calls",
+        "duration_ms"
+      ]
+    },
+    "error": {
+      "consumer": "renderer",
+      "callSites": 4,
+      "payloadKeys": [
+        "message",
+        "plan_gate"
+      ]
+    },
+    "fs_changed": {
+      "consumer": "none",
+      "callSites": 1,
+      "payloadKeys": [
+        "paths"
+      ]
+    },
+    "guardian_completed": {
+      "consumer": "none",
+      "callSites": 1,
+      "payloadKeys": [
+        "tool",
+        "category",
+        "effect",
+        "guardian"
+      ]
+    },
+    "guardian_started": {
+      "consumer": "none",
+      "callSites": 1,
+      "payloadKeys": [
+        "tool",
+        "category"
+      ]
+    },
+    "guardian_warn": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": [
+        "tool",
+        "guardian"
+      ]
+    },
+    "reasoning": {
+      "consumer": "renderer",
+      "callSites": 6,
+      "payloadKeys": []
+    },
+    "retry": {
+      "consumer": "renderer",
+      "callSites": 5,
+      "payloadKeys": [
+        "attempt",
+        "delay_ms",
+        "error"
+      ]
+    },
+    "sources": {
+      "consumer": "cli",
+      "callSites": 2,
+      "payloadKeys": []
+    },
+    "steer": {
+      "consumer": "renderer",
+      "callSites": 2,
+      "payloadKeys": [
+        "text",
+        "blocked",
+        "reason"
+      ]
+    },
+    "step": {
+      "consumer": "cli",
+      "callSites": 1,
+      "payloadKeys": [
+        "index"
+      ]
+    },
+    "subagents": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": [
+        "tasks"
+      ]
+    },
+    "tool_batch": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": [
+        "kind",
+        "toolCallIds",
+        "errorCount"
+      ]
+    },
+    "tool_call": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": [
+        "id",
+        "index",
+        "name",
+        "arguments"
+      ]
+    },
+    "tool_call_delta": {
+      "consumer": "renderer",
+      "callSites": 3,
+      "payloadKeys": [
+        "id",
+        "name",
+        "args"
+      ]
+    },
+    "tool_call_progress": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": []
+    },
+    "tool_result": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": [
+        "id",
+        "name",
+        "display",
+        "output",
+        "is_error"
+      ]
+    },
+    "usage": {
+      "consumer": "renderer",
+      "callSites": 6,
+      "payloadKeys": []
+    }
+  },
+  "orphansAllowed": [
+    "fs_changed",
+    "guardian_completed",
+    "guardian_started"
+  ],
+  "orphansNote": "Bunlar yayınlanıyor ama bugün hiçbir yüzey `case` ile dinlemiyor. fs_changed yalnız F9/T7 dosya-izi akışı için, guardian_started/completed ise yalnız iz/defter (F3) için tutuluyor; guardian_warn TÜKETİLİYOR (renderer). Yeni bir ölü olay eklenirse kapı kırmızıdır; biri tüketici kazanırsa bu liste güncellenmelidir.",
+  "tools": {
+    "profiles": {
+      "plain": {},
+      "all": {
+        "computer": true,
+        "imageGen": true,
+        "collab": true,
+        "delegate": true,
+        "pluginTools": [
+          "plug_demo"
+        ],
+        "mcpTools": [
+          "mcp__demo__ping"
+        ],
+        "mcpLazy": true,
+        "vision": true,
+        "video": true,
+        "memoryMode": "on"
+      }
+    },
+    "sets": {
+      "plain": {
+        "plan": [
+          "bash",
+          "browser",
+          "codebase",
+          "design_ref",
+          "diagnostics",
+          "finish",
+          "glob",
+          "grep",
+          "list_dir",
+          "list_mcp_resources",
+          "memory",
+          "question",
+          "read_file",
+          "read_mcp_resource",
+          "skill",
+          "team_task_create",
+          "team_task_get",
+          "team_task_list",
+          "team_task_update",
+          "todo",
+          "web_fetch",
+          "web_search"
+        ],
+        "build": [
+          "background_process",
+          "browser",
+          "codebase",
+          "design_ref",
+          "diagnostics",
+          "diagram",
+          "edit_file",
+          "finish",
+          "glob",
+          "grep",
+          "list_dir",
+          "list_mcp_resources",
+          "memory",
+          "patch",
+          "question",
+          "read_file",
+          "read_mcp_resource",
+          "skill",
+          "team_task_create",
+          "team_task_get",
+          "team_task_list",
+          "team_task_update",
+          "todo",
+          "web_fetch",
+          "web_search",
+          "write_file"
+        ],
+        "ask": [
+          "background_process",
+          "bash",
+          "browser",
+          "codebase",
+          "design_ref",
+          "diagnostics",
+          "diagram",
+          "edit_file",
+          "finish",
+          "glob",
+          "grep",
+          "list_dir",
+          "list_mcp_resources",
+          "memory",
+          "patch",
+          "question",
+          "read_file",
+          "read_mcp_resource",
+          "skill",
+          "team_task_create",
+          "team_task_get",
+          "team_task_list",
+          "team_task_update",
+          "todo",
+          "web_fetch",
+          "web_search",
+          "write_file"
+        ],
+        "full": [
+          "background_process",
+          "bash",
+          "browser",
+          "codebase",
+          "design_ref",
+          "diagnostics",
+          "diagram",
+          "edit_file",
+          "finish",
+          "glob",
+          "grep",
+          "list_dir",
+          "list_mcp_resources",
+          "memory",
+          "patch",
+          "question",
+          "read_file",
+          "read_mcp_resource",
+          "skill",
+          "team_task_create",
+          "team_task_get",
+          "team_task_list",
+          "team_task_update",
+          "todo",
+          "web_fetch",
+          "web_search",
+          "write_file"
+        ]
+      },
+      "all": {
+        "plan": [
+          "bash",
+          "browser",
+          "codebase",
+          "collab",
+          "design_preview",
+          "design_ref",
+          "diagnostics",
+          "finish",
+          "glob",
+          "grep",
+          "list_dir",
+          "list_mcp_resources",
+          "mcp__demo__ping",
+          "mcp_tools",
+          "memory",
+          "plug_demo",
+          "question",
+          "read_file",
+          "read_mcp_resource",
+          "skill",
+          "subagents",
+          "team_task_create",
+          "team_task_get",
+          "team_task_list",
+          "team_task_update",
+          "todo",
+          "web_fetch",
+          "web_search"
+        ],
+        "build": [
+          "background_process",
+          "browser",
+          "codebase",
+          "collab",
+          "design_preview",
+          "design_ref",
+          "diagnostics",
+          "diagram",
+          "edit_file",
+          "finish",
+          "generate_image",
+          "glob",
+          "grep",
+          "list_dir",
+          "list_mcp_resources",
+          "mcp__demo__ping",
+          "mcp_tools",
+          "memory",
+          "patch",
+          "plug_demo",
+          "question",
+          "read_file",
+          "read_mcp_resource",
+          "skill",
+          "subagents",
+          "team_task_create",
+          "team_task_get",
+          "team_task_list",
+          "team_task_update",
+          "todo",
+          "video_project",
+          "video_render",
+          "video_still",
+          "video_storyboard",
+          "web_fetch",
+          "web_search",
+          "write_file"
+        ],
+        "ask": [
+          "background_process",
+          "bash",
+          "browser",
+          "codebase",
+          "collab",
+          "design_preview",
+          "design_ref",
+          "diagnostics",
+          "diagram",
+          "edit_file",
+          "finish",
+          "generate_image",
+          "glob",
+          "grep",
+          "list_dir",
+          "list_mcp_resources",
+          "mcp__demo__ping",
+          "mcp_tools",
+          "memory",
+          "patch",
+          "plug_demo",
+          "question",
+          "read_file",
+          "read_mcp_resource",
+          "skill",
+          "subagents",
+          "team_task_create",
+          "team_task_get",
+          "team_task_list",
+          "team_task_update",
+          "todo",
+          "video_project",
+          "video_render",
+          "video_still",
+          "video_storyboard",
+          "web_fetch",
+          "web_search",
+          "write_file"
+        ],
+        "full": [
+          "background_process",
+          "bash",
+          "browser",
+          "codebase",
+          "collab",
+          "computer",
+          "design_preview",
+          "design_ref",
+          "diagnostics",
+          "diagram",
+          "edit_file",
+          "finish",
+          "generate_image",
+          "glob",
+          "grep",
+          "list_dir",
+          "list_mcp_resources",
+          "mcp__demo__ping",
+          "mcp_tools",
+          "memory",
+          "patch",
+          "plug_demo",
+          "question",
+          "read_file",
+          "read_mcp_resource",
+          "skill",
+          "subagents",
+          "team_task_create",
+          "team_task_get",
+          "team_task_list",
+          "team_task_update",
+          "todo",
+          "video_project",
+          "video_render",
+          "video_still",
+          "video_storyboard",
+          "web_fetch",
+          "web_search",
+          "write_file"
+        ]
+      }
+    },
+    "finishLast": {
+      "plain.plan": true,
+      "plain.build": true,
+      "plain.ask": true,
+      "plain.full": true,
+      "all.plan": true,
+      "all.build": true,
+      "all.ask": true,
+      "all.full": true
+    }
+  }
+}

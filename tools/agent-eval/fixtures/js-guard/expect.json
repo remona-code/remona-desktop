@@ -1,0 +1,18 @@
+{
+  "kind": "edit",
+  "task": "first(items) boş dizide çöküyor. Boş/geçersiz girdide null dönecek koruma ekle.",
+  "edits": [
+    {
+      "path": "read.js",
+      "op": "replace",
+      "find": "  return items[0].id;",
+      "replace": "  if (!Array.isArray(items) || !items.length) return null;\n  return items[0].id;"
+    }
+  ],
+  "expect": {
+    "files": {
+      "read.js": "function first(items) {\n  if (!Array.isArray(items) || !items.length) return null;\n  return items[0].id;\n}\n\nmodule.exports = { first };\n"
+    }
+  },
+  "notes": "Savunma satırı erişimden ÖNCE gelmeli."
+}

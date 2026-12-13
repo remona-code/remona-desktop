@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  desktop-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: node --check
+        run: |
+          for f in main.js preload.js logger.js updater.js renderer/*.js providers/*.js tools/*.mjs; do
+            node --check "$f"
+          done
+
+      - name: unit checks (electron-free)
+        run: |
+          node tools/toolparse-check.mjs
+          node tools/gateway-check.mjs
+          node tools/agentprompt-check.mjs
+          node tools/skills-check.mjs
+          node tools/mcp-check.mjs
+          node tools/cost-check.mjs
+          node tools/agentctx-check.mjs
+          node tools/platform-check.mjs
+          node tools/plangate-check.mjs
+          node tools/oauth-check.mjs
+          node tools/logger-check.mjs
+          node tools/stop-check.mjs
+          node tools/automations-check.mjs
+          node tools/provider-io-check.mjs
+          node tools/stats-check.mjs
+          node tools/switch-check.mjs
+          node tools/permfull-check.mjs
+          node tools/search-check.mjs
+          node tools/nobridge-check.mjs
+          node tools/update-check.mjs
+          node tools/agentbrowser-check.mjs
+          node tools/computer-check.mjs
+
+      - name: no orphaned check harnesses
+        run: node tools/wiring-check.mjs

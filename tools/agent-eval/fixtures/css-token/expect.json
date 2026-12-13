@@ -1,0 +1,24 @@
+{
+  "kind": "edit",
+  "task": "theme.css dosyasına --text değişkenini ekle ve body kuralında kullan.",
+  "edits": [
+    {
+      "path": "theme.css",
+      "op": "replace",
+      "find": "  --bg: #111;",
+      "replace": "  --bg: #111;\n  --text: #eee;"
+    },
+    {
+      "path": "theme.css",
+      "op": "replace",
+      "find": "  background: var(--bg);",
+      "replace": "  background: var(--bg);\n  color: var(--text);"
+    }
+  ],
+  "expect": {
+    "files": {
+      "theme.css": ":root {\n  --bg: #111;\n  --text: #eee;\n}\n\nbody {\n  background: var(--bg);\n  color: var(--text);\n}\n"
+    }
+  },
+  "notes": "Değişken tanımı ve kullanımı aynı yamada."
+}

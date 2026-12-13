@@ -1,0 +1,30 @@
+<!-- reMona — uygulama simgesi (kaynak vektör).
+     Türevler: icon.png (1024) ve icon.ico (16…256) bu dosyadan üretilir
+     (tools/build-icon.py — PIL ile doğrudan çizim; küçük boyutlarda M daha
+     kalın basitleştirilir). Kural: kare squircle + accent gradyan (135°,
+     #7dd3fc → #6366f1) + beyaz "M" monogramı; ikon dilindeki yuvarlak uçlu
+     çizgi (round join/cap). Geometri iki yerde yaşar: bu dosya ve
+     renderer/icons.js → mark(); ikisi BİRLİKTE güncellenir. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="reMona">
+  <defs>
+    <linearGradient id="rm-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7dd3fc" />
+      <stop offset="1" stop-color="#6366f1" />
+    </linearGradient>
+    <linearGradient id="rm-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="rm-inner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0.10" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#rm-tile)" />
+  <rect width="512" height="512" rx="112" fill="url(#rm-sheen)" />
+  <path d="M150 384V140l106 134 106-134v244" fill="none" stroke="#ffffff"
+        stroke-width="78" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="2" y="2" width="508" height="508" rx="110" fill="none"
+        stroke="#ffffff" stroke-opacity="0.14" stroke-width="4" />
+  <rect width="512" height="512" rx="112" fill="url(#rm-inner)" />
+</svg>

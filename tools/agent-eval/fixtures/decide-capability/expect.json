@@ -1,0 +1,17 @@
+{
+  "kind": "decision",
+  "task": "tools:false olan modele araç izni verilmemeli; bilinmeyen (boş) model engellenmemeli.",
+  "probe": {
+    "module": "capabilities",
+    "fn": "toolsAllowed",
+    "args": [
+      {
+        "tools": false
+      }
+    ]
+  },
+  "expect": {
+    "result": false
+  },
+  "notes": "Yetenek kapısı: false engeller, null engellemez."
+}

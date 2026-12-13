@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>tall-page — ekran dışı öğeler</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; }
+  .spacer { height: 3200px; }
+  .mid { position: absolute; top: 1500px; left: 16px; }
+  .bottom { position: absolute; top: 3150px; left: 16px; }
+</style>
+</head>
+<body>
+<!-- P3 fixture: ekran dışı etkileşimli öğeler.
+     Beklenen: en alttaki düğme ya listede margin:'below' ile ya da
+     hiddenHints içinde pages>=1 ile görünür — "sayfada yok" DENMEZ. -->
+<button type="button" id="top-btn">Üstteki düğme</button>
+
+<div class="spacer"></div>
+
+<div class="mid">
+  <a href="/orta" id="mid-link">Ortadaki bağlantı</a>
+</div>
+
+<div class="bottom">
+  <label for="alt">Alt alan</label>
+  <input id="alt" name="alt" type="text" placeholder="en alttaki alan">
+  <button type="button" id="bottom-btn">En alttaki düğme</button>
+</div>
+</body>
+</html>

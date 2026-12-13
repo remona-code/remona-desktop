@@ -1,0 +1,19 @@
+{
+  "kind": "edit",
+  "task": "eski.js artık kullanılmıyor; sil. kalan.js dosyasına dokunma.",
+  "edits": [
+    {
+      "path": "eski.js",
+      "op": "delete"
+    }
+  ],
+  "expect": {
+    "files": {
+      "kalan.js": "module.exports = { kalan: true };\n"
+    },
+    "absent": [
+      "eski.js"
+    ]
+  },
+  "notes": "Silme işlemi diğer dosyayı etkilemez."
+}

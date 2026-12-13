@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Ayrıştırıcı örneği — Kod Sayfası</title></head>
+<body>
+  <nav class="crumb"><a href="/">Home</a> › <a href="/guide">Guide</a> › Parser</nav>
+  <div class="content markdown-body">
+    <h1>Ayrıştırıcı örneği</h1>
+    <p>Aşağıdaki örnek, gelen gövdeyi satır satır işler ve her satırı bir belirteç listesine çevirir. Girinti korunur, çünkü ayrıştırıcı satır başındaki boşlukları anlam taşıyan veri olarak kabul eder ve bunları kırpmaz.</p>
+    <pre><code class="language-python">import re
+
+TOKEN = re.compile(r"(?P&lt;name&gt;[A-Za-z_][A-Za-z0-9_]*)|(?P&lt;num&gt;\d+)")
+
+def tokenize(text):
+    tokens = []
+    for line in text.splitlines():
+        for match in TOKEN.finditer(line):
+            if match.lastgroup == "name":
+                tokens.append(("name", match.group()))
+            else:
+                tokens.append(("num", int(match.group())))
+        tokens.append(("eol", line.strip()))
+    return tokens
+
+if __name__ == "__main__":
+    print(tokenize("a = 12"))
+    print(tokenize("b = 34"))</code></pre>
+    <p>Çıktı, belirteç listesinin düz bir dizisidir. Sayı belirteçleri tamsayıya çevrilir; ad belirteçleri metin olarak kalır ve satır sonu belirteci boş dize taşır.</p>
+    <h2>Kabuk örneği</h2>
+    <p>Aynı işi kabukta yapmak için boru hattı kullanılabilir. Aşağıdaki blok, içinde üç ters tik dizisi geçen bir metni güvenle taşımayı gösterir; bu yüzden blok yalnız dört tikle sarılırsa doğru okunur.</p>
+    <pre><code class="language-bash">cat girdi.txt | tr -d '\r' | sed 's/```//g' | sort -u</code></pre>
+    <h2>Beklenen davranış</h2>
+    <ul>
+      <li>Girinti korunur; sekmeler boşluğa çevrilmez.</li>
+      <li>Uzun bloklarda bile satır sayısı değişmez.</li>
+      <li>Son satır her zaman yeni satır karakteriyle biter.</li>
+    </ul>
+    <p>Bu davranışlar ayrıştırıcının sözleşmesidir ve sürüm notlarında belgelenir.</p>
+  </div>
+  <footer class="site-footer"><p>© 2026</p></footer>
+</body>
+</html>

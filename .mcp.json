@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "browsermcp": {
+      "command": "node",
+      "args": [
+        "node_modules/@browsermcp/mcp/dist/index.js"
+      ],
+      "timeoutMs": 60000
+    }
+  }
+}

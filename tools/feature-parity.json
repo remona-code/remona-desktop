@@ -1,0 +1,383 @@
+{
+  "version": 1,
+  "note": "reMona uygulama yüzeyi ↔ kod karşılığı ölçüm verisi. Kod DEĞİL veri: yeni konsept eklemek betiği değiştirmez. `min` tabandır (düşerse kapı kırmızı), `max` taşma korumasıdır. `gap:true` = bugün 0 eşleşme, `target` = faz tamamlanınca beklenen alt sınır.",
+  "scan": {
+    "dirs": [
+      "providers",
+      "renderer",
+      "shared",
+      "tools",
+      "cli"
+    ],
+    "top": [
+      "main.js",
+      "preload.js",
+      "updater.js",
+      "package.json"
+    ],
+    "ext": [
+      "js",
+      "mjs",
+      "cjs",
+      "json",
+      "html",
+      "css"
+    ],
+    "skipDirs": [
+      "node_modules",
+      "vendor"
+    ],
+    "skipFiles": [
+      "tools/feature-parity.json",
+      "tools/feature-parity.mjs"
+    ]
+  },
+  "inventory": {
+    "minScannedFiles": 200,
+    "minCheckScripts": 150,
+    "minIpcHandles": 100,
+    "minSkillDirs": 100,
+    "requireAgentFile": "providers/agent.js"
+  },
+  "concepts": [
+    {
+      "id": "steer",
+      "name": "turn/steer — çalışan tura ara talimat",
+      "pattern": "steer|injectInstruction|queueMessage|ara talimat",
+      "flags": "i",
+      "min": 140,
+      "max": 264,
+      "phase": null
+    },
+    {
+      "id": "queue",
+      "name": "turn/queue — kalıcı mesaj kuyruğu",
+      "pattern": "queue(Add|Reorder|Pending)|mesajKuyru|kuyruk",
+      "flags": "i",
+      "min": 399,
+      "max": 679,
+      "phase": null
+    },
+    {
+      "id": "fork",
+      "name": "thread/fork — oturum dallandırma",
+      "pattern": "fork(Thread|Session)|forkChat|dal(lan|a)ndır",
+      "flags": "i",
+      "min": 6,
+      "max": 50,
+      "target": 5,
+      "phase": 3
+    },
+    {
+      "id": "revert",
+      "name": "thread/rollback — geri alma",
+      "pattern": "rollback|revert|geri al",
+      "flags": "i",
+      "min": 684,
+      "max": 1135,
+      "phase": null
+    },
+    {
+      "id": "compact",
+      "name": "thread/compact — bağlam sıkıştırma",
+      "pattern": "compact|sıkıştır|özetle",
+      "flags": "i",
+      "min": 509,
+      "max": 855,
+      "phase": null
+    },
+    {
+      "id": "goal",
+      "name": "thread/goal — oturum hedefi",
+      "pattern": "\\bgoal\\b|\\bhedef\\b",
+      "flags": "i",
+      "min": 510,
+      "max": 856,
+      "phase": null
+    },
+    {
+      "id": "memoryMode",
+      "name": "thread/memoryMode + memory/reset",
+      "pattern": "memoryMode|memory/reset|bellek modu",
+      "flags": "i",
+      "min": 32,
+      "max": 92,
+      "target": 4,
+      "phase": 8
+    },
+    {
+      "id": "timeline",
+      "name": "thread/timeline + searchOccurrences",
+      "pattern": "timeline|occurrence|zaman çizelgesi",
+      "flags": "i",
+      "min": 307,
+      "max": 532,
+      "phase": null
+    },
+    {
+      "id": "review",
+      "name": "review/start — inceleme modu",
+      "pattern": "reviewMode|review/start|inceleme modu|entered_review",
+      "flags": "i",
+      "min": 16,
+      "max": 66,
+      "target": 6,
+      "phase": 4
+    },
+    {
+      "id": "guardian",
+      "name": "autoApprovalReview — otomatik onay denetimi",
+      "pattern": "autoApproval|otomatik onay|guardian",
+      "flags": "i",
+      "min": 301,
+      "max": 522,
+      "phase": 1
+    },
+    {
+      "id": "permissionProfile",
+      "name": "permissionProfile/list — adlandırılmış izin profilleri",
+      "pattern": "permissionProfile|izin profili|permission profile",
+      "flags": "i",
+      "min": 0,
+      "max": 40,
+      "gap": true,
+      "target": 4,
+      "phase": 1
+    },
+    {
+      "id": "windowsSandbox",
+      "name": "windowsSandbox/setup — OS kum havuzu",
+      "pattern": "windowsSandbox|AppContainer|sandbox-setup|CreateJobObject|AssignProcessToJobObject",
+      "flags": "i",
+      "min": 1,
+      "max": 42,
+      "target": 6,
+      "phase": 2
+    },
+    {
+      "id": "pty",
+      "name": "process/* — PTY süreç yönetimi",
+      "pattern": "resizePty|writeStdin|spawnPty|node-pty",
+      "flags": "i",
+      "min": 24,
+      "max": 79,
+      "phase": null
+    },
+    {
+      "id": "commandExec",
+      "name": "command/exec + outputDelta",
+      "pattern": "outputDelta|execCommand|komut çalıştır",
+      "flags": "i",
+      "min": 96,
+      "max": 194,
+      "phase": null
+    },
+    {
+      "id": "execApproval",
+      "name": "exec/apply_patch onay istekleri",
+      "pattern": "exec_approval|apply_patch_approval|onay iste",
+      "flags": "i",
+      "min": 41,
+      "max": 106,
+      "phase": null
+    },
+    {
+      "id": "marketplace",
+      "name": "plugin/install + marketplace/*",
+      "pattern": "marketplace\\.json|installPlugin|plugin/install",
+      "flags": "i",
+      "min": 45,
+      "max": 112,
+      "phase": 6
+    },
+    {
+      "id": "pluginShare",
+      "name": "plugin/share — paylaşım defteri",
+      "pattern": "plugin-share|plugin/share|share/save|paylaşım defteri",
+      "flags": "i",
+      "min": 6,
+      "max": 50,
+      "target": 4,
+      "phase": 6
+    },
+    {
+      "id": "extraRoots",
+      "name": "skills/extraRoots — ek beceri kökleri",
+      "pattern": "extraRoots|extra_roots|ek beceri kök",
+      "flags": "i",
+      "min": 29,
+      "max": 87,
+      "target": 5,
+      "phase": 7
+    },
+    {
+      "id": "remoteSkill",
+      "name": "uzak beceri indirme",
+      "pattern": "remoteSkill|uzak beceri",
+      "flags": "i",
+      "min": 8,
+      "max": 53,
+      "target": 4,
+      "phase": 7
+    },
+    {
+      "id": "hooks",
+      "name": "hooks — bildirimsel olay kancaları",
+      "pattern": "beforeTool|afterTool|hook_event_name|hooks/",
+      "flags": "i",
+      "min": 34,
+      "max": 95,
+      "phase": null
+    },
+    {
+      "id": "pairing",
+      "name": "remoteControl — eşleştirme",
+      "pattern": "pairing|eşleştir|deviceKey|remoteControl",
+      "flags": "i",
+      "min": 23,
+      "max": 77,
+      "phase": null
+    },
+    {
+      "id": "externalAgent",
+      "name": "externalAgentConfig — dış ajan göçü",
+      "pattern": "externalAgent|migrate\\.js|\\.cursor|CLAUDE\\.md",
+      "flags": "i",
+      "min": 90,
+      "max": 184,
+      "phase": 9
+    },
+    {
+      "id": "featureFlag",
+      "name": "experimentalFeature — özellik bayrakları",
+      "pattern": "experimentalFeature|featureFlag|feature-flags|özellik bayra",
+      "flags": "i",
+      "min": 5,
+      "max": 48,
+      "target": 5,
+      "phase": 8
+    },
+    {
+      "id": "liveSessions",
+      "name": "interactive/liveSessions",
+      "pattern": "liveSession|canlı oturum",
+      "flags": "i",
+      "min": 3,
+      "max": 45,
+      "phase": null
+    },
+    {
+      "id": "mentions",
+      "name": "mentions/search + fuzzyFileSearch",
+      "pattern": "fuzzy|mention|@dosya|dosya öneri",
+      "flags": "i",
+      "min": 23,
+      "max": 77,
+      "phase": null
+    },
+    {
+      "id": "fswatch",
+      "name": "fs/watch — dosya izleme",
+      "pattern": "fs\\.watch|watchFile|chokidar|fswatch",
+      "flags": "i",
+      "min": 27,
+      "max": 84,
+      "target": 5,
+      "phase": 5
+    },
+    {
+      "id": "rateLimits",
+      "name": "account/rateLimits + usage",
+      "pattern": "rateLimit|kota|quota|usage",
+      "flags": "i",
+      "min": 780,
+      "max": 1288,
+      "phase": null
+    },
+    {
+      "id": "tokenCount",
+      "name": "token_count — bağlam sayacı",
+      "pattern": "tokenCount|token_count|bağlam sayac",
+      "flags": "i",
+      "min": 1,
+      "max": 42,
+      "phase": null
+    },
+    {
+      "id": "collab",
+      "name": "collab — alt ajan olayları",
+      "pattern": "collab|spawnAgent|alt ajan|subagent",
+      "flags": "i",
+      "min": 1725,
+      "max": 2800,
+      "phase": null
+    },
+    {
+      "id": "planUpdate",
+      "name": "codex/event/plan_update — plan akışı",
+      "pattern": "plan_update|planUpdate|plan akış",
+      "flags": "i",
+      "min": 1,
+      "max": 42,
+      "target": 0,
+      "phase": null
+    },
+    {
+      "id": "artifact",
+      "name": "artifactSession — çıktı oturumu",
+      "pattern": "artifactSession|artifact",
+      "flags": "i",
+      "min": 262,
+      "max": 460,
+      "phase": null
+    },
+    {
+      "id": "computerUse",
+      "name": "computerUse — birleşik bilgisayar kullanımı",
+      "pattern": "computerUse|computer_use|computer\\.js",
+      "flags": "i",
+      "min": 101,
+      "max": 202,
+      "phase": null
+    },
+    {
+      "id": "tabClaim",
+      "name": "browser tab sahiplenme",
+      "pattern": "claimTab|tabClaim|sekme sahip",
+      "flags": "i",
+      "min": 0,
+      "max": 40,
+      "gap": true,
+      "target": 0,
+      "phase": null
+    },
+    {
+      "id": "webmcp",
+      "name": "webmcp — sayfa tarafı MCP",
+      "pattern": "webmcp|WebMCP",
+      "flags": "i",
+      "min": 7,
+      "max": 52,
+      "target": 3,
+      "phase": 8
+    },
+    {
+      "id": "oauth",
+      "name": "mcpServer/oauth/login",
+      "pattern": "oauth",
+      "flags": "i",
+      "min": 625,
+      "max": 1040,
+      "phase": null
+    },
+    {
+      "id": "mcpApp",
+      "name": "ui/resourceUri — MCP App UI",
+      "pattern": "resourceUri|mcpapp|MCP App",
+      "flags": "i",
+      "min": 143,
+      "max": 269,
+      "phase": null
+    }
+  ]
+}

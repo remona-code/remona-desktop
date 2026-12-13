@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  reMona — macOS yetkileri (hardened runtime).
+
+  Neden gerekiyor: electron-builder `hardenedRuntime: true` ile paketler ve
+  notarizasyon da bunu ister. Sertleştirilmiş çalışma zamanı altında imzasız
+  çalıştırılabilir bellek ve JIT REDDEDİLİR; V8 tam olarak bunu kullandığı için
+  izin verilmezse uygulama macOS'ta AÇILMAZ (ilk çalıştırmada çöker).
+
+  Her satırın gerekçesi:
+    allow-jit                       → V8'in JIT derleyicisi (olmazsa açılmaz).
+    allow-unsigned-executable-memory→ JIT'in ürettiği kod sayfaları (olmazsa açılmaz).
+    network.client                  → sağayıcı API çağrıları (OpenAI, Anthropic, Zen…).
+    network.server                  → sağlayıcı ağ geçidinin YEREL dinleyicisi
+                                      (renderer'ın tüm istekleri ana süreçteki
+                                      geçitten geçer; 127.0.0.1'de bir port açılır).
+    files.user-selected.read-write  → dosya/klasör seçiciyle açılan yollar.
+    inherit                         → yardımcı süreçler (renderer) aynı yetkiyi alır.
+
+  BİLEREK EKLENMEYENLER:
+    disable-library-validation      → bağımlılıklar (ws, rea-agents) saf JS;
+                                      native eklenti yok, kütüphane doğrulaması
+                                      kapalı kalsın.
+    allow-dyld-environment-variables→ DYLD_* enjeksiyonunu engeller; kullanıcının
+                                      kabuğu kendi alt süreçlerini kendi
+                                      ortamıyla çalıştırıyor (terminal ekranı
+                                      doğrudan kabuk süreci doğurur), Electron
+                                      süreci değil.
+    kamera/mikrofon                 → gömülü tarayıcının izin kapısı bunları
+                                      zaten reddeder (main.js → hardenSession);
+                                      kullanılmayan bir izin beyan etmek yanıltıcıdır.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <key>com.apple.security.network.server</key>
+    <true/>
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+  </dict>
+</plist>

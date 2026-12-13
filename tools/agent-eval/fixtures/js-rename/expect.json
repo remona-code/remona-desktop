@@ -1,0 +1,37 @@
+{
+  "kind": "edit",
+  "task": "countItems fonksiyonunu countAll olarak yeniden adlandır; iki dosyadaki tüm kullanımları güncelle.",
+  "edits": [
+    {
+      "path": "b.js",
+      "op": "replace",
+      "find": "function countItems(items) {",
+      "replace": "function countAll(items) {"
+    },
+    {
+      "path": "b.js",
+      "op": "replace",
+      "find": "module.exports = { countItems };",
+      "replace": "module.exports = { countAll };"
+    },
+    {
+      "path": "a.js",
+      "op": "replace",
+      "find": "const { countItems } = require('./b');",
+      "replace": "const { countAll } = require('./b');"
+    },
+    {
+      "path": "a.js",
+      "op": "replace",
+      "find": "  return countItems(items);",
+      "replace": "  return countAll(items);"
+    }
+  ],
+  "expect": {
+    "files": {
+      "a.js": "const { countAll } = require('./b');\n\nfunction report(items) {\n  return countAll(items);\n}\n\nmodule.exports = { report };\n",
+      "b.js": "function countAll(items) {\n  return Array.isArray(items) ? items.length : 0;\n}\n\nmodule.exports = { countAll };\n"
+    }
+  },
+  "notes": "Yeniden adlandırma: tanım + dışa aktarım + iki kullanım. Tek dosyada kalmak yarım iştir."
+}

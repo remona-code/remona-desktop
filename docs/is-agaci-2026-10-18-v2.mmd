@@ -1,0 +1,39 @@
+%% title: reMona 0.9.9 — İşlem Sırası Ağacı (2026-10-18)
+%% İNCELEME-2026-10-18.md §4'ün bağımsız kopyası. Mermaid destekleyen
+%% herhangi bir görüntüleyiciye yapıştırılabilir.
+flowchart TD
+  R["reMona 0.9.9 · sıradaki tur"]
+  R --> F0["Faz 0 · Ölçüm ve hijyen (bu tur tamam)"]
+  R --> F1["Faz 1 · Ürün, düşük risk"]
+  R --> F2["Faz 2 · Ürün, orta risk"]
+  R --> F3["Faz 3 · Büyük işler"]
+  R --> FP["Faz P · Paralel ajan dalları (canlı)"]
+
+  F0 --> F0a["Taban ölçümü ✅ 45/46"]
+  F0 --> F0b["Kırmızı tabanı yenile (bellekteki bayat)"]
+  F0 --> F0c["check:req yanlış pozitifini çöz"]
+  F0 --> F0d["CDP kümesini tek sahip oturumda koş"]
+
+  F1 --> F1a["K4 · ekran görüntüsü küçültme (B2)"]
+  F1 --> F1b["K5 · model başlığı (B8)"]
+  F1 --> F1c["Alt ajan kırmızı kümesi (sentez, kart, Durdur)"]
+  F1 --> F1d["app.js haritası + bölge başlıkları"]
+
+  F2 --> F2a["K3 · cache_control / prompt_cache_key (B1)"]
+  F2 --> F2b["K10 · env/file ikamesi (B3)"]
+  F2 --> F2c["K7 · .remona/commands (B4)"]
+
+  F3 --> F3a["K9 · git snapshot (B5)"]
+  F3 --> F3b["K8 · AGENTS.md koşu-ortası (B6)"]
+  F3 --> F3c["i18n TR/EN (B7)"]
+  F3 --> F3d["mac/Linux + kod imzalama"]
+  F3 --> F3e["LSP + kod indeksi"]
+  F3 --> F3f["G6/G7 · app.js ve agent.js bölünmesi"]
+
+  FP --> FPa["Anthropic referans envanteri · devam"]
+  FP --> FPb["replica-skill paketi · devam"]
+  FP --> FPc["ZCode seed paketi · devam"]
+
+  F1a -.-> F2a
+  F1d -.-> F3f
+  F2c -.-> F3a

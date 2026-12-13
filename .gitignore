@@ -1,0 +1,31 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+dist_build/
+dist_new/
+dist_fixed/
+out/
+*.log
+*.blockmap
+
+# Environment & live-test credentials (never commit)
+.env
+.env.local
+.env.live
+**/.env
+**/.env.local
+**/.env.live
+
+# Local workspace / diagnostic state
+.remona/
+**/.remona/
+artifacts/
+.tmp-*
+_*.cjs
+/_*.mjs
+/_*.txt
+tools/_dev/
+
+# OS files
+.DS_Store
+Thumbs.db

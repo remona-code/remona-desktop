@@ -1,0 +1,17 @@
+{
+  "kind": "decision",
+  "task": "Plan modunda \"git commit\" reddedilmeli (yazıyor).",
+  "probe": {
+    "module": "cmd-parse",
+    "fn": "planModeDecision",
+    "args": [
+      "git commit -m \"x\""
+    ]
+  },
+  "expect": {
+    "result": {
+      "allow": false
+    }
+  },
+  "notes": "Yazma komutu plan modunda geçmemeli."
+}

@@ -1,0 +1,31 @@
+%% title: reMona 0.9.9 — İş Ağacı (2026-10-18)
+%% Bu dosya GELİŞTİRME-PLANI.md §0'daki ağacın bağımsız kopyasıdır.
+%% Mermaid destekleyen herhangi bir görüntüleyiciye yapıştırılabilir.
+flowchart TD
+  R["reMona 0.9.9 · sıradaki tur"]
+  R --> F0["Faz 0 · Ölçüm + hijyen"]
+  R --> F1["Faz 1 · Ürün, düşük risk"]
+  R --> F2["Faz 2 · Ürün, orta risk"]
+  R --> F3["Faz 3 · Büyük işler"]
+
+  F0 --> F0a["Kırmızı tabanı ölç"]
+  F0 --> F0b["Kök artıkları + tools/_dev"]
+  F0 --> F0c["Sürüm notu hizası"]
+  F0 --> F0d["Plan belgesi tazele"]
+
+  F1 --> F1a["K6 · araç girdisi tip onarımı"]
+  F1 --> F1b["K11 · bg günlük saklama süresi"]
+  F1 --> F1c["K5 · oturum başlığı"]
+  F1 --> F1d["K4 · ekran görüntüsü merdiveni"]
+  F1 --> F1e["Alt ajan kırmızı kümesi"]
+
+  F2 --> F2a["K3 · istem önbelleği"]
+  F2 --> F2b["K10 · env/file ikamesi"]
+  F2 --> F2c["K7 · .remona/commands"]
+
+  F3 --> F3a["K9 · git snapshot"]
+  F3 --> F3b["K8 · AGENTS.md koşu-ortası"]
+  F3 --> F3c["i18n TR/EN"]
+  F3 --> F3d["mac/Linux + imzalama"]
+  F3 --> F3e["LSP + kod indeksi"]
+  F3 --> F3f["G6/G7 · app.js ve agent.js bölünmesi"]

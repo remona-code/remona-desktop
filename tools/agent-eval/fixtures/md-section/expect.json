@@ -1,0 +1,18 @@
+{
+  "kind": "edit",
+  "task": "DESIGN.md dosyasına \"Kullanım\" bölümü ekle; mevcut ilkeleri koru.",
+  "edits": [
+    {
+      "path": "DESIGN.md",
+      "op": "replace",
+      "find": "## İlkeler",
+      "replace": "## İlkeler\n\n- Sadelik.\n\n## Kullanım\n\nKısa tut."
+    }
+  ],
+  "expect": {
+    "files": {
+      "DESIGN.md": "# Tasarım\n\n## İlkeler\n\n- Sadelik.\n\n## Kullanım\n\nKısa tut.\n"
+    }
+  },
+  "notes": "Belge ekleme: başlık hiyerarşisi bozulmaz."
+}

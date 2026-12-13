@@ -1,0 +1,46 @@
+/* reMona — macOS'e ÖZEL pencere kromu.
+ *
+ * Neden ayrı dosya: styles.css platformdan bağımsız tasarım diliyle yazıldı ve
+ * bir düzenleyici onu düzenlerken bu bloklara dokunmasın diye ayrıldı. Burada
+ * yalnız mac'e özgü AYAR farkları vardır; hiçbir kural platform bağımsız
+ * tasarımı tekrar etmez.
+ *
+ * Ne zaman etkin: <html data-os="darwin"> — ana süreç pencereyi açarken
+ * `--remona-os=darwin` argümanını preload'a verir, preload bunu <html>'e yazar
+ * (bkz. preload.js). Bu dosya yalnız mac'te işe yarar; diğer platformlarda
+ * kuralların hiçbiri eşleşmez.
+ *
+ * İKİ GERÇEK:
+ *  1) `titleBarStyle: 'hiddenInset'` (main.js) pencereyi tam boy çerçevesiz
+ *     açar; macOS'un üç renkli pencere düğmesi (kapat/min/max) SOL ÜSTTE
+ *     durur — uygulamanın kendi 48px başlık çubuğunun marka alanının üstüne
+ *     biner. `#titlebar` bu yüzden sola ötelenir (TRAFFIC_LIGHT_GAP).
+ *  2) Windows'ta başlığın SAĞINDA pencere düğmeleri için ayrılan
+ *     `.tb-spacer` (138px) mac'te boşuna yer kaplar: düğmeler solda. Boşluk
+ *     `display:none` ile kaldırılır.
+ */
+
+:root {
+  /* macOS trafik ışıkları: 3 düğme ≈ 13px + 3×20px boşluk + 13px ≈ 86px.
+     Değer Electron'un öntanımlı konumuna (x≈13) göre güvenli tarafta. */
+  --traffic-light-gap: 86px;
+}
+
+html[data-os="darwin"] #titlebar {
+  /* Sağdaki 10px iç boşluk korunur; sol ötelemeyle birlikte düğmeler marka
+     alanına girmez. */
+  padding-left: var(--traffic-light-gap);
+}
+
+html[data-os="darwin"] .tb-spacer {
+  display: none;
+}
+
+/* Pencere düğmeleri altında kalan alan: mac'ta üst şerit (Windows'taki
+   `titleBarOverlay`) yoktur, bu yüzden başlığın altındaki ince ayraç ve gölge
+   baştan sona akar (styles.css'teki gibi) — ek bir iş gerekmez. */
+
+/* Hareket azaltma: mac'te sistem ayarı "azalt" ise geçişler sönümlenir. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-os="darwin"] .boot-inner { animation: none; }
+}

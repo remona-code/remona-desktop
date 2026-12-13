@@ -1,0 +1,18 @@
+{
+  "kind": "edit",
+  "task": "util.js dosyasına isBlank(s) yardımcısını ekle ve dışa aktar.",
+  "edits": [
+    {
+      "path": "util.js",
+      "op": "replace",
+      "find": "module.exports = { clamp };",
+      "replace": "function isBlank(s) {\n  return String(s == null ? '' : s).trim() === '';\n}\n\nmodule.exports = { clamp, isBlank };"
+    }
+  ],
+  "expect": {
+    "files": {
+      "util.js": "function clamp(n, lo, hi) {\n  return Math.min(hi, Math.max(lo, n));\n}\n\nfunction isBlank(s) {\n  return String(s == null ? '' : s).trim() === '';\n}\n\nmodule.exports = { clamp, isBlank };\n"
+    }
+  },
+  "notes": "Yeni fonksiyon dışa aktarım listesine de girmeli; yoksa çağıran bulamaz."
+}

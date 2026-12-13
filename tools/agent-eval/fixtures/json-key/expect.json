@@ -1,0 +1,18 @@
+{
+  "kind": "edit",
+  "task": "conf.json dosyasına \"private\": true anahtarını ekle (geçerli JSON kalsın).",
+  "edits": [
+    {
+      "path": "conf.json",
+      "op": "replace",
+      "find": "\"version\": \"1.0.0\"",
+      "replace": "\"version\": \"1.0.0\",\n  \"private\": true"
+    }
+  ],
+  "expect": {
+    "files": {
+      "conf.json": "{\n  \"name\": \"remona\",\n  \"version\": \"1.0.0\",\n  \"private\": true\n}\n"
+    }
+  },
+  "notes": "Virgül ve sıra: JSON bozulmamalı."
+}

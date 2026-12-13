@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>TypeError: Cannot read properties of undefined — Soru</title></head>
+<body>
+  <nav class="so-nav"><a href="/questions">Questions</a><a href="/tags">Tags</a><a href="/users">Users</a></nav>
+  <div class="container">
+    <div class="question post-layout" data-post-type="question">
+      <h1 class="question-hyperlink">TypeError: Cannot read properties of undefined (reading 'map')</h1>
+      <div class="post-text">
+        <p>Bir diziyi işlerken bu hatayı alıyorum. Fonksiyon, veriyi getirdikten sonra haritalamaya çalışıyor ama nesne tanımsız geliyor. Hatanın tam metni şöyle:</p>
+        <pre><code>TypeError: Cannot read properties of undefined (reading 'map')
+    at renderList (app.js:42:18)
+    at main (app.js:12:3)</code></pre>
+        <p>İstek başarılı görünüyor, çünkü durum kodu 200 dönüyor. Ama yanıt gövdesini yazdırdığımda beklediğim alan yerine boş bir nesne görüyorum.</p>
+      </div>
+      <div class="vote-buttons"><button>▲</button><span>12</span><button>▼</button></div>
+      <ol class="answers">
+        <li class="answer">
+          <div class="post-text">
+            <p>Sunucu yanıtı boş bir nesne döndürüyorsa, alan adı büyük-küçük harf farkı yüzünden eşleşmiyor olabilir. Yanıtı yazdırıp gerçek alan adını doğrulayın; genelde <code>data</code> yerine <code>Data</code> gelir.</p>
+            <pre><code class="language-js">const res = await fetch(url);
+const body = await res.json();
+console.log(Object.keys(body));</code></pre>
+            <p>Alan adını doğruladıktan sonra haritalamayı güvenli hâle getirin: gelen değer dizi değilse boş dizi kullanın.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+    <aside class="sidebar related">
+      <h3>Related</h3>
+      <ul><li><a href="/q/1">How to debug fetch</a></li><li><a href="/q/2">JSON field naming</a></li></ul>
+    </aside>
+  </div>
+</body>
+</html>

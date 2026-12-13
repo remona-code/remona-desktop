@@ -1,0 +1,19 @@
+{
+  "kind": "decision",
+  "task": "Zincir \"a && b || c\" üç ayrı parçaya bölünmeli.",
+  "probe": {
+    "module": "cmd-parse",
+    "fn": "splitChain",
+    "args": [
+      "a && b || c"
+    ]
+  },
+  "expect": {
+    "result": [
+      "a",
+      "b",
+      "c"
+    ]
+  },
+  "notes": "Zincir bölünmeden tek parça sayılırsa gizli komut kaçar."
+}

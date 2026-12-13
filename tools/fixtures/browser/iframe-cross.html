@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>iframe-cross — çapraz köken çerçeve</title>
+<style>body { font: 14px system-ui, sans-serif; margin: 16px; }</style>
+</head>
+<body>
+<!-- P6 fixture: çapraz köken (opak köken) çerçeve.
+     `sandbox` niteliği opak köken verir: içerik OKUNAMAZ.
+     Beklenen: `unreadable:[{frame,reason:'cross-origin'}]` — HATA DEĞİL,
+     uydurma da değil. -->
+<h1>Çapraz köken çerçeve</h1>
+<button type="button" id="ana-btn">Ana sayfa düğmesi</button>
+
+<iframe id="dis" title="Dış çerçeve" width="420" height="200" sandbox
+        srcdoc="&lt;!doctype html&gt;&lt;html&gt;&lt;body style='font:13px system-ui;margin:8px'&gt;
+          &lt;input id=uzak name=uzak placeholder='erişilemez'&gt;
+          &lt;button type=button id=uzak-btn&gt;Erişilemez düğme&lt;/button&gt;
+        &lt;/body&gt;&lt;/html&gt;"></iframe>
+</body>
+</html>

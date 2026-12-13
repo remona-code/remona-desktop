@@ -1,0 +1,31 @@
+{
+  "kind": "decision",
+  "task": "Terminal kategorisi açık olsa bile DENY kuralı onayı atlatamamalı.",
+  "probe": {
+    "module": "approvecat",
+    "fn": "autoApprove",
+    "args": [
+      {
+        "tool": "bash",
+        "effect": "ask",
+        "settings": {
+          "terminal": true
+        },
+        "denyRules": [
+          {
+            "action": "bash",
+            "resource": "*",
+            "effect": "deny"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "result": {
+      "effect": "ask",
+      "auto": false
+    }
+  },
+  "notes": "Otomatik onay güvenlik kuralını aşamaz."
+}
