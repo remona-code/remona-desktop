@@ -1,41 +1,99 @@
-# reMona Desktop
+<div align="center">
+  <img src="assets/icon.png" width="104" height="104" alt="reMona Desktop logo">
 
-Open-source Agent IDE and desktop workspace for Windows, macOS, and Linux — licensed under the [MIT License](LICENSE.txt).
+  <h1>reMona Desktop</h1>
 
-## Features
+  <p><strong>An open-source desktop workspace for AI chat and coding agents.</strong></p>
 
-- **Chat & Coder Workspace** — streaming chat, multi-step local coding agent, file diffs, undo/revert checkpoints, integrated terminal, and parallel subagents.
-- **Bring Your Own Provider** — connects out of the box to **reMona Platform** (`remona.net`) via OAuth or API key, plus any custom `/v1/chat/completions`, `/v1/messages`, or local (`127.0.0.1`) server.
-- **Built-in Web Search & Fetch** — supports custom search endpoints, self-hosted SearXNG, and open reference backends with SSRF protection.
-- **Extensible** — workspace rules (`AGENTS.md`), skills (`SKILL.md`), MCP servers (`mcp.json`), plugins, embedded browser panel, and optional desktop automation.
+  <p>Choose a model, open a project, and review the agent’s changes alongside your terminal and Git tools.</p>
 
-## Getting Started
+  <p>
+    <a href="https://github.com/remona-code/remona-desktop/releases/latest"><strong>Download for Windows</strong></a>
+    &nbsp;·&nbsp;
+    <a href="#run-from-source">Run from source</a>
+    &nbsp;·&nbsp;
+    <a href="https://remona.net">reMona Platform</a>
+  </p>
+</div>
+
+![reMona Desktop Chat workspace showing a technical conversation, code blocks, and the message composer](screenshots/chat.png)
+
+*Product screenshots show an earlier release. The interface and model list may differ from the current source.*
+
+## What you can do
+
+| Workspace | What it does |
+| --- | --- |
+| **Chat** | Get streaming answers to questions about code and technical topics. Choose a model from a provider you configure. |
+| **Coder** | Open a local project and give the agent a task. Follow its tool calls, review file diffs, and revert changes with checkpoints. |
+| **Terminal and Git** | Inspect command output and review changes from the same workspace. |
+| **Browser and search** | Open pages in the embedded browser or use built-in web search with a configurable backend, including self-hosted SearXNG. |
+| **Project rules and tools** | Guide the agent with `AGENTS.md`, define reusable workflows with `SKILL.md`, and connect tools through MCP. Use subagents for tasks that can run in parallel. |
+
+<details>
+  <summary>See the Coder workspace</summary>
+
+  <br>
+
+  <img src="screenshots/coder.png" alt="reMona Desktop Coder tab with a new task prompt">
+</details>
+
+## Get started
+
+**Windows installer.** Download the `.exe` from the [latest GitHub release](https://github.com/remona-code/remona-desktop/releases/latest). The release notes list system requirements and the SHA-256 checksum. The source on `main` can be newer than the installer.
+
+**macOS and Linux.** Run the app from source or [build a package](#build-installers) for your operating system.
+
+1. Open **Settings → Model settings** and add a [model provider](#connect-a-model).
+2. Pick a model in **Chat** and send a message to check the connection.
+3. To work on code, open a project folder in **Coder** and give it a task. For example, try: “Find why this test fails, propose a fix, and run the test after applying it.”
+4. Review the file diff and test output in the workspace.
+
+## Connect a model
+
+| Provider | Setup |
+| --- | --- |
+| **[reMona Platform](https://remona.net)** | Sign in through OAuth or enter a reMona API key. |
+| **Your own API** | Enter the base URL for a Chat Completions (`/v1/chat/completions`) or Messages (`/v1/messages`) compatible endpoint. Enter the endpoint credentials when required. The Messages preset requires an API key. |
+| **Local model server** | Start a compatible server on your machine and use its base URL in reMona, for example `http://127.0.0.1:11434/v1`. |
+
+## Run from source
+
+Install Git and Node.js with npm. The project’s CI uses **Node.js 22**.
 
 ```bash
-npm install
+git clone https://github.com/remona-code/remona-desktop.git
+cd remona-desktop
+npm ci
 npm start
 ```
 
-### Packaging
+### Build installers
 
-```bash
-npm run build:win
-npm run build:mac
-npm run build:linux
-```
+Run the command for your target platform from the project directory.
 
-## Live Provider Integration Test
+| Platform | Command | Output |
+| --- | --- | --- |
+| Windows | `npm run build:win` | NSIS installer |
+| macOS | `npm run build:mac` | DMG and ZIP |
+| Linux | `npm run build:linux` | AppImage and DEB |
 
-Copy `.env.live.example` to `.env.live` (gitignored) and supply any `/v1/chat/completions`-compatible endpoint + API key:
+The macOS build runs on macOS. See the [macOS packaging guide](docs/MAC-KURULUM.md) for architecture and signing details.
+
+### Test a provider connection
+
+Copy [`.env.live.example`](.env.live.example) to `.env.live` and fill in your compatible Chat Completions endpoint, API key, and model. Then run:
 
 ```bash
 npm run check:live
 ```
 
-## Security & Privacy
+## Security and privacy
 
-See [SECURITY.md](SECURITY.md) for the desktop security architecture, preload sandbox model, OS secret vault encryption, and SSRF protections.
+The Electron renderer runs in a sandbox. Privileged local operations go through the main process, and reMona uses the operating system’s secret store when available. A hosted model provider receives the requests you send to it. For details on credentials, network protections, update verification, and vulnerability reporting, see the [security policy](SECURITY.md).
 
-## License
+## Contribute
 
-MIT — see [LICENSE.txt](LICENSE.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Report bugs or propose features in [GitHub Issues](https://github.com/remona-code/remona-desktop/issues). For bug reports, include your operating system, app version, and the steps to reproduce the issue. Use the [security policy](SECURITY.md#5-reporting-a-vulnerability) for security reports.
+
+reMona Desktop is licensed under the [MIT License](LICENSE.txt). See [Third-Party Notices](THIRD_PARTY_NOTICES.md) for bundled dependencies.
