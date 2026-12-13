@@ -44,9 +44,6 @@ jobs:
           node tools/automations-check.mjs
           node tools/provider-io-check.mjs
           node tools/stats-check.mjs
-          node tools/switch-check.mjs
-          node tools/permfull-check.mjs
-          node tools/search-check.mjs
           node tools/nobridge-check.mjs
           node tools/update-check.mjs
           node tools/agentbrowser-check.mjs
@@ -54,3 +51,27 @@ jobs:
 
       - name: no orphaned check harnesses
         run: node tools/wiring-check.mjs
+
+  desktop-ui:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: Chat switching
+        run: node tools/switch-check.mjs
+
+      - name: Coder permissions
+        run: node tools/permfull-check.mjs
+
+      - name: Web search UI
+        run: node tools/search-check.mjs

@@ -12,7 +12,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { extractFile, listPackage } from '@electron/asar';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const quiet = process.argv.includes('--quiet');
@@ -102,26 +102,34 @@ if (!fs.existsSync(asarPath)) {
 } else if (asarMtime < pkgMtime) {
   skip('derlenmiş paket taraması', 'paket package.json\'dan eski (yeniden paketleme gerekli)');
 } else {
-  let list = '';
+  let entries = [];
   try {
-    const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules', '@electron', 'asar', 'bin', 'asar.js'), 'list', asarPath],
-      { encoding: 'utf8', timeout: 120000 });
-    list = String(r.stdout || '');
-  } catch { list = ''; }
-  const entries = list.split(/\r?\n/).map((s) => s.replace(/\\/g, '/')).filter(Boolean);
-  ok('asar içeriği okundu', entries.length > 100, entries.length + ' girdi');
-  ok('ürün lisans metni pakette', entries.some((e) => /(^|\/)LICENSE\.txt$/i.test(e)), 'LICENSE.txt asar içinde yok');
+    entries = listPackage(asarPath).map((entry) => entry.replace(/\\/g, '/'));
+  } catch { /* denetimler boş listeyle başarısız olur */ }
 
-  const names = [...new Set(entries.map((e) => {
-    const m = e.match(/\/node_modules\/((?:@[^/]+\/)?[^/]+)\/package\.json$/);
-    return m ? m[1] : null;
-  }).filter(Boolean))];
-  ok('paket bağımlılık listesi çıkarıldı', names.length > 50, names.length + ' paket');
+  ok('asar içeriği okundu', entries.length > 100, entries.length + ' girdi');
+  ok('ürün lisans metni pakette', entries.includes('/LICENSE.txt'), 'LICENSE.txt asar içinde yok');
+  ok('üçüncü taraf bildirimleri pakette', entries.includes('/THIRD_PARTY_NOTICES.md'),
+    'THIRD_PARTY_NOTICES.md asar içinde yok');
+
+  const manifests = entries.filter((entry) =>
+    /\/node_modules\/(?:@[^/]+\/)?[^/]+\/package\.json$/.test(entry));
+  const packagedPaths = new Set(manifests);
+  const missing = rootProd.filter((name) => !packagedPaths.has('/node_modules/' + name + '/package.json'));
+  ok('üretim bağımlılıkları pakette', manifests.length > 0 && missing.length === 0,
+    missing.length ? 'eksik: ' + missing.join(', ') : manifests.length + ' paket');
+
   const copyleft = [];
   const unlicensed = [];
-  for (const name of names) {
-    let j = null;
-    try { j = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', name, 'package.json'), 'utf8')); } catch { continue; }
+  for (const manifestPath of manifests) {
+    const name = manifestPath.slice(1, -'/package.json'.length);
+    let j;
+    try {
+      j = JSON.parse(extractFile(asarPath, path.normalize(manifestPath.slice(1))).toString('utf8'));
+    } catch {
+      unlicensed.push(name);
+      continue;
+    }
     const lic = typeof j.license === 'string'
       ? j.license
       : (j.license && j.license.type) || (Array.isArray(j.licenses) ? j.licenses.map((l) => l.type).join(' OR ') : '');
