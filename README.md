@@ -12,13 +12,15 @@
     &nbsp;·&nbsp;
     <a href="#run-from-source">Run from source</a>
     &nbsp;·&nbsp;
+    <a href="#screenshots">Screenshots</a>
+    &nbsp;·&nbsp;
     <a href="https://remona.net">reMona Platform</a>
   </p>
 </div>
 
-![reMona Desktop Chat workspace showing a technical conversation, code blocks, and the message composer](screenshots/chat.png)
+![reMona Desktop Coder workspace with a project task, two changed files, and an inline Git diff](screenshots/coder.png)
 
-*Product screenshots show an earlier release. The interface and model list may differ from the current source.*
+*Coder and the built-in Git panel, shown on a sample project in reMona Desktop 0.9.22.*
 
 ## What you can do
 
@@ -30,13 +32,21 @@
 | **Browser and search** | Open pages in the embedded browser or use built-in web search with a configurable backend, including self-hosted SearXNG. |
 | **Project rules and tools** | Guide the agent with `AGENTS.md`, define reusable workflows with `SKILL.md`, and connect tools through MCP. Use subagents for tasks that can run in parallel. |
 
-<details>
-  <summary>See the Coder workspace</summary>
+## Screenshots
 
-  <br>
+These screens use a demo profile in the current source build.
 
-  <img src="screenshots/coder.png" alt="reMona Desktop Coder tab with a new task prompt">
-</details>
+### Chat
+
+Ask about a piece of code and get an answer with a copyable code block.
+
+![Chat showing a TypeScript example for handling an empty API response](screenshots/chat.png)
+
+### Model settings
+
+Add a provider, configure its API endpoint, and choose which models appear in the workspace.
+
+![Model settings showing a local model server, its endpoint, and two enabled demo models](screenshots/settings-models.png)
 
 ## Get started
 
