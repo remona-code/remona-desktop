@@ -46,7 +46,8 @@ const dst = tmpStore();
 const imp1 = dst.importRecords(bundle);
 check('boş depo: hepsi eklendi', imp1.added === 2 && imp1.skipped === 0, JSON.stringify(imp1));
 check('boş depo: kimlikler korunur', dst.listRaw().every((p) => bundle.providers.some((b) => b.id === p.id)));
-check('boş depo: anahtarlar geri geldi', dst.listRaw().find((p) => p.name === 'Uç 1').apiKey === 'sk-test-1');
+const imported = dst.listRaw().find((p) => p.id === r1.provider.id);
+check('boş depo: anahtarlar geri geldi', imported?.apiKey === 'sk-test-1');
 check('boş depo: diskte kalıcı', new ProviderStore({ dir: path.dirname(dst.file) }).listRaw().length === 2);
 
 // ───────────────────────────── içe aktarım: çift kayıt ────────────────────────
@@ -73,12 +74,15 @@ const mixed = {
 const imp3 = dst.importRecords(mixed);
 check('karışık paket: 2 eklendi', imp3.added === 2, JSON.stringify(imp3));
 check('karışık paket: 2 atlandı', imp3.skipped === 2, JSON.stringify(imp3));
-// İçe aktarımda AD, paketin verdiği ham metin değil ön ayar etiketi + gerçek host'tur.
-const addedIds = dst.listRaw().filter((p) => /eu\.api\.example\.com/.test(p.name) || /127\.0\.0\.1/.test(p.name));
-check("karışık paket: farklı adres host'u adda görünür kılar", addedIds.length === 2,
-  dst.listRaw().map((p) => p.name).join('|'));
+const records = dst.listRaw();
+const backup = records.find((p) => p.baseUrl === mixed.providers[0].baseUrl);
+const local = records.find((p) => p.preset === 'local');
+check("karışık paket: farklı adres host'u adda görünür kılar",
+  backup?.name.includes('eu.api.example.com'));
 check('karışık paket: kimlik çakışması yeniden atanır',
-  !addedIds.some((p) => p.id === bundle.providers[0].id), addedIds.map((p) => p.id).join(','));
+  !!backup && backup.id !== bundle.providers[0].id);
+check('karışık paket: varsayılan yerel adres anahtarsız taşınır',
+  local?.baseUrl === mixed.providers[3].baseUrl && !local.apiKey);
 check('karışık paket: toplam kayıt', dst.listRaw().length === 4, `${dst.listRaw().length}`);
 
 // ───────────────────────────── bozuk girdiler ─────────────────────────────

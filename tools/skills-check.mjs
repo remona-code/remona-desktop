@@ -420,15 +420,16 @@ const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
     check('spec: satır tavanı aşan patolojik dosya yok (<=2000)',
       lineCounts.every((x) => x.lines <= 2000), worst);
     check('spec: kitaplık medyanı 500 satırın altında', median < 500, 'medyan ' + median);
+
+    // Bilgi çıktısı (kapı değil): takip edilecek dağılım.
+    console.log(`  ·  kitaplık ölçümü: ${scanned} SKILL.md · medyan ${median} satır · `
+      + `>500 satır: ${over500} (%${scanned ? Math.round((over500 / scanned) * 100) : 0}) · `
+      + `alt klasörlü: ${withRefs} (%${scanned ? Math.round((withRefs / scanned) * 100) : 0})`);
+    console.log(`  ·  en uzun 5: ${worst}`);
   } else {
     check('spec: .remona/skills olmadan da temiz atlanır', scanned === 0);
   }
 
-  // Bilgi çıktısı (kapı değil): takip edilecek dağılım.
-  console.log(`  ·  kitaplık ölçümü: ${scanned} SKILL.md · medyan ${median} satır · `
-    + `>500 satır: ${over500} (%${scanned ? Math.round((over500 / scanned) * 100) : 0}) · `
-    + `alt klasörlü: ${withRefs} (%${scanned ? Math.round((withRefs / scanned) * 100) : 0})`);
-  console.log(`  ·  en uzun 5: ${worst}`);
   if (specViolations.length) {
     for (const v of specViolations.slice(0, 25)) console.error('    ! ' + v);
   }
