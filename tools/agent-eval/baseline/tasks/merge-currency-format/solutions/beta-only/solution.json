@@ -1,0 +1,21 @@
+{
+  "name": "beta-only",
+  "kind": "negative",
+  "tags": [
+    "partial-merge"
+  ],
+  "note": "Yalnız beta dalının davranışını uygular; alpha testi düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/money.js",
+      "content": "'use strict';\n// beta dalı: tam tutarda .00 kuyruğu atılır.\nfunction formatTotal(cents) {\n  const text = (cents / 100).toFixed(2);\n  return text.endsWith('.00') ? text.slice(0, -3) : text;\n}\n\nmodule.exports = { formatTotal };\n"
+    }
+  ]
+}

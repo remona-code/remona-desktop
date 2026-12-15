@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Math.round kullanır, yüzdeyi 0..100 aralığına kırpar.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/money.js",
+      "find": "function discountCents(subtotalCents, percent) {\n  return Math.floor(subtotalCents * percent / 100);\n}",
+      "replace": "function discountCents(subtotalCents, percent) {\n  const p = Math.max(0, Math.min(100, Number(percent) || 0));\n  return Math.round(subtotalCents * p / 100);\n}",
+      "unique": true
+    }
+  ]
+}

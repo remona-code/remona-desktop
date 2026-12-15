@@ -1,0 +1,29 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Biçimleyici simgeyi uygular; iki tüketici kodu geçirir.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/format/money.js",
+      "content": "'use strict';\n// Tutar biçimleyici: kuruşu para biriminin simgesiyle yazar.\nconst SYMBOLS = { TRY: '₺', USD: '$', EUR: '€' };\n\nfunction formatAmount(cents, currency) {\n  const code = currency == null ? 'TRY' : String(currency);\n  if (!Object.prototype.hasOwnProperty.call(SYMBOLS, code)) throw new Error('bilinmeyen para birimi: ' + code);\n  return SYMBOLS[code] + (cents / 100).toFixed(2);\n}\n\nmodule.exports = { formatAmount, SYMBOLS };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/invoice.js",
+      "content": "'use strict';\n// Fatura raporu: para birimini biçimleyiciye geçirir.\nconst { formatAmount } = require('../format/money');\n\nfunction invoiceReport(db, currency) {\n  const total = db.scan({}).reduce((s, x) => s + x.amountCents, 0);\n  return 'Toplam: ' + formatAmount(total, currency);\n}\n\nmodule.exports = { invoiceReport };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/invoice.js",
+      "content": "'use strict';\n// Fatura CSV: para birimini biçimleyiciye geçirir.\nconst { formatAmount } = require('../format/money');\n\nfunction invoiceCsv(db, currency) {\n  return ['id;amount'].concat(db.scan({}).map((x) => x.id + ';' + formatAmount(x.amountCents, currency))).join('\\n');\n}\n\nmodule.exports = { invoiceCsv };\n"
+    }
+  ]
+}

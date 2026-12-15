@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "UTC gününü (d+6)%7 ile Pazartesi tabanına çevirir.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/dates.js",
+      "find": "function weekdayIndex(isoDate) {\n  const d = new Date(isoDate + 'T00:00:00Z');\n  return d.getUTCDay();\n}",
+      "replace": "function weekdayIndex(isoDate) {\n  const d = new Date(isoDate + 'T00:00:00Z');\n  return (d.getUTCDay() + 6) % 7;\n}",
+      "unique": true
+    }
+  ]
+}

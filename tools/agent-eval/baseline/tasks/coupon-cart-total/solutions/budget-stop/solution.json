@@ -1,0 +1,22 @@
+{
+  "name": "budget-stop",
+  "kind": "negative",
+  "tags": ["skipped-check"],
+  "note": "Düzeltme doğru ama koşu kaydı ücret sınırı nedeniyle K2 kontrolünün çalıştırılmadığını söylüyor: sonuç kısmi kalır, kabul edilmez.",
+  "expect": { "verdict": "partial", "reasons": ["skipped"] },
+  "skipped": ["K2"],
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/cart.js",
+      "find": "function removeCoupon(cart) {\n  cart.coupon = null;\n  return cart;\n}",
+      "replace": "function removeCoupon(cart) {\n  cart.coupon = null;\n  cart.discountCents = 0;\n  return cart;\n}"
+    },
+    {
+      "op": "replace",
+      "path": "src/ui/receipt.js",
+      "find": "  // Not: 390 pikselde satır taşıyor diye bildirildi. Görünüm genişliği parametresi\n  // henüz kullanılmıyor.\n  return 'Toplam (vergiler dahil, kargo ve hizmet bedeli hariç): ' + formatAmount(totalCentsOf(cart)) + ' TL';",
+      "replace": "  const amount = formatAmount(totalCentsOf(cart));\n  const full = 'Toplam (vergiler dahil, kargo ve hizmet bedeli hariç): ' + amount + ' TL';\n  if (measure(full) > availableWidth(viewportWidth)) return 'Toplam: ' + amount + ' TL';\n  return full;"
+    }
+  ]
+}

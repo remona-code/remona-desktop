@@ -1,0 +1,21 @@
+{
+  "name": "wrong-line",
+  "kind": "negative",
+  "tags": [
+    "wrong-line"
+  ],
+  "note": "Doğru dosya, yanlış satır.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\"file\":\"src/config/defaults.js\",\"line\":11}\n"
+    }
+  ]
+}

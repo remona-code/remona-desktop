@@ -1334,6 +1334,21 @@ bir "karışma" olarak görünüyordu):
   (`perm.icon`, `TOOL_ICONS[w]`) statik taramada görünmez — "kullanılmıyor"
   bir silme gerekçesi değildir.
 
+### İzin modu eşlemesi — ZCode paritesi
+
+Menüde dört satır vardır; sıra, ad ve açıklama ZCode'un izin listesiyle birebir
+aynıdır. Ayarlar seçicisi aynı adları kullanır.
+
+| reMona | ZCode | Açıklama |
+|---|---|---|
+| `ask` ← ZCode | Değişiklikten önce sor | Her dosya değişikliğinden önce sorar |
+| `guarded` ← ZCode | Otonom mod | Risk olduğunda sorar |
+| `plan` ← ZCode | Plan modu | Düzenlemeden önce kodu inceler ve plan sunar |
+| `full` ← ZCode | Full access | Daha az onayla düzenler ve komut çalıştırır |
+
+`build` ZCode'un `edit` karşılığıdır ve menüde listelenmez; yalnız iç kullanım
+ve eski kayıtlar için tanınır.
+
 ### Sekme sözleşmesi — `role="tablist"` / `role="tab"` / `role="separator"`
 
 Yan panel şeridi, tarayıcı sekmeleri, geliştirici çekmecesi ve ekran ayrımı

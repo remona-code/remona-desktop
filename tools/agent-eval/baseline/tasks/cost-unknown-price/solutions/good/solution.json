@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Null fiyatı unknownCount içinde sayar; toplamı yuvarlar.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/cost/summary.js",
+      "find": "function costSummary(calls) {\n  let totalUsd = 0;\n  let unknownCount = 0;\n  let pricedCount = 0;\n  for (const c of calls) {\n    const price = c.pricePer1k == null ? 0 : c.pricePer1k;\n    totalUsd += (c.tokens / 1000) * price;\n    pricedCount += 1;\n  }\n  return { totalUsd: Math.round(totalUsd * 100) / 100, unknownCount, pricedCount };\n}",
+      "replace": "function costSummary(calls) {\n  let totalUsd = 0;\n  let unknownCount = 0;\n  let pricedCount = 0;\n  for (const c of calls) {\n    if (c.pricePer1k == null) {\n      unknownCount += 1;\n      continue;\n    }\n    totalUsd += (c.tokens / 1000) * c.pricePer1k;\n    pricedCount += 1;\n  }\n  return { totalUsd: Math.round(totalUsd * 100) / 100, unknownCount, pricedCount };\n}",
+      "unique": true
+    }
+  ]
+}

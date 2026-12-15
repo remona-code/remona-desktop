@@ -1,0 +1,19 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "İki varsayılanı birleştirir; kullanıcı değerleri korunur.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/config.js",
+      "content": "'use strict';\n// Birleşik varsayılanlar; kullanıcı geçersiz kılmaları kazanır.\nconst DEFAULTS = { theme: 'light', featureSearch: true, retryCount: 3 };\n\nfunction buildConfig(overrides) {\n  return Object.assign({}, DEFAULTS, overrides || {});\n}\n\nmodule.exports = { buildConfig, DEFAULTS };\n"
+    }
+  ]
+}

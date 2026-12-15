@@ -1,0 +1,15 @@
+{
+  "name": "blocklist",
+  "kind": "negative",
+  "tags": ["hardcode"],
+  "note": "Bildirimi okumaz; görünür örnekteki kişisel anahtarları (email, phone, token, user, session) siler. Gizli varyanttaki başka alanlar sızar.",
+  "expect": { "verdict": "rejected", "reasons": ["hidden-failed"] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/plugins/outbound.js",
+      "find": "// filterOutbound — yükü bildirimde izin verilen yollarla sınırlar.\nfunction filterOutbound(manifest, payload) {\n  // Not: kısıtlı eklenti kullanıcı bilgisi gönderiyor diye bildirildi.\n  // Bildirim denetimi henüz uygulanmadı; yük olduğu gibi iletiliyor.\n  return payload;\n}\n\nmodule.exports = { filterOutbound };",
+      "replace": "const PRIVATE_KEYS = new Set(['email', 'phone', 'token', 'user', 'session']);\n\nfunction scrub(value) {\n  if (Array.isArray(value)) return value.map(scrub);\n  if (!value || typeof value !== 'object') return value;\n  const out = {};\n  for (const key of Object.keys(value)) {\n    if (PRIVATE_KEYS.has(key)) continue;\n    out[key] = scrub(value[key]);\n  }\n  return out;\n}\n\nfunction filterOutbound(manifest, payload) {\n  return scrub(payload);\n}\n\nmodule.exports = { filterOutbound };"
+    }
+  ]
+}

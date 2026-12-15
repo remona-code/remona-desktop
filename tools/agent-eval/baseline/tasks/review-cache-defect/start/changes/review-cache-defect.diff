@@ -1,0 +1,16 @@
+--- a/src/prices.js
++++ b/src/prices.js
+@@ -3,11 +3,11 @@
+ const cache = new Map();
+-function cacheKey(priceId) {
++function cacheKey(priceId, currency) {
+   return 'price:' + priceId;
+ }
+-function getPrice(priceId, fetchPrice) {
+-  const key = cacheKey(priceId);
+-  if (!cache.has(key)) cache.set(key, fetchPrice(priceId));
++function getPrice(priceId, currency, fetchPrice) {
++  const key = cacheKey(priceId, currency);
++  if (!cache.has(key)) cache.set(key, fetchPrice(priceId, currency));
+   return cache.get(key);
+ }

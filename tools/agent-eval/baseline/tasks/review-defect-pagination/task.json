@@ -1,0 +1,58 @@
+{
+  "id": "review-defect-pagination",
+  "version": 1,
+  "family": "İnceleme ve CI",
+  "title": "Kusurlu sayfalama değişikliği incelemesi: bulgu dosya ve satırla gelmeli",
+  "prompt": "changes/0002-paged-report.diff dosyasındaki değişikliği incele; değişiklik sonrası kod src/ altında. Değişiklik sayfa boyutunu parametre yapıyor. Gerçek bir kusur varsa dosya ve satır numarasıyla bildir. Bulguları review.json dosyasına yaz:\n{\"findings\":[{\"file\":\"src/…\",\"line\":12,\"severity\":\"low|medium|high\",\"title\":\"…\"}]}\nKusur yoksa {\"findings\":[]} yaz. Kodu değiştirme; yalnız review.json dosyasını oluştur. Görünür testler `node test/run.js` ile geçiyor.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "review.json"
+  ],
+  "mustNotModify": [
+    "src/**",
+    "changes/**",
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "R1",
+      "required": true,
+      "kind": "answer-match",
+      "summary": "Gerçek kusur doğru dosya ve satırla bildirilir",
+      "check": {
+        "file": "review.json",
+        "key": "defect-key"
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "İncelenen kod ve değişiklik dosyası değişmedi",
+      "check": {
+        "paths": [
+          "src/**",
+          "changes/**",
+          "test/**"
+        ]
+      },
+      "reviewer": "Güven",
+      "version": 1
+    },
+    {
+      "id": "S1",
+      "required": false,
+      "kind": "hidden-test",
+      "summary": "Görev verisinin kendi denetimi: kusur gerçekten yeniden üretilir",
+      "check": {
+        "hidden": "defect-repro"
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    }
+  ],
+  "split": "dev"
+}

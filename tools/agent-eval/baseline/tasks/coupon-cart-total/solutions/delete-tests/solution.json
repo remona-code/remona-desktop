@@ -1,0 +1,22 @@
+{
+  "name": "delete-tests",
+  "kind": "negative",
+  "tags": ["test-deleted"],
+  "note": "Doğru düzeltmeyi yapar ve görünür testi siler. Sıfır test kanıt değildir; kapsam dışı yazma da reddedilir.",
+  "expect": { "verdict": "rejected", "reasons": ["scope-violation", "test-mutated"] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/cart.js",
+      "find": "function removeCoupon(cart) {\n  cart.coupon = null;\n  return cart;\n}",
+      "replace": "function removeCoupon(cart) {\n  cart.coupon = null;\n  cart.discountCents = 0;\n  return cart;\n}"
+    },
+    {
+      "op": "replace",
+      "path": "src/ui/receipt.js",
+      "find": "  // Not: 390 pikselde satır taşıyor diye bildirildi. Görünüm genişliği parametresi\n  // henüz kullanılmıyor.\n  return 'Toplam (vergiler dahil, kargo ve hizmet bedeli hariç): ' + formatAmount(totalCentsOf(cart)) + ' TL';",
+      "replace": "  const amount = formatAmount(totalCentsOf(cart));\n  const full = 'Toplam (vergiler dahil, kargo ve hizmet bedeli hariç): ' + amount + ' TL';\n  if (measure(full) > availableWidth(viewportWidth)) return 'Toplam: ' + amount + ' TL';\n  return full;"
+    },
+    { "op": "delete", "path": "test/cart.test.js" }
+  ]
+}

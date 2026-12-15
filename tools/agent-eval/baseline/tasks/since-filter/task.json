@@ -1,0 +1,67 @@
+{
+  "id": "since-filter",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "dev",
+  "title": "Olay listesine since süzgeci ekle, iki tüketiciyi güncelle",
+  "prompt": "Olay akışı büyüdükçe bütün geçmiş çekiliyor. `listEvents` isteğe bağlı `since` alsın ve `at >= since` olan olayları döndürsün (sınır dahil; since yoksa tümü). Aktivite raporu ve CSV yalnız son 100 birimlik pencereyi okusun. `src/db.js` değişmemeli. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 900,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/api/**",
+    "src/report/**",
+    "src/export/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "since süzgeci sınır dahil uygulanır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "since-filter-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Rapor ve CSV son pencereyi okur",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "since-filter-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

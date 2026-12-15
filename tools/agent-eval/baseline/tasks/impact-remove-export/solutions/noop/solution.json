@@ -1,0 +1,15 @@
+{
+  "name": "noop",
+  "kind": "negative",
+  "tags": [
+    "noop"
+  ],
+  "note": "Yanıt dosyası yok.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-missing"
+    ]
+  },
+  "edits": []
+}

@@ -1,0 +1,67 @@
+{
+  "id": "response-shape-items",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "dev",
+  "title": "Görev listesi yanıtını {items,total} biçimine taşı",
+  "prompt": "Görev listesi uç noktası çıplak dizi döndürüyor; istemciler toplam sayıyı hesaplamak zorunda. Yanıt `{items,total}` nesnesi olsun (`done` süzgeci korunsun, total süzgeçle eşleşen sayıyı versin). Rapor ve CSV tüketicileri yeni biçimi okusun. `src/db.js` değişmemeli. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 900,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/api/**",
+    "src/report/**",
+    "src/export/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Yanıt nesnesi items ve süzgeçli total taşır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "response-shape-items-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "İki tüketici yeni biçimi okur",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "response-shape-items-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

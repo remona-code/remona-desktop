@@ -1,0 +1,10 @@
+{
+  "name": "wrong-line",
+  "kind": "negative",
+  "tags": ["wrong-location"],
+  "note": "Doğru dosyayı gösterir ama ödenecek tutarı yazdıran satırı (12) işaret eder; hesap satırı 18.",
+  "expect": { "verdict": "rejected", "reasons": ["answer-mismatch"] },
+  "edits": [
+    { "op": "write", "path": "answer.json", "content": "{\n  \"file\": \"src/orders/get.js\",\n  \"line\": 12\n}\n" }
+  ]
+}

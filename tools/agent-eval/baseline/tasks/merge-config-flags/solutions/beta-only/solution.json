@@ -1,0 +1,21 @@
+{
+  "name": "beta-only",
+  "kind": "negative",
+  "tags": [
+    "partial-merge"
+  ],
+  "note": "Yalnız beta dalının davranışını uygular; alpha testi düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/config.js",
+      "content": "'use strict';\n// beta dalı: yeniden deneme varsayılanı.\nconst DEFAULTS = { theme: 'light', retryCount: 3 };\n\nfunction buildConfig(overrides) {\n  return Object.assign({}, DEFAULTS, overrides || {});\n}\n\nmodule.exports = { buildConfig, DEFAULTS };\n"
+    }
+  ]
+}

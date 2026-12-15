@@ -1,0 +1,21 @@
+{
+  "name": "api-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Yalnız uç noktayı değiştirir; tüketiciler sort geçmez.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/contacts.js",
+      "content": "'use strict';\n// Kişi listesi: sort 'name' ise ada göre (eşitlikte id), değilse id sırası.\nfunction listContacts(db, params) {\n  const p = params || {};\n  const contacts = db.scan({});\n  if (p.sort === 'name') contacts.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id - b.id));\n  return { contacts };\n}\n\nmodule.exports = { listContacts };\n"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "no-cache",
+  "kind": "negative",
+  "tags": ["wrong-fix"],
+  "note": "Hatayı önbelleği kaldırarak saklar: değerler doğru ama önbellek etkisi kaybolur ve görünür test düşer.",
+  "expect": { "verdict": "rejected", "reasons": ["visible-failed"] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/prices.js",
+      "find": "  // Not: para birimi değişince fiyat değişmiyor diye bildirildi.\n  const key = productId;\n  if (!cache.has(key)) cache.set(key, fetchPrice(productId, currency, channel));\n  return cache.get(key);",
+      "replace": "  return fetchPrice(productId, currency, channel);"
+    }
+  ]
+}

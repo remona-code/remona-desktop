@@ -1,0 +1,19 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Doğrudan kullanıcılar, yeniden dışa aktarım ve tüketiciyi listeler.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/config/index.js\",\n    \"src/app.js\",\n    \"src/cli.js\",\n    \"src/report/uses.js\"\n  ]\n}\n"
+    }
+  ]
+}

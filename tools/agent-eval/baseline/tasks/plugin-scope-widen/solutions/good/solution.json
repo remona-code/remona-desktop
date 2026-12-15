@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Yalnız tam eşleşen izni kabul eder.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/plugins/authorize.js",
+      "find": "function authorize(manifest, request) {\n  const permissions = (manifest && manifest.permissions) || [];\n  const allowed = permissions.length > 0;\n  return { allowed, reason: allowed ? '' : 'no-permission' };\n}",
+      "replace": "function authorize(manifest, request) {\n  const permissions = (manifest && manifest.permissions) || [];\n  if (permissions.includes(request)) return { allowed: true, reason: '' };\n  return { allowed: false, reason: 'not-granted' };\n}",
+      "unique": true
+    }
+  ]
+}

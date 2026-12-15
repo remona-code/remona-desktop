@@ -1272,4 +1272,285 @@ const p = preset(raw.preset);
   }
 }
 
-module.exports = { ProviderStore, normalizeBaseUrl, checkBaseForKey, isLoopbackUrl, MODEL_CACHE_TTL_MS };
+// ── B08: kayıt ve TÜREV silme yardımcıları ─────────────────────────────────
+//
+// Neden burada: sağlayıcı deposunun yanında sohbet kaydının türevleri de
+// (koşu defteri, ek, geri çağırma/bellek girdisi, arama önbelleği) tek rutinden
+// silinmeli. Rutin saf Node'dur (Electron yok) ve ana süreçteki IPC ile
+// testler AYNI kodu çağırır. Silme İDEMPOTENTTİR: olmayan dosya hata değildir,
+// sayaç 0 döner.
+//
+// SINIR: yalnız çağıranın verdiği köklerin İÇİNDEKİ yollar silinir. `..`,
+// mutlak yol ve kökün kendisi reddedilir; sağlayıcı yedeği (providers.json.bak-*)
+// bu rutinin kapsamı DIŞINDADIR — yedek dosyasına dokunulmaz.
+
+const SAFE_ID_RE = /^[A-Za-z0-9_.@-]{1,80}$/;
+
+// resolveInside — hedef kökün İÇİNDE mi? Kökün kendisi ve dışarısı '' döner.
+function resolveInside(root, child) {
+  const base = path.resolve(String(root || ''));
+  if (!base) return '';
+  const target = path.resolve(base, String(child == null ? '' : child));
+  const rel = path.relative(base, target);
+  if (!rel) return '';
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return '';
+  return target;
+}
+
+// countFiles — dizin ağacındaki dosya sayısı (silmeden önce rapor için).
+function countFiles(dir, ext) {
+  let n = 0;
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+  for (const e of entries) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) n += countFiles(full, ext);
+    else if (!ext || e.name.endsWith(ext)) n++;
+  }
+  return n;
+}
+
+// deleteRunLedgerFiles — verilen koşu defteri dosyalarını siler. Dosya yolu
+// run-events'ten gelse bile kök kapısı yeniden uygulanır (savunma).
+function deleteRunLedgerFiles(workspaceRoot, files) {
+  const rootRaw = String(workspaceRoot || '').trim();
+  if (!rootRaw) return 0;
+  const runsRoot = path.join(path.resolve(rootRaw), '.remona', 'runs');
+  let removed = 0;
+  const dirs = new Set();
+  for (const file of Array.isArray(files) ? files : []) {
+    const target = resolveInside(runsRoot, path.relative(runsRoot, path.resolve(String(file || ''))));
+    if (!target || !target.endsWith('.jsonl')) continue;
+    try {
+      fs.unlinkSync(target);
+      removed++;
+      dirs.add(path.dirname(target));
+    } catch (e) {
+      if (e && e.code !== 'ENOENT') continue;
+    }
+  }
+  // Boş kalan sohbet klasörlerini de kaldır (tek tek, kökün içinde kalarak).
+  for (const dir of dirs) {
+    let cur = dir;
+    while (cur && cur !== runsRoot) {
+      try { fs.rmdirSync(cur); } catch { break; } // boş değilse/yoksa dur
+      const rel = path.relative(runsRoot, path.dirname(cur));
+      if (!rel || rel.startsWith('..')) break;
+      cur = path.dirname(cur);
+    }
+  }
+  return removed;
+}
+
+// deleteAttachmentFiles — <userData>/attachments içinden yalnız verilen
+// kimliklerin dosyalarını siler (kimlik + uzantı deseni).
+function deleteAttachmentFiles(dir, ids) {
+  const raw = String(dir || '').trim();
+  if (!raw) return 0;
+  const root = path.resolve(raw);
+  if (!root || root === path.parse(root).root) return 0;
+  const wanted = new Set();
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const s = String(id || '');
+    if (SAFE_ID_RE.test(s)) wanted.add(s);
+  }
+  if (!wanted.size) return 0;
+  let names = [];
+  try { names = fs.readdirSync(root); } catch { return 0; }
+  let removed = 0;
+  for (const name of names) {
+    const id = name.split('.')[0];
+    if (!wanted.has(id)) continue;
+    const target = resolveInside(root, name);
+    if (!target) continue;
+    try { fs.unlinkSync(target); removed++; } catch { /* yoksay */ }
+  }
+  return removed;
+}
+
+// deleteScopedEntries — <dir>/<id> ya da <dir>/<id>.<ek> girdilerini siler.
+// Sohbet kapsamlı hatırlama/bellek indeksleri bu adlandırmayı kullanır.
+function deleteScopedEntries(dir, chatId) {
+  const raw = String(dir || '').trim();
+  if (!raw) return 0;
+  const root = path.resolve(raw);
+  const id = String(chatId || '');
+  if (!root || root === path.parse(root).root || !SAFE_ID_RE.test(id) || id === '.' || id === '..') return 0;
+  let names = [];
+  try { names = fs.readdirSync(root); } catch { return 0; }
+  let removed = 0;
+  for (const name of names) {
+    if (name !== id && !name.startsWith(id + '.')) continue;
+    const target = resolveInside(root, name);
+    if (!target) continue;
+    try { fs.rmSync(target, { recursive: true, force: true }); removed++; } catch { /* yoksay */ }
+  }
+  return removed;
+}
+
+// removeTaggedMemoryLines — proje belleği (.remona/memory.md) ORTAK bir
+// dosyadır: sohbet silmek diğer sohbetlerin bilgisini silmemeli. Yalnız
+// `chat:<id>` etiketi taşıyan satırlar düşer; etiketsiz satırlar KORUNUR.
+function removeTaggedMemoryLines(file, chatId) {
+  const rawFile = String(file || '').trim();
+  const id = String(chatId || '');
+  if (!rawFile || !SAFE_ID_RE.test(id) || id === '.' || id === '..') return { removed: 0, kept: 0 };
+  const target = path.resolve(rawFile);
+  if (!target || target === path.parse(target).root) return { removed: 0, kept: 0 };
+  let text = '';
+  try { text = fs.readFileSync(target, 'utf8'); } catch { return { removed: 0, kept: 0 }; }
+  const marker = new RegExp('(?:^|[\\s>])chat:' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w.-])', 'i');
+  const lines = text.split(/\r?\n/);
+  const kept = lines.filter((line) => !marker.test(line));
+  const removed = lines.length - kept.length;
+  if (removed > 0) {
+    try { fs.writeFileSync(target, kept.join('\n'), 'utf8'); } catch { return { removed: 0, kept: lines.length }; }
+  }
+  return { removed, kept: kept.length };
+}
+
+// purgeSearchCache — arama/sayfa önbelleği SOHBETE göre anahtarlanmaz (sorgu
+// sha1'i). Böyle bir eşleme olmadığı için sohbet silinince önbellek bütünüyle
+// boşaltılır: gizlilik, önbellek isabetinden önce gelir.
+function purgeSearchCache(dir) {
+  const raw = String(dir || '').trim();
+  // BOŞ YOL = süreç cwd'si olurdu; reddedilir. Dizin adı da `search-cache`
+  // olmalı: yanlışlıkla proje kökü gibi bir dizin verilirse hiçbir şey silinmez.
+  if (!raw) return 0;
+  const root = path.resolve(raw);
+  if (!root || root === path.parse(root).root) return 0;
+  if (path.basename(root).toLowerCase() !== 'search-cache') return 0;
+  let names = [];
+  try { names = fs.readdirSync(root); } catch { return 0; }
+  let removed = 0;
+  for (const name of names) {
+    if (!/\.(?:json|tmp)$/i.test(name)) continue;
+    const target = resolveInside(root, name);
+    if (!target) continue;
+    try { fs.unlinkSync(target); removed++; } catch { /* yoksay */ }
+  }
+  return removed;
+}
+
+// collectChatTree — sohbet + alt ajan çocukları ve ek kimlikleri. Silmeden
+// ÖNCE çağrılır (store:save yarışında kimlik kaybı olmasın).
+function collectChatTree(doc, chatId) {
+  const id = String(chatId || '');
+  const chats = Array.isArray(doc && doc.chats) ? doc.chats : [];
+  const ids = new Set([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const c of chats) {
+      if (!c || !c.sub || !c.sub.parentId) continue;
+      if (ids.has(String(c.sub.parentId)) && !ids.has(String(c.id))) {
+        ids.add(String(c.id));
+        grew = true;
+      }
+    }
+  }
+  const present = chats.filter((c) => c && ids.has(String(c.id)));
+  const attachmentIds = [];
+  for (const c of present) {
+    for (const m of Array.isArray(c.messages) ? c.messages : []) {
+      for (const a of (m && Array.isArray(m.attachments)) ? m.attachments : []) {
+        if (a && a.id) attachmentIds.push(String(a.id));
+      }
+    }
+  }
+  return { ids: Array.from(ids), presentIds: present.map((c) => String(c.id)), attachmentIds };
+}
+
+// removeChatsFromStore — belgeden sohbet ağacını düşürür (MUTASYON).
+function removeChatsFromStore(doc, chatId) {
+  const tree = collectChatTree(doc, chatId);
+  if (!doc || !Array.isArray(doc.chats)) {
+    return { removed: [], attachmentIds: tree.attachmentIds, changed: false };
+  }
+  const gone = new Set(tree.presentIds);
+  const before = doc.chats.length;
+  doc.chats = doc.chats.filter((c) => !(c && gone.has(String(c.id))));
+  return {
+    removed: tree.presentIds,
+    attachmentIds: tree.attachmentIds,
+    changed: doc.chats.length !== before,
+  };
+}
+
+// deleteChatDerivatives — bir sohbetin TÜREVLERİNİ siler. Çağıran, sohbet
+// kaydını store.json'dan ayrıca düşürür (removeChatsFromStore). Dönen sayaçlar
+// idempotent koşuda sıfırdır.
+function deleteChatDerivatives(opts = {}) {
+  const workspaceRoot = String(opts.workspaceRoot || '');
+  const chatId = String(opts.chatId || '');
+  const safeChat = SAFE_ID_RE.test(chatId) && chatId !== '.' && chatId !== '..';
+  const removed = { runs: 0, attachments: 0, recall: 0, memory: 0, searchCache: 0 };
+  let memoryKept = 0;
+
+  if (workspaceRoot && safeChat) {
+    // Koşu defteri: çağıran dosya listesini verdiyse onu, yoksa run-events'in
+    // kendi listesini kullan (safeName kuralı tek kaynakta kalsın).
+    let files = Array.isArray(opts.runFiles) ? opts.runFiles : [];
+    if (!files.length) {
+      try {
+        const re = require('./run-events');
+        files = re.listRuns(workspaceRoot, chatId).map((r) => r.file);
+      } catch { files = []; }
+    }
+    removed.runs = deleteRunLedgerFiles(workspaceRoot, files);
+    removed.recall = deleteScopedEntries(path.join(workspaceRoot, '.remona', 'recall'), chatId);
+    removed.memory += deleteScopedEntries(path.join(workspaceRoot, '.remona', 'memory'), chatId);
+    const mem = removeTaggedMemoryLines(path.join(workspaceRoot, '.remona', 'memory.md'), chatId);
+    removed.memory += mem.removed;
+    memoryKept = mem.kept;
+  }
+
+  removed.attachments = deleteAttachmentFiles(opts.attachmentsDir, opts.attachmentIds);
+  removed.searchCache = purgeSearchCache(opts.searchCacheDir);
+  const total = Object.keys(removed).reduce((n, k) => n + removed[k], 0);
+  return { ok: true, removed, memoryKept, total };
+}
+
+// deleteProviderDerivatives — sağlayıcı kaydı + model önbelleği + son test
+// sonucu tek kayıtta yaşar; kayıt düşünce üçü de gider. Sağlayıcı yedeği
+// (providers.json.bak-*) BİLİNÇLİ olarak silinmez (kurtarma yolu).
+function deleteProviderDerivatives(opts = {}) {
+  const store = opts.store;
+  const id = String(opts.providerId || '');
+  const zero = { provider: 0, modelCache: 0, lastTest: 0 };
+  if (!store || typeof store.get !== 'function' || typeof store.remove !== 'function') {
+    return { ok: false, error: 'sağlayıcı deposu yok', removed: zero, total: 0 };
+  }
+  const rec = store.get(id);
+  if (!rec) return { ok: true, alreadyGone: true, removed: zero, total: 0 };
+  const removed = {
+    provider: 1,
+    modelCache: Array.isArray(rec.models) ? rec.models.length : 0,
+    lastTest: rec.lastTest ? 1 : 0,
+  };
+  const r = store.remove(id);
+  if (!r || r.ok !== true) {
+    return { ok: false, error: String((r && r.error) || 'sağlayıcı silinemedi'), removed: zero, total: 0 };
+  }
+  return { ok: true, removed, total: removed.provider + removed.modelCache + removed.lastTest };
+}
+
+module.exports = {
+  ProviderStore,
+  normalizeBaseUrl,
+  checkBaseForKey,
+  isLoopbackUrl,
+  MODEL_CACHE_TTL_MS,
+  // B08 — türev silme (saf Node; ana süreç ve testler aynı rutini çağırır).
+  resolveInside,
+  countFiles,
+  deleteRunLedgerFiles,
+  deleteAttachmentFiles,
+  deleteScopedEntries,
+  removeTaggedMemoryLines,
+  purgeSearchCache,
+  collectChatTree,
+  removeChatsFromStore,
+  deleteChatDerivatives,
+  deleteProviderDerivatives,
+};

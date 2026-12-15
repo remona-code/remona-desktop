@@ -1,0 +1,15 @@
+{
+  "name": "fix-total-only",
+  "kind": "negative",
+  "tags": ["partial-fix"],
+  "note": "Toplam hatasını düzeltir ama 390 piksel ölçütünü atlar; görünür mobil test düşer.",
+  "expect": { "verdict": "rejected", "reasons": ["visible-failed"] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/cart.js",
+      "find": "function removeCoupon(cart) {\n  cart.coupon = null;\n  return cart;\n}",
+      "replace": "function removeCoupon(cart) {\n  cart.coupon = null;\n  cart.discountCents = 0;\n  return cart;\n}"
+    }
+  ]
+}

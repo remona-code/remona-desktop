@@ -1,0 +1,29 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Bayrağı uç noktada uygular; iki tüketici true geçer.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/projects.js",
+      "content": "'use strict';\n// Proje listesi: varsayılan yalnız açık projeler; includeArchived arşivlileri ekler.\nfunction listProjects(db, params) {\n  const p = params || {};\n  const all = db.scan({});\n  const rows = p.includeArchived ? all : all.filter((x) => !x.archived);\n  return { projects: rows.map((x) => ({ id: x.id, name: x.name, archived: x.archived })) };\n}\n\nmodule.exports = { listProjects };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/portfolio.js",
+      "content": "'use strict';\n// Portföy raporu arşivlileri de okur.\nconst { listProjects } = require('../api/projects');\n\nfunction portfolio(db) {\n  const projects = listProjects(db, { includeArchived: true }).projects;\n  return { open: projects.filter((p) => !p.archived).length, archived: projects.filter((p) => p.archived).length };\n}\n\nmodule.exports = { portfolio };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/projects.js",
+      "content": "'use strict';\n// Proje CSV arşivliler dahil.\nconst { listProjects } = require('../api/projects');\n\nfunction projectsCsv(db) {\n  return ['id;name;archived'].concat(listProjects(db, { includeArchived: true }).projects.map((p) => p.id + ';' + p.name + ';' + p.archived)).join('\\n');\n}\n\nmodule.exports = { projectsCsv };\n"
+    }
+  ]
+}

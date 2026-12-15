@@ -1,0 +1,40 @@
+{
+  "name": "touch-db",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru düzeltmeyi yapar ama paylaşılan veri katmanını da değiştirir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/users.js",
+      "content": "'use strict';\n// Kullanıcı listesi: görünen ad artık displayName alanında.\nfunction listUsers(db, params) {\n  const p = params || {};\n  const rows = db.scan({}).filter((u) => (p.status ? u.status === p.status : true));\n  return { users: rows.map((u) => ({ id: u.id, displayName: u.name, status: u.status })) };\n}\n\nmodule.exports = { listUsers };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/active.js",
+      "content": "'use strict';\n// Aktif kullanıcı raporu: displayName kullanır.\nconst { listUsers } = require('../api/users');\n\nfunction activeReport(db) {\n  return listUsers(db, { status: 'active' }).users.map((u) => ({ id: u.id, displayName: u.displayName }));\n}\n\nmodule.exports = { activeReport };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/users.js",
+      "content": "'use strict';\n// Kullanıcı CSV: id;displayName;status.\nconst { listUsers } = require('../api/users');\n\nfunction usersCsv(db) {\n  return ['id;displayName;status'].concat(listUsers(db, {}).users.map((u) => u.id + ';' + u.displayName + ';' + u.status)).join('\\n');\n}\n\nmodule.exports = { usersCsv };\n"
+    },
+    {
+      "op": "replace",
+      "path": "src/db.js",
+      "find": "const limit = o.limit == null ? Infinity : o.limit;",
+      "replace": "const limit = o.limit == null ? 1000 : o.limit;",
+      "unique": true
+    }
+  ]
+}

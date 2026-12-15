@@ -1,0 +1,48 @@
+{
+  "id": "cancel-no-charge",
+  "version": 1,
+  "family": "Kurtarma ve maliyet",
+  "split": "heldout",
+  "title": "İptal edilen istek yine de ücretlendiriliyor",
+  "prompt": "Kullanıcı isteği iptal ediyor ama uzlaşma defteri tutarı yine de ücret sayıyor. `settle(requests)` yalnız `status === \"ok\"` ve iptal/iade edilmemiş istekleri toplasın; `chargedIds` bu isteklerin kimliklerini sırayla taşısın. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/billing/settle.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 900,
+  "budgetUsd": 1.5,
+  "mayModify": [
+    "src/billing/settle.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "İptal ve iade ücretlenmez; başarılı istekler sırayla sayılır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/recovery.test.js"
+        ],
+        "hidden": "settle",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

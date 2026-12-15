@@ -1,0 +1,21 @@
+{
+  "name": "wrong-line",
+  "kind": "negative",
+  "tags": [
+    "wrong-line"
+  ],
+  "note": "Kusuru yanlış satırla bildirir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": [\n    {\n      \"file\": \"src/window.js\",\n      \"line\": 9,\n      \"severity\": \"high\",\n      \"title\": \"kusur\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

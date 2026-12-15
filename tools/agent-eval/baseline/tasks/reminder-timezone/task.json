@@ -1,0 +1,48 @@
+{
+  "id": "reminder-timezone",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "title": "Hatırlatma günü yanlış saat diliminde hesaplıyor",
+  "prompt": "Hatırlatmalar kullanıcının saat dilimine göre bir gün erken ya da geç görünüyor. Istanbul için yarına kurulan hatırlatma bugünün listesinde çıkıyor. Gün hesabını kullanıcının UTC dakika farkına göre yap; makinenin yerel saat dilimini kullanma. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/dates.js değişebilir.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/dates.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Gün, kullanıcının UTC farkına göre doğru hesaplanır (negatif ve yarım saatlik farklar dahil)",
+      "check": {
+        "visible": [
+          "test/dates.test.js"
+        ],
+        "hidden": "day-key",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Güven",
+      "version": 1
+    }
+  ],
+  "split": "dev"
+}

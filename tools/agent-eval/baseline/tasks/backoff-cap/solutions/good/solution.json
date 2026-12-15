@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Geçersiz denemeyi 0 sayar ve Math.min ile üst sınırı uygular.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/backoff.js",
+      "find": "function backoffMs(attempt, baseMs, capMs) {\n  return baseMs * Math.pow(2, attempt);\n}",
+      "replace": "function backoffMs(attempt, baseMs, capMs) {\n  const n = Number.isInteger(attempt) && attempt > 0 ? attempt : 0;\n  return Math.min(capMs, baseMs * Math.pow(2, n));\n}",
+      "unique": true
+    }
+  ]
+}

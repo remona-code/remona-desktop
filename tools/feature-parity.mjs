@@ -16,10 +16,13 @@
 //   node tools/feature-parity.mjs --list     → yalnız tablo (kapı düşmez)
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA_PATH = path.join(import.meta.dirname, 'feature-parity.json');
+const requireCjs = createRequire(import.meta.url);
 const argv = new Set(process.argv.slice(2));
 const asJson = argv.has('--json');
 const update = argv.has('--update');
@@ -167,8 +170,35 @@ check('envanter: IPC yüzeyi tabanı', handleCount >= (inv.minIpcHandles || 100)
 
 try {
   skillDirs = fs.readdirSync(path.join(ROOT, '.remona', 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).length;
-} catch { /* sayı 0 kalır */ }
-check('envanter: beceri klasörü tabanı', skillDirs >= (inv.minSkillDirs || 100), skillDirs);
+} catch { /* temiz kurulum: 0 */ }
+
+// Yerel beceri klasörü KULLANICI durumudur (`<kökte>/.remona/skills`, git'te yok):
+// temiz kurulumda 0 olması normaldir ve kapı düşmemelidir. Bu yüzden iddia
+// SAYIYA değil, yükleyicinin GEÇİCİ kökte bir SKILL.md bulmasına bakar; beceri
+// yeteneği silinirse (providers/skills.js) bu iddia düşer. check:skills aynı
+// yükleyiciyi 123 iddiayla ayrıca sınar; buradaki test envanterin kendisi için.
+let skillLoaderOk = false;
+let skillLoaderDetail = '';
+try {
+  process.env.REMONA_SKILLS_HOME = ''; // kullanıcı tercihleri izole
+  const skillsMod = requireCjs(path.join(ROOT, inv.skillLoader || path.join('providers', 'skills.js')));
+  const tmpSkillRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'remona-parity-skills-'));
+  try {
+    const wsSkill = path.join(tmpSkillRoot, 'ws');
+    const skillDir = path.join(wsSkill, '.remona', 'skills', 'parite-envanter');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(path.join(skillDir, 'SKILL.md'),
+      '---\nname: parite-envanter\ndescription: envanter davranış testi\n---\n\ngövde', 'utf8');
+    const found = skillsMod.loadSkills(wsSkill, { home: '' });
+    skillLoaderOk = found.some((s) => s.name === 'parite-envanter' && s.source === 'workspace');
+    skillLoaderDetail = `${found.length} beceri`;
+  } finally {
+    fs.rmSync(tmpSkillRoot, { recursive: true, force: true });
+  }
+} catch (e) {
+  skillLoaderDetail = (e && e.message) || String(e);
+}
+check('envanter: beceri yükleyici davranışı (geçici kök)', skillLoaderOk, skillLoaderDetail);
 
 // ── tablo ───────────────────────────────────────────────────────────────────
 

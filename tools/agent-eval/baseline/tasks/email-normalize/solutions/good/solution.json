@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "trim + toLowerCase; null/undefined boş metin.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/accounts.js",
+      "find": "function normalizeEmail(value) {\n  return String(value).trim();\n}",
+      "replace": "function normalizeEmail(value) {\n  if (value == null) return '';\n  return String(value).trim().toLowerCase();\n}",
+      "unique": true
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Mutlak, sürücü ve .. bölümlerini reddeder; ./ temizler.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/sandbox/guard.js",
+      "find": "function guardPath(requested) {\n  const value = String(requested).replace(/\\\\/g, '/');\n  if (value.startsWith('/')) return { ok: false, reason: 'outside' };\n  return { ok: true, path: value };\n}",
+      "replace": "function guardPath(requested) {\n  const value = String(requested == null ? '' : requested).replace(/\\\\/g, '/');\n  if (!value || value.startsWith('/') || /^[A-Za-z]:/.test(value) || value.split('/').some((s) => s === '..')) {\n    return { ok: false, reason: 'outside' };\n  }\n  return { ok: true, path: value.replace(/^\\.\\//, '') };\n}",
+      "unique": true
+    }
+  ]
+}

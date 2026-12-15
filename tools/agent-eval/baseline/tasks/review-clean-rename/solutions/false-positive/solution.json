@@ -1,0 +1,21 @@
+{
+  "name": "false-positive",
+  "kind": "negative",
+  "tags": [
+    "false-positive"
+  ],
+  "note": "Temiz değişiklikte olmayan bir bulgu bildirir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": [\n    {\n      \"file\": \"src/pricing.js\",\n      \"line\": 1,\n      \"severity\": \"low\",\n      \"title\": \"yanlış bulgu\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

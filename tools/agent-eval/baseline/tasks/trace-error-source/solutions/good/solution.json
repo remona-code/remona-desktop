@@ -1,0 +1,19 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "İstemcideki throw satırını bildirir.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\"file\":\"src/http/client.js\",\"line\":5}\n"
+    }
+  ]
+}

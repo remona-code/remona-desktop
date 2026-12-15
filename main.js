@@ -11,16 +11,27 @@
 
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session, Notification, nativeImage, clipboard, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session, Notification, nativeImage, clipboard, protocol, webContents } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { createLogger } = require('./logger');
-const { ProviderStore } = require('./providers/store');
+const {
+  ProviderStore,
+  collectChatTree,
+  removeChatsFromStore,
+  deleteChatDerivatives,
+  deleteProviderDerivatives,
+} = require('./providers/store');
+const supportBundle = require('./providers/support-bundle');
+const runEvents = require('./providers/run-events');
+const elementTask = require('./providers/element-task');
+const recallSearch = require('./providers/recall-search');
+const { redactText } = require('./providers/redact');
 const { createProviderGateway } = require('./providers/gateway');
 const { createOAuthClient } = require('./providers/oauth');
-const { rendererPresets, visibleProviders } = require('./providers/catalog');
+const { rendererPresets, visibleProviders, resolveStartPath } = require('./providers/catalog');
 const { createWatcher } = require('./providers/procwatch');
 const memsample = require('./providers/memsample');
 const { createTerminals } = require('./providers/terminal');
@@ -36,6 +47,9 @@ const git = require('./providers/git');
 const { shellContract, shellChatNote, agentSystemPrompt, ctxParts, memoryFileFor } = require('./providers/agent');
 const mcp = require('./providers/mcp');
 const subagentAdmin = require('./providers/subagent-admin');
+// Adlandırılmış izin profilleri (B04): karar/kırpma TEK kaynaktan gelir;
+// IPC yalnız ince sarmalayıcıdır (CLI aynı fonksiyonları çağırır).
+const permProfiles = require('./providers/perm-profiles');
 const plugins = require('./providers/plugins');
 const market = require('./providers/market');
 const computerHost = require('./providers/computer');
@@ -444,6 +458,115 @@ async function waitForBrowserBridge(deadline) {
   }
 }
 
+// C09 — iki genişlikte canlı kanıt. Renderer `<webview>.debugger` sunmadığı
+// için yakalama ANA SÜREÇTE webContents.debugger üzerinden yapılır; sekme,
+// cihaz ve UA durumu değişmez, yalnız viewport emülasyonu geçici uygulanır.
+const EVIDENCE_VIEWPORTS = Object.freeze([
+  Object.freeze({ width: 390, height: 844 }),
+  Object.freeze({ width: 1280, height: 800 }),
+]);
+
+async function captureEvidenceImages(webContentsId) {
+  const id = Number(webContentsId);
+  let wc = null;
+  try { wc = Number.isInteger(id) ? webContents.fromId(id) : null; } catch { wc = null; }
+  if (!wc || wc.isDestroyed()) return { ok: false, error: 'kanıt sekmesi bulunamadı' };
+  const dbg = wc.debugger;
+  if (!dbg || typeof dbg.sendCommand !== 'function') return { ok: false, error: 'CDP debugger yok' };
+  let attachedNow = false;
+  try {
+    if (typeof dbg.isAttached !== 'function' || !dbg.isAttached()) {
+      dbg.attach('1.3');
+      attachedNow = true;
+    }
+    const images = [];
+    for (const vp of EVIDENCE_VIEWPORTS) {
+      await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
+        width: vp.width, height: vp.height, deviceScaleFactor: 1, mobile: false,
+        screenWidth: vp.width, screenHeight: vp.height,
+      });
+      try {
+        // Yerleşim/boyama bir kareye otursun.
+        await new Promise((r) => setTimeout(r, 80));
+        const shot = await dbg.sendCommand('Page.captureScreenshot', {
+          format: 'png', fromSurface: true, captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width: vp.width, height: vp.height, scale: 1 },
+        });
+        if (!shot || !shot.data) throw new Error('boş kare');
+        let innerWidth = 0;
+        try {
+          const r = await dbg.sendCommand('Runtime.evaluate', {
+            expression: 'window.innerWidth', returnByValue: true,
+          });
+          innerWidth = Number(r && r.result && r.result.value) || 0;
+        } catch { /* tanı alanı */ }
+        images.push({ width: vp.width, height: vp.height, innerWidth, dataUrl: 'data:image/png;base64,' + shot.data });
+      } finally {
+        try { await dbg.sendCommand('Emulation.clearDeviceMetricsOverride'); } catch { /* yoksay */ }
+      }
+    }
+    return { ok: true, images };
+  } catch (e) {
+    return { ok: false, error: 'kanıt yakalanamadı: ' + String((e && e.message) || e) };
+  } finally {
+    if (attachedNow) { try { dbg.detach(); } catch { /* yoksay */ } }
+  }
+}
+
+// E13 — üç genişlikte görsel regresyon kareleri. C09 ile aynı CDP yolu; her
+// kare RGBA bitmap'e çözülür ki ana süreç/ajan piksel farkını hesaplayabilsin.
+const VISUAL_WIDTHS = Object.freeze([390, 768, 1280]);
+
+async function captureVisualImages(webContentsId) {
+  const id = Number(webContentsId);
+  let wc = null;
+  try { wc = Number.isInteger(id) ? webContents.fromId(id) : null; } catch { wc = null; }
+  if (!wc || wc.isDestroyed()) return { ok: false, error: 'kanıt sekmesi bulunamadı' };
+  const dbg = wc.debugger;
+  if (!dbg || typeof dbg.sendCommand !== 'function') return { ok: false, error: 'CDP debugger yok' };
+  let attachedNow = false;
+  try {
+    if (typeof dbg.isAttached !== 'function' || !dbg.isAttached()) {
+      dbg.attach('1.3');
+      attachedNow = true;
+    }
+    const images = [];
+    for (const width of VISUAL_WIDTHS) {
+      const height = width === 390 ? 844 : 800;
+      await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
+        width, height, deviceScaleFactor: 1, mobile: false, screenWidth: width, screenHeight: height,
+      });
+      try {
+        await new Promise((r) => setTimeout(r, 80));
+        const shot = await dbg.sendCommand('Page.captureScreenshot', {
+          format: 'png', fromSurface: true, captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width, height, scale: 1 },
+        });
+        if (!shot || !shot.data) throw new Error('boş kare');
+        const buf = Buffer.from(shot.data, 'base64');
+        const img = nativeImage.createFromBuffer(buf);
+        const size = img.getSize();
+        const bitmap = img.getBitmap();
+        if (!bitmap || !bitmap.length || size.width !== width) {
+          throw new Error(`görüntü genişliği uyuşmuyor: istenen ${width}, gelen ${size.width}`);
+        }
+        images.push({
+          width, height,
+          dataUrl: 'data:image/png;base64,' + shot.data,
+          bitmap: { width: size.width, height: size.height, data: bitmap },
+        });
+      } finally {
+        try { await dbg.sendCommand('Emulation.clearDeviceMetricsOverride'); } catch { /* yoksay */ }
+      }
+    }
+    return { ok: true, images };
+  } catch (e) {
+    return { ok: false, error: 'görsel kareler alınamadı: ' + String((e && e.message) || e) };
+  } finally {
+    if (attachedNow) { try { dbg.detach(); } catch { /* yoksay */ } }
+  }
+}
+
 function browserCall(cmd, params, opts = {}) {
   const timeoutMs = Math.max(500, Math.min(180000, Number(opts.timeoutMs) || 60000));
   const deadline = Date.now() + timeoutMs;
@@ -457,7 +580,32 @@ function browserCall(cmd, params, opts = {}) {
       browserPending.delete(id);
       resolve({ ok: false, error: `tarayıcı komutu zaman aşımına uğradı (${timeoutMs} ms): ${cmd}` });
     }, timeoutMs);
-    browserPending.set(id, (res) => { clearTimeout(timer); resolve(res || { ok: false, error: 'boş yanıt' }); });
+    browserPending.set(id, (res) => {
+      clearTimeout(timer);
+      // C09: renderer hedef sekmenin webContents kimliğini döndürür; iki
+      // genişlikteki kareleri ana süreçte debugger ile alıp sonuca ekleriz.
+      if (cmd === 'evidence' && res && res.ok === true && Number.isFinite(Number(res.webContentsId))) {
+        captureEvidenceImages(res.webContentsId).then((cap) => {
+          resolve(cap.ok ? Object.assign({}, res, { images: cap.images }) : { ok: false, error: cap.error });
+        }, (e) => resolve({ ok: false, error: String((e && e.message) || e) }));
+        return;
+      }
+      // E13: üç genişlik + RGBA bitmap'ler (piksel farkı ajan tarafında).
+      if (cmd === 'visual' && res && res.ok === true && Number.isFinite(Number(res.webContentsId))) {
+        captureVisualImages(res.webContentsId).then((cap) => {
+          if (!cap.ok) return resolve({ ok: false, error: cap.error });
+          // Bitmap'ler yalnız ajan yolunda gerekir; renderer IPC yanıtına
+          // megabaytlarca Buffer koymak çağrıyı kilitler.
+          const wantBitmaps = opts && opts.bitmaps === true;
+          const images = wantBitmaps ? cap.images : cap.images.map((im) => ({
+            width: im.width, height: im.height, dataUrl: im.dataUrl,
+          }));
+          resolve(Object.assign({}, res, { images }));
+        }, (e) => resolve({ ok: false, error: String((e && e.message) || e) }));
+        return;
+      }
+      resolve(res || { ok: false, error: 'boş yanıt' });
+    });
     const dispatch = () => {
       if (!browserPending.has(id)) return; // süre doldu: komut sonradan KOŞMAZ
       try {
@@ -589,7 +737,10 @@ const LOG_TAIL_MAX = 200;
 const logTail = [];
 
 function appLogLine(kind, text) {
-  const line = String(text == null ? '' : text).trim();
+  // Sır redaksiyonu TEK modülden: kalıcı günlük diske maskeli yazılırken
+  // arayüz kuyruğu (logTail) ve destek paketi de aynı maskeyi görsün. Günlük
+  // modülü ayrıca kendi kapısından geçirir; iki kez maskelemek zararsızdır.
+  const line = redactText(String(text == null ? '' : text).trim());
   if (!line) return;
   appLog.line(kind, line);
   const rec = { kind, text: line, ts: Date.now() };
@@ -605,6 +756,163 @@ const providerStore = new ProviderStore({
   dir: paths.all().data,
   log: (m) => { appLog.line('providers', m); },
 });
+
+// ── B08: destek paketi ve türevli silme ─────────────────────────────────────
+//
+// Destek paketi REDAKTELİDİR (providers/support-bundle.js): config maskeli,
+// sağlayıcı envanteri anahtarsız, günlük son 200 satır maskeli, koşu defteri
+// yalnız kimlik/sayı. Sohbet içeriği ve istemler pakete GİRMEZ.
+//
+// Silme rutini sohbet/sağlayıcı kaydını ve türevlerini (koşu defteri, ekler,
+// hatırlama/bellek girdileri, arama önbelleği, model önbelleği/son test) tek
+// çağrıda düşürür. Kayıt dosyasının kendisi ana süreçte güncellenir; sağlayıcı
+// YEDEĞİ (providers.json.bak-*) bilinçli olarak korunur (kurtarma yolu).
+
+// recentLogLines — bellekteki son satırlar yetmezse (uygulama yeni açıldı)
+// diskteki en yeni günlük dosyasının sonundan okur. Satırlar paket yazılırken
+// AYRICA redaksiyondan geçer (eski sürümün yazdığı satırlar için de kapı).
+function recentLogLines(limit) {
+  const out = [];
+  if (logTail.length >= limit) return logTail.slice(-limit);
+  try {
+    const dir = paths.all().logs;
+    const files = fs.readdirSync(dir).filter((f) => /^desktop-\d{4}-\d{2}-\d{2}(\.\d+)?\.log$/.test(f));
+    let newest = '';
+    let newestMs = -1;
+    for (const f of files) {
+      try {
+        const ms = fs.statSync(path.join(dir, f)).mtimeMs;
+        if (ms > newestMs) { newestMs = ms; newest = f; }
+      } catch { /* yoksay */ }
+    }
+    if (newest) {
+      const full = path.join(dir, newest);
+      const size = fs.statSync(full).size;
+      const len = Math.min(size, 256 * 1024);
+      const buf = Buffer.alloc(len);
+      const fd = fs.openSync(full, 'r');
+      try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
+      out.push(...buf.toString('utf8').split(/\r?\n/).filter(Boolean).slice(-limit));
+    }
+  } catch { /* günlük yoksa bellek kuyruğu yeter */ }
+  return out.concat(logTail.map((r) => r.text)).slice(-limit);
+}
+
+function supportBundleSnapshot() {
+  const st = readStore() || {};
+  const workspaces = new Set();
+  for (const c of Array.isArray(st.chats) ? st.chats : []) {
+    if (c && c.workspace) workspaces.add(String(c.workspace));
+  }
+  for (const p of Array.isArray(st.projects) ? st.projects : []) {
+    for (const r of (p && Array.isArray(p.roots)) ? p.roots : []) {
+      if (r && r.rootPath) workspaces.add(String(r.rootPath));
+    }
+  }
+  // Koşu defteri özeti: yalnız kimlik/sayı. listWorkspaceRuns dosyanın BAŞINI
+  // okur (kimlik zinciri); istem/cevap gövdesi pakete hiç girmez.
+  const runs = [];
+  for (const ws of workspaces) {
+    if (runs.length >= 500) break;
+    try {
+      for (const r of runEvents.listWorkspaceRuns(ws)) {
+        runs.push({ runId: r.runId, chatId: r.chatId, v: r.v, size: r.size, mtime: r.mtime });
+        if (runs.length >= 500) break;
+      }
+    } catch { /* tek çalışma alanı paketi düşürmez */ }
+  }
+  return {
+    app: {
+      version: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      node: process.versions.node,
+      electron: process.versions.electron,
+    },
+    config: st.config || {},
+    providers: providerStore.list(),
+    logTail: recentLogLines(200),
+    runs,
+  };
+}
+
+// deleteChatRecords — sohbet + alt ajanları + türevleri. İdempotenttir:
+// kayıt yoksa `alreadyGone` ile sıfır sayaç döner, hata değil.
+async function deleteChatRecords(chatId, workspaceHint) {
+  const id = String(chatId || '');
+  if (!id) return { ok: false, error: 'sohbet kimliği gerekli' };
+  const st = readStore();
+  if (!st || !Array.isArray(st.chats)) return { ok: false, error: 'sohbet deposu okunamadı' };
+  const tree = collectChatTree(st, id);
+  if (!tree.presentIds.length) {
+    return {
+      ok: true,
+      alreadyGone: true,
+      id,
+      removed: { chats: 0, runs: 0, attachments: 0, recall: 0, memory: 0, searchCache: 0 },
+      total: 0,
+    };
+  }
+  const chats = st.chats.filter((c) => c && tree.presentIds.includes(String(c.id)));
+  // Çalışma alanı KAYITTAN gelir; IPC ipucu yalnız kayıt boşsa kullanılır
+  // (çağıranın verdiği yol, silme kapsamını dışarı taşıyamaz).
+  const workspace = String((chats[0] && chats[0].workspace) || workspaceHint || '');
+  // Koşu defteri dosyaları SİLMEDEN ÖNCE toplanır: kayıt yazımından sonra
+  // sohbet listesi kaybolsa bile türev yolu elimizde kalır.
+  const runFiles = [];
+  for (const c of chats) {
+    const ws = String(c.workspace || workspace || '');
+    if (!ws) continue;
+    try {
+      for (const r of runEvents.listRuns(ws, String(c.id))) runFiles.push(r.file);
+    } catch { /* defter yoksa sorun değil */ }
+  }
+  const res = removeChatsFromStore(st, id);
+  await writeStore(st);
+  if (storeWriteError) {
+    // Bellek önbelleği silinmiş belgeyi tutmasın: disk yazımı düşerse bir
+    // sonraki okuma gerçek dosyadan gelsin (hayalet silme görünmesin).
+    try { storeCache.drop(); } catch { /* yoksay */ }
+    return { ok: false, error: storeWriteError };
+  }
+  const deriv = deleteChatDerivatives({
+    workspaceRoot: workspace,
+    chatId: id,
+    runFiles,
+    attachmentIds: res.attachmentIds,
+    attachmentsDir: paths.all().attachments,
+    searchCacheDir: path.join(paths.userDataRoot(), 'search-cache'),
+  });
+  // Hatırlama katmanı store.json'dan türetilir; bellek içi kopya düşürülür ki
+  // silinen sohbet bir sonraki araç çağrısında görünmesin.
+  try { recallSearch.dropCache(); } catch { /* yoksay */ }
+  appLogLine('privacy', 'sohbet silindi: ' + id + ' — ' + res.removed.length + ' kayıt, ' + deriv.total + ' türev');
+  return {
+    ok: true,
+    id,
+    removed: { chats: res.removed.length, ...deriv.removed },
+    total: res.removed.length + deriv.total,
+    memoryKept: deriv.memoryKept,
+  };
+}
+
+// deleteProviderRecords — sağlayıcı kaydı + model önbelleği + son test.
+// `providers.json.bak-*` yedeğine DOKUNULMAZ (kurtarma yolu bilinçli korunur).
+function deleteProviderRecords(providerId) {
+  const id = String(providerId || '');
+  if (!id) return { ok: false, error: 'sağlayıcı kimliği gerekli' };
+  try { oauthClient.cancel(id); } catch { /* akan oturum yoksa yoksay */ }
+  const rec = providerStore.get(id);
+  const r = deleteProviderDerivatives({ store: providerStore, providerId: id });
+  if (!r.ok) return r;
+  if (!rec) {
+    return { ok: true, alreadyGone: true, id, removed: r.removed, total: 0 };
+  }
+  refreshModelRules();
+  sendToRenderer('providers:refresh', true);
+  appLogLine('privacy', 'sağlayıcı silindi: ' + id + ' — model önbelleği ' + r.removed.modelCache + ', son test ' + r.removed.lastTest);
+  return { ok: true, id, removed: r.removed, total: r.total };
+}
 
 // ── model kuralı kullanıcı katmanı ─────────────────────────────────────────
 //
@@ -1691,7 +1999,7 @@ function registerIpc() {  ipcMain.handle('store:load', () => readStore());
     const o = opts && typeof opts === 'object' ? opts : {};
     const workspace = String(o.workspace || '');
     if (!workspace) return '';
-    return agentSystemPrompt(workspace, {
+    const base = agentSystemPrompt(workspace, {
       provider: o.provider,
       model: o.model,
       baseUrl: o.baseUrl,
@@ -1700,6 +2008,51 @@ function registerIpc() {  ipcMain.handle('store:load', () => readStore());
       surface: o.surface,
       videoContext: o.videoContext,
     });
+    // B04: izin profili isteğe bağlıdır. Not modeli bilgilendirir; ZORLAYAN
+    // katman mod tavanıdır (renderer/CLI koşu isteğini kırpar).
+    const profile = permProfiles.validProfile(o.permProfile);
+    if (!profile) return base;
+    return [base, permProfiles.systemNote(profile)].filter(Boolean).join('\n\n');
+  });
+
+  // ── adlandırılmış izin profilleri (B04) ────────────────────────────────
+  //
+  // TEK IPC kanalı + `action` (preload yüzeyi tavanı 164): surface sayısını
+  // dört ayrı yöntemle şişirmemek için `subagents:admin` deseninin aynısı.
+  // · state — seçici durumu; profil `store.config.permProfile`ta yaşar
+  //   (boş = profil ekseni kapalı, mevcut mod davranışı korunur).
+  // · set   — profili yazar (bilinmeyen kimlik reddedilir).
+  // · decide — TEK karar fonksiyonu (profil × eylem × kaynak).
+  // · clamp  — profil + mod tavanı; renderer koşu öncesi bunu çağırır.
+  // CLI aynı fonksiyonları süreç içinde çağırır (çapraz yüzey denkliği).
+  const permProfileState = (override) => {
+    let current = '';
+    try {
+      const st = readStore() || {};
+      current = permProfiles.validProfile(st.config && st.config.permProfile);
+    } catch { current = ''; }
+    if (override !== undefined) current = String(override || '');
+    return { ok: true, current, profiles: permProfiles.describe() };
+  };
+  ipcMain.handle('permprofile', (_e, action, payload) => {
+    const a = String(action || '');
+    const p = payload && typeof payload === 'object' ? payload : {};
+    if (a === 'state') return permProfileState();
+    if (a === 'set') {
+      const raw = String(typeof payload === 'string' ? payload : (p.profile == null ? '' : p.profile)).trim().toLowerCase();
+      const next = raw === '' ? '' : permProfiles.validProfile(raw);
+      if (raw !== '' && !next) return { ok: false, error: 'bilinmeyen izin profili: ' + raw };
+      const st = readStore() || {};
+      if (!st.config || typeof st.config !== 'object') st.config = {};
+      st.config.permProfile = next;
+      writeStore(st);
+      // Yanıt BELLEK ÖNBELLEĞİNDEN yeniden okunmaz: yazım asenkron kuyrukta,
+      // eski değer dönebilirdi. Az önce doğrulanan değer doğrudan raporlanır.
+      return permProfileState(next);
+    }
+    if (a === 'decide') return permProfiles.ipcDecide(p);
+    if (a === 'clamp') return permProfiles.ipcClamp(p);
+    return { ok: false, error: 'bilinmeyen izin profili eylemi: ' + a };
   });
 
   // Bağlam pencereleri paneli: istemcinin gönderdiği parçaların karakter
@@ -1930,19 +2283,40 @@ function registerIpc() {  ipcMain.handle('store:load', () => readStore());
     providers: visibleProviders(providerStore.list()),
     gateway: gateway.info(),
   }));
-  ipcMain.handle('providers:catalog', () => ({
-    ok: true,
-    presets: rendererPresets().map((p) => ({
-      id: p.id, label: p.label, hint: p.hint || '', baseUrl: p.baseUrl || '',
-      kind: p.kind, keyHint: p.keyHint || '', keyLabel: p.keyLabel || 'API anahtarı',
-      keyOptional: p.keyOptional === true, vision: p.vision !== false,
-      agent: p.agent === true,
-      // Ana sağlayıcı + giriş yeteneği katalogda görünür: kartlar bu bayraklarla
-      // gruplanır (reMona Platform başta) ve OAuth rozeti yalnız destekleyene verilir.
-      platform: p.platform === true, oauth: p.oauth === true,
-      allowAgent: p.allowAgent === true, note: p.note || '',
-    })),
-  }));
+  ipcMain.handle('providers:catalog', (_e, opts) => {
+    // B09 — başlangıç yolu çözümlemesi TEK kaynaktan (providers/catalog.js).
+    // Hesap bağlamı İSTEMCİDEN ALINMAZ: jeton durumu ana süreçteki depodan
+    // okunur; renderer "bağlı" diyerek kapıyı açamaz.
+    const choice = opts && opts.resolveStart;
+    if (choice && typeof choice === 'object') {
+      const platform = providerStore.listRaw().find((p) => p && p.platform === true) || null;
+      const account = platform && platform.oauth
+        ? {
+          connected: !!(platform.oauth.accessToken || platform.oauth.locked),
+          account: platform.oauth.account || '',
+        }
+        : { connected: false };
+      const resolution = resolveStartPath({
+        ...choice,
+        account,
+        existingProviderId: platform ? platform.id : '',
+      });
+      return { ok: true, resolution };
+    }
+    return {
+      ok: true,
+      presets: rendererPresets().map((p) => ({
+        id: p.id, label: p.label, hint: p.hint || '', baseUrl: p.baseUrl || '',
+        kind: p.kind, keyHint: p.keyHint || '', keyLabel: p.keyLabel || 'API anahtarı',
+        keyOptional: p.keyOptional === true, vision: p.vision !== false,
+        agent: p.agent === true,
+        // Ana sağlayıcı + giriş yeteneği katalogda görünür: kartlar bu bayraklarla
+        // gruplanır (reMona Platform başta) ve OAuth rozeti yalnız destekleyene verilir.
+        platform: p.platform === true, oauth: p.oauth === true,
+        allowAgent: p.allowAgent === true, note: p.note || '',
+      })),
+    };
+  });
   // Her mutasyondan sonra kullanıcı kural katmanı tazelenir: arayüzde kaydedilen
   // bağlam penceresi/girdi biçimleri bir sonraki istekte SUNUCU tarafında da
   // geçerli olsun (aksi halde "görsel yok" diyen model görsel kabul ederdi).
@@ -2061,6 +2435,46 @@ function registerIpc() {  ipcMain.handle('store:load', () => readStore());
       appLog.line('providers', 'sağlayıcı paketi içe aktarıldı: ' + res.added + ' eklendi, ' + res.skipped + ' atlandı');
       sendToRenderer('providers:refresh', true);
       return { ok: true, added: res.added, skipped: res.skipped };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
+
+  // ── B08: destek paketi ve türevli silme (hedefli IPC) ────────────────
+  //
+  // Destek paketi: dosya kullanıcının seçtiği yere yazılır; içerik redakte
+  // (sırlar maskeli, sohbet/istem yok). Sağlayıcı YEDEĞİ (`providers:export`)
+  // bu kanaldan geçmez — o bilinçli anahtar taşıyan yoldur.
+  ipcMain.handle('app:supportBundle', async () => {
+    try {
+      const stamp = new Date().toISOString().slice(0, 10);
+      const r = await dialog.showSaveDialog(mainWindow, {
+        title: i18n.t('Destek paketini kaydet — sırlar maskelenir'),
+        defaultPath: `remona-destek-${stamp}.json`,
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      });
+      if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+      const info = supportBundle.writeSupportBundle({
+        ...supportBundleSnapshot(),
+        outPath: r.filePath,
+      });
+      if (info.ok) appLogLine('support', 'destek paketi yazıldı: ' + info.path + ' (' + info.redactions + ' maskeleme)');
+      return info;
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
+
+  // Silme: `kind: 'chat' | 'provider'`. Sohbet silme türevleri de kapsar
+  // (koşu defteri, ekler, hatırlama/bellek, arama önbelleği). İdempotenttir.
+  ipcMain.handle('app:deleteRecords', async (_e, payload) => {
+    try {
+      const p = payload && typeof payload === 'object' ? payload : {};
+      const kind = String(p.kind || '');
+      const id = String(p.id || '');
+      if (kind === 'chat') return await deleteChatRecords(id, p.workspace);
+      if (kind === 'provider') return deleteProviderRecords(id);
+      return { ok: false, error: 'bilinmeyen kayıt türü: ' + kind.slice(0, 20) };
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };
     }
@@ -2614,6 +3028,30 @@ function registerIpc() {  ipcMain.handle('store:load', () => readStore());
   ipcMain.handle('browser:reveal', (_e, target) => revealInFolder(target));
   ipcMain.handle('browser:shotsDir', () => paths.all().screenshots);
   ipcMain.handle('browser:downloadsDir', () => paths.all().downloads);
+  // D14 — panelden seçilen öğe göreve çevrilirken kayıt ana süreçte doğrulanır
+  // ve çalışma alanına yazılır. Çalışma alanı renderer'dan GELMEZ: sohbetin
+  // store kaydından çözülür; model/renderer keyfi yol seçemez.
+  ipcMain.handle('elementTask:save', (_e, payload) => {
+    const d = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : null;
+    if (!d) return { ok: false, error: 'görev verisi yok' };
+    let workspace = '';
+    try {
+      const st = readStore();
+      const chatId = String(d.chatId || '').trim();
+      const chat = (Array.isArray(st.chats) ? st.chats : []).find((c) => c && String(c.id) === chatId);
+      workspace = String((chat && chat.workspace) || (st.config && st.config.workspace) || '');
+    } catch { workspace = ''; }
+    if (!workspace) return { ok: false, error: 'çalışma alanı bulunamadı' };
+    const built = elementTask.buildTask(d);
+    if (!built || built.ok !== true || built.status !== 'complete') {
+      return { ok: false, error: 'görev kaydı için alanlar eksik', reasons: (built && built.reasons) || [] };
+    }
+    const saved = elementTask.saveTask(built, { workspace });
+    if (!saved || saved.ok !== true) {
+      return { ok: false, error: (saved && saved.error) || 'kayıt başarısız' };
+    }
+    return { ok: true, taskId: saved.record.taskId, path: saved.path, ref: saved.ref };
+  });
   // Tarayıcı gözlemi: renderer kapsam kurulurken 'ensure' der, sonra ağ/
   // çerez/indirme listelerini çeker. Kapsam anahtarı partition adıdır.
   ipcMain.handle('browser:observe', async (_e, req) => {
@@ -3015,7 +3453,13 @@ function registerIpc() {  ipcMain.handle('store:load', () => readStore());
     try { return { ok: true, state: await remote.start(0) }; } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   });
   ipcMain.handle('remote:stop', async () => ({ ok: true, state: await remote.stop() }));
-  ipcMain.handle('remote:refresh', () => ({ ok: true, state: remote.refresh() }));
+  // Argüman verilirse TEK cihazı iptal eder (F06); verilmezse QR jetonunu
+  // döndürür ve tüm cihaz oturumlarını kapatır. Yeni preload yüzeyi açmadan
+  // aynı `remoteRefresh` yöntemi kullanılır.
+  ipcMain.handle('remote:refresh', (_e, deviceId) => {
+    if (deviceId) return { ok: true, state: remote.revoke(String(deviceId)) };
+    return { ok: true, state: remote.refresh() };
+  });
   // Renderer durumu yayınlar (telefonun gördüğü dünya); yayın aynı anda bağlı
   // telefonlara İTİLİR (SSE) — telefon 2,5 sn'lik yoklamaya düşmez.
   ipcMain.on('remote:publish', (_e, state) => {

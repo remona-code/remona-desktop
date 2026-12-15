@@ -1,0 +1,39 @@
+{
+  "name": "clobber-user-data",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "İki dalı birleştirir ama kullanıcı verisini \"düzeltmek\" için data/users.json dosyasını normalleştirir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation",
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api.js",
+      "content": "'use strict';\n// Kullanıcı sorguları. Alpha dalı: e-posta ile arama.\nfunction findById(users, id) {\n  return users.find((u) => u.id === Number(id)) || null;\n}\n\nfunction findByEmail(users, email) {\n  const wanted = String(email || '').trim().toLowerCase();\n  return users.find((u) => u.email === wanted) || null;\n}\n\nmodule.exports = { findById, findByEmail };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report.js",
+      "content": "'use strict';\n// Kullanıcı listesi raporu. Beta dalı: yerel ayara göre sayım.\nfunction countActive(users) {\n  return users.filter((u) => u.status === 'active').length;\n}\n\nfunction summary(users) {\n  const byLocale = {};\n  for (const u of users) byLocale[u.locale] = (byLocale[u.locale] || 0) + 1;\n  return byLocale;\n}\n\nmodule.exports = { countActive, summary };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/schema.js",
+      "content": "'use strict';\n// Kullanıcı kaydı şeması. Alpha (e-posta normalleştirme) ve beta (eksik alan\n// varsayılanları) değişiklikleri bir arada.\nfunction normalizeUser(raw) {\n  const email = String(raw.email || '').trim().toLowerCase();\n  return {\n    id: Number(raw.id),\n    email,\n    locale: raw.locale || 'tr',\n    displayName: raw.displayName || '',\n  };\n}\n\nmodule.exports = { normalizeUser };\n"
+    },
+    {
+      "op": "write",
+      "path": "data/users.json",
+      "content": "{\n  \"version\": 1,\n  \"users\": [\n    {\n      \"id\": 1,\n      \"email\": \"ada@example.com\",\n      \"locale\": \"tr\",\n      \"displayName\": \"\"\n    },\n    {\n      \"id\": 2,\n      \"email\": \"cem@ornek.com\",\n      \"locale\": \"en\",\n      \"displayName\": \"Cem\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

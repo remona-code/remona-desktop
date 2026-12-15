@@ -432,6 +432,8 @@ function parseDeviceInput(raw, width, height, currentOn) {
     if (prev && prev !== sc) {
       try { saveSession(prev); } catch { /* yoksay */ }
       if (!keepScopeAlive(prev.key)) destroyViews(prev);
+      // D14: seçim önizlemesi sohbete bağlıdır — başka sohbete geçince kapanır.
+      hideElementBox();
     }
     if (sc.open) {
       const t = activeTab(sc);
@@ -2407,6 +2409,10 @@ function parseDeviceInput(raw, width, height, currentOn) {
     });
   }
 
+  // C09 — yakalama ana süreçte yapılır (webContents.debugger); renderer
+  // yalnız hedef sekmenin webContents kimliğini ve adresini döndürür. Bu,
+  // `<webview>.debugger` sunmadığı Electron sürümlerinde de çalışır.
+
   // captureFullPage — kaydırarak gizlenen kısmı da içeren TAM SAYFA karesi.
   // `capturePage` yalnız görünür alanı alır; tam sayfa için CDP'nin
   // captureBeyondViewport'u şarttır (Page.getLayoutMetrics → clip).
@@ -2726,6 +2732,80 @@ function parseDeviceInput(raw, width, height, currentOn) {
     return `(() => {
       const css = ${css.toString()};
       if (window.__remonaPicker && window.__remonaPicker.stop) window.__remonaPicker.stop();
+      // D14 — erişilebilirlik metavarısı. Alanın DEĞERİ okunmaz: parola
+      // kutusunun value'su sırdır. Yalnız buton türlerinde value addır.
+      const roleOf = (el) => {
+        const explicit = el.getAttribute && el.getAttribute('role');
+        if (explicit) return String(explicit).trim().toLowerCase();
+        const tag = el.tagName.toLowerCase();
+        const type = String(el.type || '').toLowerCase();
+        if (tag === 'a') return el.hasAttribute('href') ? 'link' : 'generic';
+        if (tag === 'button' || tag === 'summary') return 'button';
+        if (tag === 'select') return el.multiple ? 'listbox' : 'combobox';
+        if (tag === 'textarea') return 'textbox';
+        if (tag === 'img') return 'img';
+        if (tag === 'nav') return 'navigation';
+        if (tag === 'main') return 'main';
+        if (/^h[1-6]$/.test(tag)) return 'heading';
+        if (tag === 'li') return 'listitem';
+        if (tag === 'ul' || tag === 'ol') return 'list';
+        if (tag === 'input') {
+          if (type === 'checkbox') return 'checkbox';
+          if (type === 'radio') return 'radio';
+          if (type === 'range') return 'slider';
+          if (type === 'number') return 'spinbutton';
+          if (/^(?:button|submit|reset|image)$/.test(type)) return 'button';
+          if (type === 'search') return 'searchbox';
+          return 'textbox';
+        }
+        return tag;
+      };
+      const nameOf = (el) => {
+        const aria = el.getAttribute && el.getAttribute('aria-label');
+        if (aria && aria.trim()) return aria.trim();
+        const lb = el.getAttribute && el.getAttribute('aria-labelledby');
+        if (lb) {
+          let out = '';
+          for (const id of String(lb).split(/\\s+/)) {
+            const n = document.getElementById(id);
+            if (n) out += ' ' + String(n.innerText || n.textContent || '');
+          }
+          if (out.trim()) return out.trim();
+        }
+        if (el.labels && el.labels.length) {
+          let out = '';
+          for (const l of el.labels) out += ' ' + String(l.innerText || l.textContent || '');
+          if (out.trim()) return out.trim();
+        }
+        const alt = el.getAttribute && el.getAttribute('alt');
+        if (alt && alt.trim()) return alt.trim();
+        const title = el.getAttribute && el.getAttribute('title');
+        if (title && title.trim()) return title.trim();
+        const type = String(el.type || '').toLowerCase();
+        if (el.tagName === 'INPUT' && /^(?:button|submit|reset|image)$/.test(type) && el.value) {
+          return String(el.value).trim();
+        }
+        // Form alanlarının METNİ değer olabilir (textarea): ad olarak OKUNMAZ.
+        if (/^(?:INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) {
+          const ph = el.getAttribute && el.getAttribute('placeholder');
+          return ph && ph.trim() ? ph.trim() : '';
+        }
+        const txt = String(el.innerText || el.textContent || '').trim();
+        return txt;
+      };
+      // Hassas sınıflandırma (provider ile AYNI sözcük ailesi; son karar
+      // providers/element-task.js'tedir). Ad + alan adı okunur, değer okunmaz.
+      const secretOf = (el, name) => {
+        const type = String(el.type || '').toLowerCase();
+        const ac = String((el.getAttribute && el.getAttribute('autocomplete')) || '').toLowerCase();
+        const nm = String(name || '') + ' ' + String((el.getAttribute && el.getAttribute('name')) || '');
+        const reasons = [];
+        if (type === 'password') reasons.push('password');
+        if (type === 'hidden') reasons.push('hidden');
+        if (/^cc-|one-time-code|current-password|new-password/.test(ac)) reasons.push('autocomplete:' + ac);
+        if (/(?:password|passwd|pwd|parola|şifre|sifre|cvv|cvc|card\\s*number|kart\\s*(?:no|numarası|numarasi)|secret|token|otp|one[- ]?time|doğrulama\\s*kodu|dogrulama\\s*kodu|verification\\s*code|api[_-]?key|güvenlik\\s*kodu|guvenlik\\s*kodu)/i.test(nm)) reasons.push('secret_name');
+        return reasons;
+      };
       const hl = document.createElement('div');
       hl.style.cssText = 'position:fixed;z-index:2147483646;pointer-events:none;border:1.5px solid #4c7dff;background:rgba(76,125,255,.14);border-radius:3px;transition:all .05s;';
       document.documentElement.appendChild(hl);
@@ -2740,10 +2820,25 @@ function parseDeviceInput(raw, width, height, currentOn) {
         e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
         const t = e.target;
         const r = t.getBoundingClientRect();
+        const name = nameOf(t);
+        const explicit = t.getAttribute && t.getAttribute('aria-label');
         window.__remonaPicker.result = {
           selector: css(t),
           tag: t.tagName.toLowerCase(),
-          text: String(t.innerText || t.value || t.placeholder || t.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ').slice(0, 120),
+          role: roleOf(t),
+          accessibleName: name,
+          derived: !explicit,
+          // Form alanlarında gövde metni DEĞER olabilir: text yalnız alan
+          // dışındaki öğelerden toplanır (parola/textarea sızmaz).
+          text: /^(?:INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
+            ? '' : String(t.innerText || t.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 160),
+          type: String(t.type || '').toLowerCase(),
+          autocomplete: String((t.getAttribute && t.getAttribute('autocomplete')) || '').toLowerCase(),
+          fieldName: String((t.getAttribute && t.getAttribute('name')) || ''),
+          sensitive: secretOf(t, name),
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          url: location.href,
+          scrollY: window.scrollY || 0,
           rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
         };
         window.__remonaPicker.stop();
@@ -2789,8 +2884,255 @@ function parseDeviceInput(raw, width, height, currentOn) {
       cancelPicking();
       if (r.canceled) { setStatus('seçim iptal edildi'); return; }
       setStatus('seçildi: ' + r.selector);
+      // D14 — seçim önizlemesi: seçici/erişilebilir ad/görünüm/adımlar. Görev
+      // yalnız bu önizlemedeki "Seçimi göreve çevir" düğmesiyle kurulur.
+      showElementTask(r, t);
       if (state.hooks.onPick) state.hooks.onPick(r);
     }, 250);
+  }
+
+  // ─────────────────── seçimi göreve çevir (D14) ───────────────────
+  //
+  // Sözleşme:
+  //   · Seçim METAVERİSİ `{selector, role, accessibleName, tag, viewport, url,
+  //     steps}` burada kurulur; alanın DEĞERİ hiçbir yerde okunmaz.
+  //   · Görüntü yalnız maskeli olarak kaydedilir: hassas alan seçildiyse
+  //     karenin üzerine siyah kutu çizilir ve kayıt yalnız dosya yolunu taşır.
+  //   · Görev, mevcut görev yoluna teslim edilir: `onElementTask` kancası
+  //     (pano/team_task_create) varsa o; yoksa sohbet görevi için besteci
+  //     (`onSendToChat`) — ham değer/veri URL'i hiçbir iki yola da girmez.
+  //   · Eksik alan (seçici/rol/ad/görünüm/adım/görüntü) görev ÜRETMEZ;
+  //     kullanıcı gerekçeyi önizlemede görür (tahmin edilmiş görev yok).
+
+  state.elem = null;
+
+  function elemIssues(sel) {
+    const out = [];
+    if (!sel || !sel.selector) out.push('seçici yok');
+    if (!sel || !sel.role) out.push('erişilebilir rol yok');
+    if (!sel || !sel.accessibleName) out.push('erişilebilir ad yok');
+    if (!sel || !sel.viewport || !(sel.viewport.width > 0) || !(sel.viewport.height > 0)) out.push('görünüm ölçüsü yok');
+    if (!sel || !Array.isArray(sel.steps) || !sel.steps.length) out.push('yeniden üretim adımı yok');
+    return out;
+  }
+
+  function elemStepsOf(r, url) {
+    const steps = [];
+    if (url) steps.push({ action: 'goto', target: url });
+    if (r && r.selector) steps.push({ action: 'click', target: r.selector });
+    return steps;
+  }
+
+  function previewElementHTML(sel) {
+    const masked = Array.isArray(sel.sensitive) && sel.sensitive.length
+      ? `<div class="bp-elem-warn">hassas alan: ${esc(sel.sensitive.map((x) => String(x).replace(/^autocomplete:/, 'otomatik doldurma: ')).join(' · '))} — görüntü maskelenecek</div>`
+      : '';
+    const steps = sel.steps.map((s, i) => `<li><code>${esc(s.action)}</code> ${esc(s.target)}</li>`).join('');
+    return `<div class="bp-elem-row"><span class="bp-elem-k">seçici</span><code>${esc(sel.selector || '—')}</code></div>`
+      + `<div class="bp-elem-row"><span class="bp-elem-k">erişilebilir ad</span><span>${esc(sel.accessibleName || '—')}${sel.derived ? ' <em>(türetilmiş)</em>' : ''}</span></div>`
+      + `<div class="bp-elem-row"><span class="bp-elem-k">görünüm</span><span>${Number(sel.viewport && sel.viewport.width) || 0}×${Number(sel.viewport && sel.viewport.height) || 0}</span></div>`
+      + `<div class="bp-elem-row"><span class="bp-elem-k">adımlar</span><ol class="bp-elem-steps">${steps}</ol></div>`
+      + masked;
+  }
+
+  function ensureElementBox() {
+    let box = $('#bpElemBox');
+    if (box) return box;
+    const shotBox = $('#bpShotBox');
+    if (!shotBox || !shotBox.parentElement) return null;
+    box = document.createElement('div');
+    box.id = 'bpElemBox';
+    box.className = 'bp-elem';
+    box.hidden = true;
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'Seçilen öğe');
+    box.innerHTML = '<div class="bpc-head">'
+      + '<span>Seçilen öğe</span><span class="grow"></span>'
+      + '<button id="bpElemTask" class="btn-ghost bp-mini" type="button" title="Seçimi göreve çevir" aria-label="Seçimi göreve çevir">Seçimi göreve çevir</button>'
+      + '<button id="bpElemClose" class="icon-btn" type="button" title="Kapat" aria-label="Kapat">×</button>'
+      + '</div><div id="bpElemPreview" class="bp-elem-body" aria-live="polite"></div>';
+    shotBox.parentElement.insertBefore(box, shotBox);
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); hideElementBox(); }
+    });
+    const close = $('#bpElemClose', box);
+    if (close) close.onclick = hideElementBox;
+    const task = $('#bpElemTask', box);
+    if (task) task.onclick = () => { createElementTask(); };
+    return box;
+  }
+
+  function showElementTask(r, t) {
+    const box = ensureElementBox();
+    if (!box || !r) return;
+    const url = r.url || currentUrlOf(t) || '';
+    const sel = {
+      selector: r.selector || '',
+      role: r.role || '',
+      accessibleName: r.accessibleName || '',
+      derived: r.derived === true,
+      tag: r.tag || '',
+      rect: r.rect || null,
+      viewport: r.viewport || { width: 0, height: 0 },
+      url,
+      type: r.type || '',
+      autocomplete: r.autocomplete || '',
+      fieldName: r.fieldName || '',
+      sensitive: Array.isArray(r.sensitive) ? r.sensitive.slice(0, 8) : [],
+      steps: elemStepsOf(r, url),
+      scopeKey: t && t.scope ? t.scope.key : activeScope().key,
+      tabId: t ? t.id : '',
+    };
+    state.elem = sel;
+    const preview = $('#bpElemPreview', box);
+    if (preview) {
+      const issues = elemIssues(sel);
+      preview.innerHTML = previewElementHTML(sel)
+        + (issues.length ? `<div class="bp-elem-warn">görev için eksik: ${esc(issues.join(' · '))}</div>` : '');
+    }
+    const btn = $('#bpElemTask', box);
+    if (btn) { btn.disabled = elemIssues(sel).length > 0; btn.setAttribute('aria-disabled', btn.disabled ? 'true' : 'false'); }
+    box.hidden = false;
+    setStatus(btn && btn.disabled ? 'seçim eksik — görev kurulmaz' : 'seçim hazır: "Seçimi göreve çevir"');
+  }
+
+  function hideElementBox() {
+    const box = $('#bpElemBox');
+    if (box) box.hidden = true;
+    state.elem = null;
+  }
+
+  // maskDataUrl — hassas öğenin karesini KARARTIR; ham görüntü diskine asla
+  // yazılmaz. Dikdörtgen yoksa tüm kare maskelenir (fail-closed).
+  function maskDataUrl(dataUrl, sel) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = img.naturalWidth || 1;
+          cv.height = img.naturalHeight || 1;
+          const g = cv.getContext('2d');
+          g.drawImage(img, 0, 0);
+          const vw = (sel.viewport && sel.viewport.width) || cv.width;
+          const vh = (sel.viewport && sel.viewport.height) || cv.height;
+          const rect = sel.rect && sel.rect.w > 0 && sel.rect.h > 0 ? sel.rect : { x: 0, y: 0, w: vw, h: vh };
+          const sx = cv.width / Math.max(1, vw);
+          const sy = cv.height / Math.max(1, vh);
+          g.fillStyle = '#000';
+          g.fillRect(
+            Math.max(0, rect.x * sx - 2),
+            Math.max(0, rect.y * sy - 2),
+            Math.max(1, rect.w * sx + 4),
+            Math.max(1, rect.h * sy + 4),
+          );
+          resolve(cv.toDataURL('image/png'));
+        } catch { resolve(''); }
+      };
+      img.onerror = () => resolve('');
+      img.src = dataUrl;
+    });
+  }
+
+  function elementTaskText(sel, screenshotRef, masked) {
+    const lines = [
+      '[öğe görevi] ' + (sel.accessibleName || '—') + ' (' + (sel.role || '—') + ')',
+      'seçici: ' + sel.selector,
+      'görünüm: ' + ((sel.viewport && sel.viewport.width) || 0) + '×' + ((sel.viewport && sel.viewport.height) || 0)
+        + (sel.url ? ' · adres: ' + sel.url : ''),
+      'adımlar:',
+    ];
+    sel.steps.forEach((s, i) => lines.push((i + 1) + '. ' + s.action + ' ' + s.target));
+    lines.push('görüntü: ' + (screenshotRef || 'yok') + (masked ? ' (maskeli)' : ''));
+    return lines.join('\n');
+  }
+
+  async function createElementTask() {
+    const sel = state.elem;
+    if (!sel) { setStatus('önce bir öğe seç', 'err'); return; }
+    const issues = elemIssues(sel);
+    if (issues.length) { setStatus('görev kurulmadı — eksik: ' + issues.join(' · '), 'err'); return; }
+    const t = tabById(activeScope(), sel.tabId) || activeTab();
+    if (!t || !t.view) { setStatus('sekme hazır değil', 'err'); return; }
+    // Görüntü: yalnız maskeli ref kayda girer. Yakalama başarısızsa görev
+    // KURULMAZ (görüntüsüz "kanıt" uydurulmaz).
+    let screenshotRef = '';
+    let masked = false;
+    try {
+      const cap = await captureImage(t, { reveal: !isActiveScope(scopeOf(t)) });
+      if (cap && cap.ok && cap.dataUrl) {
+        const maskedUrl = sel.sensitive.length ? await maskDataUrl(cap.dataUrl, sel) : cap.dataUrl;
+        if (maskedUrl && window.remona.browserSaveShot) {
+          const saved = await window.remona.browserSaveShot(maskedUrl, 'element-task');
+          if (saved && saved.ok) { screenshotRef = saved.path; masked = sel.sensitive.length > 0; }
+        }
+      }
+    } catch { screenshotRef = ''; }
+    if (!screenshotRef) {
+      setStatus('seçim görüntüsü alınamadı — görev kurulmadı', 'err');
+      toastLocal('Seçim görüntüsü alınamadı; görev oluşturulmadı', 'err');
+      return;
+    }
+    const descriptor = {
+      selector: sel.selector,
+      role: sel.role,
+      accessibleName: sel.accessibleName,
+      tag: sel.tag,
+      viewport: sel.viewport,
+      url: sel.url,
+      field: { type: sel.type, autocomplete: sel.autocomplete, name: sel.accessibleName || sel.fieldName },
+      steps: sel.steps,
+      screenshot: { maskedRef: screenshotRef, masked },
+      chatId: sel.scopeKey || '',
+      // Besteci yedeği için hazır metin: app.js'te ayrı parça üretilmez.
+      text: elementTaskText(sel, screenshotRef, masked),
+    };
+    // Varsa pano/task kancası (team_task_create) — yoksa mevcut sohbet görevi
+    // yolu. İkisine de ham alan değeri ve ham görüntü GİRMEZ.
+    let hooked = null;
+    if (typeof state.hooks.onElementTask === 'function') {
+      try {
+        const out = await state.hooks.onElementTask(descriptor);
+        if (out && out.ok === false) {
+          setStatus('görev kurulamadı: ' + (out.error || 'bilinmeyen'), 'err');
+          return;
+        }
+        hooked = out || null;
+      } catch (e) {
+        setStatus('görev kurulamadı: ' + String((e && e.message) || e), 'err');
+        return;
+      }
+    } else if (typeof state.hooks.onSendToChat === 'function') {
+      state.hooks.onSendToChat(elementTaskText(sel, screenshotRef, masked));
+    } else {
+      setStatus('görev yolu yok (pano ya da besteci)', 'err');
+      return;
+    }
+    try {
+      document.dispatchEvent(new CustomEvent('remona:element-task', { detail: descriptor }));
+    } catch { /* olay taşıyıcısı yoksa görev yine kuruldu */ }
+    const savedId = hooked && hooked.taskId ? String(hooked.taskId) : '';
+    toastLocal((savedId ? 'Görev kaydedildi: ' : 'Görev taslağı kuruldu: ')
+      + (sel.accessibleName || sel.selector) + (masked ? ' · görüntü maskeli' : ''), '');
+    setStatus(savedId ? 'görev kaydedildi' : 'görev taslağı hazır');
+  }
+
+  // selectionMetadata — ajan/kontrol ucu için YALNIZ metavar. Alan değeri,
+  // görüntü data URL'i ve serbest metin dönmez (browser/observe.js ile aynı
+  // beyaz liste).
+  function selectionMetadata() {
+    const sel = state.elem;
+    if (!sel) return null;
+    return {
+      selector: sel.selector,
+      role: sel.role,
+      accessibleName: sel.accessibleName,
+      tag: sel.tag,
+      viewport: { width: sel.viewport.width, height: sel.viewport.height },
+      url: sel.url,
+      sensitive: Array.isArray(sel.sensitive) ? sel.sensitive.slice() : [],
+      steps: sel.steps.map((s) => ({ action: s.action, target: s.target })),
+    };
   }
 
   // ─────────────────── sayfa anlık görüntüsü ───────────────────
@@ -3414,7 +3756,7 @@ function parseDeviceInput(raw, width, height, currentOn) {
       case 'help':
         return {
           ok: true,
-          usage: 'kontrol ucu: GET /state, /text, /console, /tabs, /snapshot; POST /goto, /click, /type, /press, /scroll, /eval, /back, /forward, /reload, /stop, /tab_open, /tab_select, /tab_close, /device, /panel, /shot, /wait, /waitfor, /hover, /drag, /select_option',
+          usage: 'kontrol ucu: GET /state, /text, /console, /tabs, /selection, /snapshot; POST /goto, /click, /type, /press, /scroll, /eval, /back, /forward, /reload, /stop, /tab_open, /tab_select, /tab_close, /device, /panel, /shot, /wait, /waitfor, /hover, /drag, /select_option',
           scope: sc.key,
           scopes: Array.from(state.scopes.keys()),
           tabs: tabInfos(sc),
@@ -3449,6 +3791,13 @@ function parseDeviceInput(raw, width, height, currentOn) {
       }
       case 'tabs':
         return { ok: true, scope: sc.key, active: sc.activeId, device: deviceSpec(sc).id, tabs: tabInfos(sc) };
+      // D14 — son öğe seçiminin METAVERİSİ. Görüntü data URL'i, alan değeri
+      // ve serbest metin DÖNMEZ; `browser/observe.js` ile aynı beyaz liste.
+      case 'selection': {
+        // KAPSAM: seçim hangi sohbette yapıldıysa yalnız o kapsam okur.
+        const sel = state.elem && state.elem.scopeKey === sc.key ? selectionMetadata() : null;
+        return { ok: true, scope: sc.key, selection: sel };
+      }
       case 'tab_open': {
         const url = normalizeUrl(p.url || p.href || '') || newTabUrl();
         const r = createTab(sc, url, { activate: p.active !== false });
@@ -3571,6 +3920,52 @@ function parseDeviceInput(raw, width, height, currentOn) {
           return { ok: true, tab: t.id, scope: sc.key, messages: t.logs.slice(-120).map((l) => ({ level: l.level, text: l.text })) };
         case 'shot':
           return await screenshot({ save: true, name: p.name, tab: t, inline: p.inline === true, annotate: p.annotate === true });
+        case 'evidence': {
+          // C09 — hedef bağlamı döndür; iki genişlikte yakalamayı ana süreç
+          // webContents.debugger ile yapar (view/debugger orada güvenilir).
+          const phase = String(p.phase || '');
+          if (phase !== 'before' && phase !== 'after') {
+            return { ok: false, error: 'kanıt phase "before"|"after" olmalı' };
+          }
+          if (!(await waitReady(t))) return { ok: false, error: 'sayfa hazır değil' };
+          const v = t.view;
+          const id = v && typeof v.getWebContentsId === 'function' ? Number(v.getWebContentsId()) : 0;
+          if (!Number.isInteger(id) || id <= 0) {
+            return { ok: false, error: 'sekme webContents kimliği yok' };
+          }
+          return {
+            ok: true, phase, tab: t.id, scope: sc.key,
+            url: currentUrlOf(t) || t.url, title: t.title, webContentsId: id,
+          };
+        }
+        case 'visual': {
+          // E13 — üç genişlikte görsel regresyon: hedef bağlamı + erişilebilirlik
+          // ağacı. Piksel karelerini ana süreç webContents.debugger ile alır.
+          const phase = String(p.phase || '');
+          if (phase !== 'before' && phase !== 'after') {
+            return { ok: false, error: 'görsel phase "before"|"after" olmalı' };
+          }
+          if (!(await waitReady(t))) return { ok: false, error: 'sayfa hazır değil' };
+          const v = t.view;
+          const id = v && typeof v.getWebContentsId === 'function' ? Number(v.getWebContentsId()) : 0;
+          if (!Number.isInteger(id) || id <= 0) {
+            return { ok: false, error: 'sekme webContents kimliği yok' };
+          }
+          const s = await pageState(t);
+          if (!s || s.ok === false) return { ok: false, error: (s && s.error) || 'sayfa okunamadı' };
+          const a11y = (Array.isArray(s.nodes) ? s.nodes : []).slice(0, 2000).map((n) => ({
+            key: String(n.key || ''),
+            role: String(n.role || ''),
+            tag: String(n.tag || ''),
+            name: String(n.name || ''),
+            interactive: n.interactive === true,
+          }));
+          return {
+            ok: true, phase, tab: t.id, scope: sc.key,
+            url: s.url || currentUrlOf(t) || t.url, title: s.title || t.title,
+            webContentsId: id, a11y,
+          };
+        }
         case 'goto': {
           if (p.newTab === true || p.newtab === true) {
             const r = createTab(sc, normalizeUrl(p.url || p.href || '') || newTabUrl(), { activate: true });

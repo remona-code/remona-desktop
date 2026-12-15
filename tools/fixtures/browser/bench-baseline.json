@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T20:16:12.000Z",
+  "generatedAt": "2026-12-14T18:04:30.344Z",
   "source": "renderer/browser.js::SNAPSHOT_CORE_SRC",
   "note": "Statik ölçüm: yerleşim (rect) ve çalışma-anı DOM yok. script ile üretilen fixturelar skipped. Ekran-dışı (margin) ölçümü P3 paketinde gerçek tarayıcıyla yapılır.",
   "fixtures": [

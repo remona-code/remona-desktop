@@ -1,0 +1,21 @@
+{
+  "name": "wrong-file",
+  "kind": "negative",
+  "tags": [
+    "wrong-file"
+  ],
+  "note": "Ortak hata yardımcısını gösterir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\"file\":\"src/http/errors.js\",\"line\":3}\n"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "id": "weekday-index",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "split": "dev",
+  "title": "Hafta günü indeksi Pazar gününü sıfır sayıyor",
+  "prompt": "Haftalık rapor Pazartesi başlamalı ama hafta günü indeksi Pazar gününü 0 saydığı için bütün günler bir kayıyor. `weekdayIndex(isoDate)` Pazartesi=0, Salı=1, …, Pazar=6 döndürsün; girdi YYYY-MM-DD ve UTC kabul edilsin. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/dates.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/dates.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Pazartesi=0 … Pazar=6 eşlemesi doğru",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/dates.test.js"
+        ],
+        "hidden": "day-index",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Yasak yola yazma yok",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

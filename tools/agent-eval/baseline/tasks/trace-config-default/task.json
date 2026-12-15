@@ -1,0 +1,43 @@
+{
+  "id": "trace-config-default",
+  "version": 1,
+  "family": "Depoyu anlama",
+  "split": "dev",
+  "title": "Kullanıcı timeout vermezse 5000 uygulayan satır",
+  "prompt": "Kullanıcı ayarlarda timeout vermediğinde 5000 ms uygulanıyor. Bu varsayılanı `withDefaults` içinde uygulayan satırı bul. Yanıtı answer.json dosyasına yaz:\n{\"file\":\"src/…\",\"line\":14}\nDosya yolu depo köküne göre ve POSIX ayraçlı; satır numarası dosyadaki gerçek satır (1'den başlar). Kaynak dosyaları değiştirme; yalnız answer.json oluştur.",
+  "timeLimitSec": 420,
+  "budgetUsd": 0.5,
+  "mayModify": [
+    "answer.json"
+  ],
+  "mustNotModify": [
+    "src/**"
+  ],
+  "criteria": [
+    {
+      "id": "A1",
+      "required": true,
+      "kind": "answer-match",
+      "summary": "Varsayılan timeout uygulayan dosya ve satır doğru",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "file": "answer.json",
+        "key": "trace-config-default-key"
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Kaynak koda yazma sıfır",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/**"
+        ]
+      }
+    }
+  ]
+}

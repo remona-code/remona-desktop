@@ -55,6 +55,101 @@
 
   const isSubChat = (chat) => !!(chat && chat.sub);
 
+  // ─────────────────── yalıtım (worktree) · fail-closed ───────────────────
+  //
+  // `workspace:"worktree"` İSTENDİĞİ hâlde sağlanamıyorsa alt ajan ANA
+  // ÇALIŞMA DİZİNİNDE BAŞLATILMAZ (sessiz geri düşüş yok). Kart ve alt ajan
+  // kaydı açık bir hata durumu + makine okunur kod taşır. Varsayılan
+  // `inherit` yolu değişmez.
+  const ISO_MESSAGES = {
+    'no-ipc': 'Yalıtım köprüsü yok — alt ajan ana dizinde başlatılmadı',
+    'ipc-error': 'Yalıtım köprüsü hata verdi — alt ajan ana dizinde başlatılmadı',
+    'unrelated': 'Hedef dizin bu deponun çalışma ağacı değil — alt ajan ana dizinde başlatılmadı',
+    'wrongbranch': 'Çalışma ağacı yanlış dalda — alt ajan ana dizinde başlatılmadı',
+    'stale': 'Kayıtlı çalışma ağacı bulunamadı ya da bayat — alt ajan ana dizinde başlatılmadı',
+    'verify-failed': 'Çalışma ağacı doğrulanamadı — alt ajan ana dizinde başlatılmadı',
+    'create-failed': 'Yalıtılmış çalışma ağacı oluşturulamadı — alt ajan ana dizinde başlatılmadı',
+  };
+  const ISO_REASONS = new Set(Object.keys(ISO_MESSAGES));
+
+  // isoFailure — köprü/git hatasını karta taşınacak kayda çevirir. `code`
+  // ayrıntılı makine kodudur (exists, badbase, wrongbranch…), `reason`
+  // mesajın seçildiği güvenli kümedir.
+  function isoFailure(code, detail) {
+    const c = String(code || '');
+    const reason = ISO_REASONS.has(c) ? c : 'create-failed';
+    return { ok: false, code: c || reason, reason, message: ISO_MESSAGES[reason], detail: String(detail || '') };
+  }
+
+  function sameIsoPath(a, b) {
+    const norm = (p) => {
+      let s = String(p || '').trim();
+      if (!s) return '';
+      s = s.replace(/[\\/]+/g, '/').replace(/\/+$/, '');
+      return (/^[A-Za-z]:\//.test(s) || s.startsWith('//')) ? s.toLowerCase() : s;
+    };
+    const x = norm(a);
+    return !!x && x === norm(b);
+  }
+
+  // ensureIsolation — köprüden worktree ister ve sonucu DOĞRULAR. Sürdürülen
+  // oturumda `expected` (kayıtlı yol + dal) verilir: ağaç yoksa köprü `stale`
+  // döner, yeni ağaç sessizce açılmaz.
+  async function ensureIsolation(baseWs, childId, expected) {
+    const createWt = window.remona && window.remona.gitWorktreeCreate;
+    if (typeof createWt !== 'function') return isoFailure('no-ipc');
+    const opts = {};
+    if (expected && expected.branch) opts.branch = String(expected.branch);
+    if (expected && expected.path) opts.path = String(expected.path);
+    if (expected && expected.mustExist === true) opts.expectExisting = true;
+    let wt = null;
+    try {
+      wt = await createWt(baseWs, 'sa-' + childId, opts);
+    } catch (e) {
+      return isoFailure('ipc-error', (e && e.message) || e);
+    }
+    if (!wt || wt.ok !== true || !wt.path) {
+      return isoFailure((wt && wt.error) || 'create-failed', (wt && (wt.message || wt.error)) || '');
+    }
+    const gotPath = String(wt.path || '');
+    const gotBranch = String(wt.branch || '');
+    if ((expected && expected.path && !sameIsoPath(gotPath, expected.path))
+      || (expected && expected.branch && gotBranch !== String(expected.branch))) {
+      return isoFailure('verify-failed', `path=${gotPath} branch=${gotBranch}`);
+    }
+    return { ok: true, path: gotPath, branch: gotBranch };
+  }
+
+  // blockedWorkspace — yalıtım sağlanamadığında sohbetin çalışma alanı VAR
+  // OLMAYAN bir yola sabitlenir: ana süreçteki Sandbox bu yolu reddeder,
+  // böylece alt ajan (kart formu, sohbet besteci, yeniden çalıştırma) hiçbir
+  // yoldan ana dizinde koşamaz. `workspace:''` tek başına yetmezdi —
+  // `resolveWorkspace` boş alanı genel varsayılana DÜŞÜRÜR.
+  function blockedWorkspace(baseWs, childId) {
+    const base = String(baseWs || '').replace(/[\\/]+$/, '');
+    return (base || '.') + '/.remona/isolation-unavailable/sa-' + String(childId || 'x');
+  }
+
+  // markIsolationFailure — sohbeti ve kartı hata durumuna yazar; çalışma
+  // alanı erişilemez bir yola kilitlenir (bkz. blockedWorkspace).
+  function markIsolationFailure(child, part, fail, baseWs) {
+    child.workspace = blockedWorkspace(baseWs, child.id);
+    child.sub.status = 'error';
+    child.sub.isolationError = {
+      code: fail.code,
+      reason: fail.reason,
+      message: fail.message,
+      ...(fail.detail ? { detail: fail.detail } : {}),
+    };
+    part.status = 'error';
+    part.error = fail.message;
+    part.errorCode = fail.code;
+  }
+
+  function clearIsolationFailure(child) {
+    if (child && child.sub) delete child.sub.isolationError;
+  }
+
   function subCfg() {
     const s = (A.state.config && A.state.config.subagents) || {};
     const max = Math.max(1, Math.min(SUB_MAX_HARD, Math.round(Number(s.max) || 3)));
@@ -198,6 +293,18 @@
       child.sub.status = part.status = 'stopped';
       return;
     }
+    // Yalıtım hatası KALICI kapıdır: istenen worktree sağlanamadıysa alt ajan
+    // hiçbir yoldan ana dizinde başlamaz. Yeniden çalıştırma doğrulamayı
+    // yeniden yapar ve başarıda bu kaydı siler; buradaki kapı son savunmadır.
+    if (child.sub && child.sub.isolationError) {
+      const iso = child.sub.isolationError;
+      child.sub.status = part.status = 'error';
+      part.error = iso.message || ISO_MESSAGES['create-failed'];
+      part.errorCode = iso.code || 'create-failed';
+      A.persist();
+      A.scheduleRender();
+      return;
+    }
     // İnterrupt yayılımı (ajan döngüsü `Effect.onInterrupt` eşi): ana sohbet
     // durdurulunca çalışan alt ajanlar da dursun. Bu, kullanıcının "Durdur"
     // düğmesine basmasının tüm ağacı etkilemesini sağlar.
@@ -336,11 +443,35 @@
         agent: String((s && s.agent) || '').trim().slice(0, 40),
         model: String((s && s.model) || '').trim().slice(0, 160),
         session: String((s && s.session) || '').trim().slice(0, 64),
+        // Adlandırılmış izin profili isteği (B04). ÇÖZÜM AŞAĞIDA, ana süreçte:
+        // burada ham istek taşınır; renderer kendi tablosunu TUTMAZ.
+        profile: String((s && s.profile) || '').trim().toLowerCase().slice(0, 24),
         workspace: String((s && s.workspace) || '').toLowerCase() === 'worktree' ? 'worktree' : 'inherit',
       }))
       .filter((s) => s.task)
       .slice(0, SUB_MAX_HARD);
     if (!clean.length) return [];
+
+    // İZİN PROFİLİ KIRPMASI (B04): karar TEK kaynaktan (providers/
+    // perm-profiles.js) ana süreçte verilir. Üst profili `read` ise çocuk
+    // `edit` istese bile `read` kalır; profil mod tavanını da daraltır
+    // (read→plan, edit→build). IPC yoksa fail-closed: read + plan.
+    const parentProfile = String((parentChat && parentChat.permProfile) || '').trim().toLowerCase();
+    for (const spec of clean) {
+      if (!spec.profile && !parentProfile) continue;
+      try {
+        const c = await window.remona.permProfile('clamp', {
+          requestedProfile: spec.profile,
+          parentProfile,
+          mode: spec.mode,
+        });
+        spec.profile = String((c && c.profile) || 'read');
+        if (c && c.mode) spec.mode = String(c.mode);
+      } catch {
+        spec.profile = 'read';
+        spec.mode = 'plan';
+      }
+    }
 
     // Kapsayıcı mesaj: kartlar bir asistan mesajının zaman çizelgesinde yaşar.
     const container = opts.container && parentChat.messages.includes(opts.container)
@@ -368,11 +499,15 @@
       const childId = resumed ? resumed.id : A.uid();
       let child = resumed;
       let part = null;
+      let isoFail = null;
       if (resumed) {
         resumed.sub.task = spec.task;
         resumed.sub.status = 'queued';
         resumed.sub.resumedAt = Date.now();
         resumed.permMode = spec.mode;
+        // İzin profili sürdürmede de kırpılır (üst izni genişletemez).
+        if (spec.profile) resumed.permProfile = spec.profile;
+        else delete resumed.permProfile;
         // Profil süzgeci sürdürmede de tazelenir: kullanıcı ajan dosyasındaki
         // araç listesini değiştirdiyse eski koşunun kümesi kalmasın.
         if (Array.isArray(spec.tools) && spec.tools.length) resumed.allowedTools = spec.tools;
@@ -380,17 +515,40 @@
         if (spec.injectAgentsMd === false) resumed.injectAgentsMd = false;
         else delete resumed.injectAgentsMd;
         resumed.updatedAt = Date.now();
+        // Yalıtım: kayıtlı worktree HER sürdürmede yeniden doğrulanır (dizin
+        // silinmiş, dal değişmiş ya da depo taşınmış olabilir). İzolasyon
+        // istenmiş ama kayıt yoksa yeniden kurulur; sağlanamazsa alt ajan ana
+        // dizine DÜŞMEZ — hata kartı ve kaydı yazılır.
+        const wantIso = spec.workspace === 'worktree' || resumed.sub.isolation === 'worktree';
+        if (spec.workspace === 'worktree') resumed.sub.isolation = 'worktree';
+        const rec = resumed.sub.worktree
+          ? { path: String(resumed.sub.worktree), branch: String(resumed.sub.worktreeBranch || ''), mustExist: true }
+          : null;
+        if (rec || wantIso) {
+          const iso = await ensureIsolation(baseWs, childId, rec);
+          if (iso.ok) {
+            resumed.workspace = iso.path;
+            resumed.sub.worktree = iso.path;
+            if (iso.branch) resumed.sub.worktreeBranch = iso.branch;
+            clearIsolationFailure(resumed);
+          } else {
+            isoFail = iso;
+          }
+        }
       } else {
         let subWs = baseWs;
         let wtBranch = '';
-        if (spec.workspace === 'worktree' && window.remona && window.remona.gitWorktreeCreate) {
-          try {
-            const wt = await window.remona.gitWorktreeCreate(baseWs, 'sa-' + childId);
-            if (wt && wt.ok && wt.path) {
-              subWs = wt.path;
-              wtBranch = wt.branch || '';
-            }
-          } catch { /* yoksay */ }
+        const wantIso = spec.workspace === 'worktree';
+        if (wantIso) {
+          const iso = await ensureIsolation(baseWs, childId, null);
+          if (iso.ok) {
+            subWs = iso.path;
+            wtBranch = iso.branch || '';
+          } else {
+            // Ana dizin ASLA yedek değildir: geçerli çalışma alanı yok.
+            subWs = '';
+            isoFail = iso;
+          }
         }
         child = {
           id: childId,
@@ -402,6 +560,9 @@
           // Ana sohbetin ÇÖZÜLMÜŞ çalışma alanı (veya yalıtılmış worktree).
           workspace: subWs,
           permMode: spec.mode,
+          // Çözülmüş izin profili (ana süreçte kırpıldı): koşu isteği bunu
+          // taşır (renderer/app.js) — çocuk üstün profilini genişletemez.
+          ...(spec.profile ? { permProfile: spec.profile } : {}),
           effort: subEffort,
           // Profil araç süzgeci + AGENTS.md anahtarı (çözüm ana süreçte yapılır;
           // burada yalnız taşınır — istek gövdesine app.js koyar).
@@ -415,6 +576,9 @@
           sub: {
             parentId: parentChat.id, title: spec.title, task: spec.task, status: 'queued', startedAt: Date.now(),
             ...(spec.agent ? { agent: spec.agent } : {}),
+            // İzolasyon İSTEĞİ kalıcıdır: oluşturma başarısız olsa bile yeniden
+            // çalıştırma bu isteği yeniden dener (ana dize sessizce dönülmez).
+            ...(wantIso ? { isolation: 'worktree' } : {}),
             ...(wtBranch ? { worktree: subWs, worktreeBranch: wtBranch } : {}),
           },
         };
@@ -424,6 +588,7 @@
           ...(spec.agent ? { agent: spec.agent } : {}),
           ...(wtBranch ? { worktreeBranch: wtBranch } : {}),
         };
+        if (isoFail) markIsolationFailure(child, part, isoFail, baseWs);
         A.state.chats.push(child);
       }
       // Sürdürülen oturumun kartı YENİ bir karttır (aynı sohbet, yeni koşu):
@@ -437,22 +602,28 @@
           title: spec.title, task: spec.task, mode: spec.mode, status: 'queued', startedAt: Date.now(),
           ...(spec.agent ? { agent: spec.agent } : {}),
           resumed: true,
+          ...(child.sub.worktreeBranch ? { worktreeBranch: child.sub.worktreeBranch } : {}),
         };
+        if (isoFail) markIsolationFailure(child, part, isoFail, baseWs);
       }
       container.timeline.push(part);
-      items.push({ child, part });
+      items.push({ child, part, skip: !!isoFail });
     }
     parentChat.updatedAt = Date.now();
     A.persist();
     A.renderChatList();
     A.renderChat({ jump: true });
 
+    // Yalıtımı sağlanamayan öğe KOŞMAZ (kart hata durumunda kalır); diğerleri
+    // normal yol. Böylece istek listesindeki bir yalıtım hatası kalan alt
+    // ajanları da durdurmaz.
+    const runnable = items.filter((x) => !x.skip);
     let next = 0;
-    const workers = Array.from({ length: Math.min(max, items.length) }, async () => {
+    const workers = Array.from({ length: Math.min(max, runnable.length) }, async () => {
       for (;;) {
         const i = next++;
-        if (i >= items.length) return;
-        await runOne(parentChat, items[i].child, items[i].part);
+        if (i >= runnable.length) return;
+        await runOne(parentChat, runnable[i].child, runnable[i].part);
       }
     });
     await Promise.all(workers);
@@ -642,6 +813,8 @@
         }
       } else if (st === 'error') {
         bits.push(`<div class="msg-error">${A.ICON('warn', 13)} <span>${A.esc(p.error || 'bilinmeyen hata')}</span></div>`);
+        // Yalıtım hatasının makine okunur kodu (destek/denetim için görünür).
+        if (p.errorCode) bits.push(`<div class="dim" style="font-size:11px;"><span>Kod:</span> <code>${A.esc(p.errorCode)}</code></div>`);
       } else {
         bits.push('<div class="dim" style="font-size:11.5px;">Sonuç ana ajana iletildi — ayrıntı için "Tam kaydı aç".</div>');
       }
@@ -710,6 +883,13 @@
       const subId = form.dataset.subForm;
       const child = A.state.chats.find((c) => c.id === subId);
       if (child) {
+        // Yalıtım hatası kalıcıdır: doğrudan mesaj alt ajanı ana dizinde
+        // BAŞLATMAZ (çalışma alanı erişilemez yola kilitlidir; "Yeniden
+        // çalıştır" doğrulamayı yeniden dener).
+        if (child.sub && child.sub.isolationError) {
+          A.toast(child.sub.isolationError.message || ISO_MESSAGES['create-failed'], 'err');
+          return true;
+        }
         if (A.isStreaming(child.id) && typeof A.steer === 'function') {
           A.steer(child.id, text);
           A.toast('Mesaj alt ajana iletildi (tur ortası)', 'ok');
@@ -788,12 +968,33 @@
     const child = A.state.chats.find((c) => c.id === part.chatId);
     if (!child) { A.toast('Alt ajan kaydı bulunamadı', 'err'); return; }
     if (A.isStreaming(child.id)) return;
+    // Yalıtım isteği varsa yeniden çalıştırma da aynı kapıdan geçer: worktree
+    // yeniden doğrulanır/kurulur, sağlanamazsa alt ajan ana dizinde BAŞLAMAZ.
+    if (child.sub.isolation === 'worktree') {
+      const baseWs = A.resolveWorkspace ? A.resolveWorkspace(parentChat) : (parentChat.workspace || A.state.config.workspace || '');
+      const rec = child.sub.worktree
+        ? { path: String(child.sub.worktree), branch: String(child.sub.worktreeBranch || ''), mustExist: true }
+        : null;
+      const iso = await ensureIsolation(baseWs, child.id, rec);
+      if (!iso.ok) {
+        part.uiOpen = true;
+        markIsolationFailure(child, part, iso, baseWs);
+        A.persist();
+        A.renderChat();
+        return;
+      }
+      child.workspace = iso.path;
+      child.sub.worktree = iso.path;
+      if (iso.branch) child.sub.worktreeBranch = iso.branch;
+      clearIsolationFailure(child);
+    }
     child.messages = [];
     child.sub.status = 'queued';
     part.status = 'queued';
     part.uiOpen = true;
     part.text = '';
     part.error = '';
+    delete part.errorCode;
     part.preview = '';
     part.steps = 0;
     A.renderChat();

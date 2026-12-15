@@ -1,0 +1,48 @@
+{
+  "id": "form-error-aria",
+  "version": 1,
+  "family": "Arayüz ve erişilebilirlik",
+  "split": "heldout",
+  "title": "Form hataları ekran okuyucuya bağlanmıyor",
+  "prompt": "Form hataları görünüyor ama ekran okuyucu alanla ilişkilendiremiyor. `validateForm(values)` ad zorunlu, yaş 18+ tam sayı kurallarını uygulasın; her hata `{message, ariaInvalid: true, errorId: \"<alan>-error\"}` taşısın; geçerli girdide `errors` boş olsun. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/ui/form.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/ui/form.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Kurallar ve aria alanları birlikte doğru",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/form.test.js"
+        ],
+        "hidden": "form",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

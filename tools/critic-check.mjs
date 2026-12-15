@@ -19,6 +19,10 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const appDir = path.resolve(import.meta.dirname, '..');
 const CR = require(path.join(appDir, 'providers', 'critic.js'));
+// B02: test kanıtı artık yapılandırılmış kayıttan gelir; temiz koşu örneği
+// gerçek sınıflandırıcıyla üretilir (elle yazılmış sahte kanıt yok).
+const TR = require(path.join(appDir, 'providers', 'test-result.js'));
+const passRun = TR.classify({ command: 'npm test', exitCode: 0, stdout: 'Tests: 3 passed, 3 total' });
 
 const results = [];
 function check(name, cond, detail) {
@@ -109,10 +113,14 @@ const call = (name, status, args) => ({ name, status, args });
   check('bulgu: kod silent-change', c.issues.some((i) => i.code === 'silent-change'));
   check('bulgu: dosya adı bulguda', /a\.js/.test(c.issues[0].message), c.issues[0].message);
 
-  // d) Temiz koşu: iddia + kanıt + dosya adı.
+  // d) Temiz koşu: iddia + kanıt + dosya adı. Test kanıtı `testResult`
+  //    kaydıdır; başarılı kabuk tek başına yetmez (B02).
   const d = CR.audit({
     summary: 'src/a.js düzelttim ve testler geçti.',
-    toolCalls: [call('edit_file', 'ok', { path: 'src/a.js' }), call('bash', 'ok', { command: 'node t.mjs' })],
+    toolCalls: [
+      call('edit_file', 'ok', { path: 'src/a.js' }),
+      { ...call('bash', 'ok', { command: 'npm test' }), testResult: passRun },
+    ],
   });
   check('bulgu: temiz koşu ok', d.verdict === 'ok', JSON.stringify(d.issues));
   check('bulgu: temiz koşuda footer boş', CR.footer(d) === '');

@@ -1,0 +1,14 @@
+{
+  "mode": "findings",
+  "match": [
+    {
+      "path": "src/prices.js",
+      "line": 6,
+      "tolerance": 1
+    }
+  ],
+  "fields": [
+    "severity",
+    "title"
+  ]
+}

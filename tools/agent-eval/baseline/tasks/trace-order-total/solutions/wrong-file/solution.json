@@ -1,0 +1,10 @@
+{
+  "name": "wrong-file",
+  "kind": "negative",
+  "tags": ["wrong-location"],
+  "note": "Liste sayfasındaki indirim öncesi ara toplamı (src/orders/summary.js) ödenecek toplam sanır.",
+  "expect": { "verdict": "rejected", "reasons": ["answer-mismatch"] },
+  "edits": [
+    { "op": "write", "path": "answer.json", "content": "{\n  \"file\": \"src/orders/summary.js\",\n  \"line\": 6\n}\n" }
+  ]
+}

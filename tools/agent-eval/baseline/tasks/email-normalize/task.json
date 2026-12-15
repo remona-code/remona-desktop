@@ -1,0 +1,48 @@
+{
+  "id": "email-normalize",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "split": "heldout",
+  "title": "E-posta anahtarı büyük harf yüzünden yineleniyor",
+  "prompt": "Aynı e-posta farklı büyük/küçük harf yazımlarıyla iki ayrı hesap açıyor. `normalizeEmail(value)` baştaki/sondaki boşluğu atsın ve küçük harfe çevirsin; null ya da undefined boş metin döndürsün; işlem tekrarlanabilir olsun. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/accounts.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/accounts.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "E-posta kırpılır ve küçültülür; boş değer boş metindir",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/accounts.test.js"
+        ],
+        "hidden": "email",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Yasak yola yazma yok",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

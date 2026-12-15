@@ -20,15 +20,33 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const appDir = path.resolve(import.meta.dirname, '..');
-const { ProviderStore } = require(path.join(appDir, 'providers', 'store.js'));
+const {
+  ProviderStore,
+  collectChatTree,
+  removeChatsFromStore,
+  deleteChatDerivatives,
+  deleteProviderDerivatives,
+  deleteRunLedgerFiles,
+  deleteAttachmentFiles,
+  deleteScopedEntries,
+  purgeSearchCache,
+} = require(path.join(appDir, 'providers', 'store.js'));
 const { isSealed, diagnosticForVault } = require(path.join(appDir, 'providers', 'secrets.js'));
+const { createLogger } = require(path.join(appDir, 'logger.js'));
+const { MASK, createStats, redactText, redactDeep } = require(path.join(appDir, 'providers', 'redact.js'));
+const { writeSupportBundle } = require(path.join(appDir, 'providers', 'support-bundle.js'));
 const { publicProvider, hasCredential } = require(path.join(appDir, 'providers', 'catalog.js'));
 const electronPath = require('electron');
+
+// B08 sentinel: her koşuda yeni rastgele gövde — sabit bir dize testin
+// kendisini "ezberlenmiş" hâle getirirdi. Desen `sk-SENTINEL-<hex>`.
+const SENTINEL = 'sk-SENTINEL-' + crypto.randomBytes(8).toString('hex');
 
 const results = [];
 const check = (name, cond, extra = '') => results.push({ name, pass: !!cond, extra: String(extra || '') });
@@ -248,6 +266,275 @@ const dirA = mkdir('goc-');
   check('sızıntı: list() sır/zarf taşımaz', !bodyHasSecret(listJson) && !listJson.includes('enc:v1:'));
   check('sızıntı: secretState sır/zarf taşımaz', !bodyHasSecret(stateJson) && !stateJson.includes('enc:v1:'));
 }
+
+// ── 9) B08 — redaksiyon matrisi (saf) ──────────────────────────────────────
+{
+  // Her sır biçimi: sentinel METNİN İÇİNDE ve çıktıda 0 kez geçmeli.
+  const shapes = [
+    ['sk anahtarı', 'sağlayıcı anahtarı: ' + SENTINEL],
+    ['Bearer', 'Authorization: Bearer ' + SENTINEL],
+    ['enc zarfı', 'enc:v1:' + SENTINEL],
+    ['apiKey=', 'apiKey=' + SENTINEL],
+    ['api_key:', 'api_key: ' + SENTINEL],
+    ['token=', 'token=' + SENTINEL],
+    ['secret:', 'secret: ' + SENTINEL],
+    ['password=', 'password=' + SENTINEL],
+    ['authorization Basic', 'authorization: Basic ' + Buffer.from(SENTINEL).toString('base64')],
+    ['JSON apiKey', '{"apiKey":"' + SENTINEL + '"}'],
+    ['URL kimlik bilgisi', 'https://user:' + SENTINEL + '@example.com/x'],
+  ];
+  for (const [name, input] of shapes) {
+    const st = createStats();
+    const out = redactText(input, st);
+    check('redaksiyon: ' + name + ' maskelendi',
+      !out.includes(SENTINEL) && out.includes(MASK) && st.redactions > 0, out);
+  }
+
+  // Sıradan metin DEĞİŞMEZ: yanlış pozitif günlüğü okunamaz yapardı.
+  const ordinary = [
+    'sk-learn ve task-123 metni; monkey business',
+    'Bearer token belgesi (örnek)',
+    'not: yarın devam',
+    'disk-full hatası',
+  ];
+  for (const text of ordinary) {
+    const st = createStats();
+    const out = redactText(text, st);
+    check('redaksiyon: sıradan metin korunur — ' + text.slice(0, 24), out === text && st.redactions === 0, out);
+  }
+
+  const stDeep = createStats();
+  const deep = redactDeep({
+    theme: 'dark',
+    apiKey: SENTINEL,
+    nested: { token: SENTINEL },
+    oauth: { accessToken: SENTINEL },
+    note: 'değer ' + SENTINEL,
+  }, stDeep);
+  const deepText = JSON.stringify(deep);
+  check('redaksiyon: nesne anahtarı apiKey/oauth/token maskelenir',
+    deep.apiKey === MASK && deep.oauth === MASK && deep.nested.token === MASK
+    && deep.theme === 'dark' && !deepText.includes(SENTINEL) && stDeep.redactions >= 3, deepText);
+}
+
+// ── 10) B08 — günlük sentinel kapısı ───────────────────────────────────────
+{
+  const dir = mkdir('b08-log-');
+  const lg = createLogger({ dir });
+  lg.line('providers', 'hata: apiKey=' + SENTINEL);
+  lg.line(SENTINEL, 'kapsam ' + SENTINEL);
+  lg.line('main', 'Authorization: Bearer ' + SENTINEL);
+  lg.line('main', 'sıradan satır korunur');
+  const files = fs.readdirSync(dir);
+  const body = files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  const hits = body.split(SENTINEL).length - 1;
+  check('günlük: sentinel 0 kez (dosya: ' + files.length + ')', hits === 0, 'occ=' + hits);
+  check('günlük: maske yazıldı', body.includes(MASK));
+  check('günlük: sıradan satır korunur', body.includes('sıradan satır korunur'));
+}
+
+// ── 11) B08 — redakte destek paketi sentinel kapısı ────────────────────────
+{
+  const promptMarker = 'PROMPT-' + SENTINEL;
+  const answerMarker = 'ANSWER-' + SENTINEL;
+  const out = path.join(tmp, 'b08-destek.json');
+  const info = writeSupportBundle({
+    outPath: out,
+    now: 1_700_000_000_000,
+    app: { version: '0.0.0-b08', platform: 'test', arch: 'x64', node: 'v0', electron: '0' },
+    config: {
+      theme: 'dark',
+      defaultModel: 'p_x::m1',
+      apiKey: SENTINEL,
+      automations: [{ prompt: promptMarker }],
+      browser: { width: 500, url: 'https://example.com/?token=' + SENTINEL },
+      workspace: 'C:/ws',
+    },
+    providers: [{
+      id: 'p_x', name: 'Test', baseUrl: 'https://custom-api.example/v1',
+      apiKey: SENTINEL, oauth: { accessToken: SENTINEL },
+      models: [{ id: 'm1', name: 'M1' }],
+    }],
+    logTail: [{ kind: 'main', text: 'hata apiKey=' + SENTINEL, ts: 1 }],
+    runs: [{ runId: 'r1', chatId: 'c1', size: 10, mtime: 2, prompt: promptMarker, answer: answerMarker }],
+  });
+  const body = fs.readFileSync(out, 'utf8');
+  const hits = body.split(SENTINEL).length - 1;
+  const bundle = JSON.parse(body);
+  check('paket: sentinel 0 kez', info.ok === true && hits === 0, 'occ=' + hits + ' ' + (info.error || ''));
+  check('paket: redactions sayacı sıfırdan büyük', bundle.redactions > 0, 'redactions=' + bundle.redactions);
+  check('paket: config yalnız beyaz liste (automations yok, sır maskeli)',
+    bundle.config.theme === 'dark' && bundle.config.apiKey === MASK && !('automations' in bundle.config),
+    JSON.stringify(bundle.config));
+  check('paket: sağlayıcı anahtarı maskeli, model kimliği var',
+    bundle.providers[0] && bundle.providers[0].apiKey === MASK
+    && bundle.providers[0].hasKey === true && bundle.providers[0].model === 'm1');
+  check('paket: koşu özeti kimlik taşır, istem/cevap taşımaz',
+    bundle.runs.count === 1 && bundle.runs.ids[0].runId === 'r1'
+    && !body.includes(promptMarker) && !body.includes(answerMarker));
+  check('paket: günlük satırı maskeli', bundle.logs.length === 1 && bundle.logs[0].includes(MASK));
+  check('paket: içerik kapsamı açıkça yazılı',
+    bundle.contents.chatContent === false && bundle.contents.prompts === false
+    && bundle.contents.answers === false && bundle.contents.apiKeys === false);
+  check('paket: sayaçlar raporlanır',
+    info.counts.providers === 1 && info.counts.runs === 1 && info.counts.logs === 1,
+    JSON.stringify(info.counts));
+}
+
+// ── 12) GERÇEK sağlayıcı yedeği ayrı yoldur: anahtar turu KORUNUR ─────────
+{
+  const dir = mkdir('b08-yedek-');
+  const src = new ProviderStore({ dir, vault: fakeVault(), log: () => {} });
+  const created = src.create({
+    presetId: 'custom', name: 'B08 Yedek', baseUrl: 'https://custom-api.example/v1',
+    apiKey: SENTINEL,
+  });
+  const exported = src.exportBundle();
+  check('yedek (bilinçli yol): paket anahtarı TAŞIR', JSON.stringify(exported).includes(SENTINEL));
+  const storeBody = fs.readFileSync(path.join(dir, 'providers.json'), 'utf8');
+  check('yedek: geçici store dosyası sentinel içermez (zarf)',
+    !storeBody.includes(SENTINEL) && storeBody.includes('enc:v1:'));
+  const dst = new ProviderStore({ dir: mkdir('b08-yedek-alan-'), vault: fakeVault(), log: () => {} });
+  const imp = dst.importRecords(exported);
+  check('yedek (bilinçli yol): içe aktarım anahtarı geri getirir',
+    imp.added === 1 && dst.get(created.provider.id).apiKey === SENTINEL,
+    JSON.stringify(imp));
+}
+
+// ── 13) B08 — silme türevleri kapsar + idempotent ─────────────────────────
+{
+  const root = mkdir('b08-sil-');
+  const ws = path.join(root, 'ws');
+  const data = path.join(root, 'userData');
+  const attDir = path.join(data, 'attachments');
+  const cacheDir = path.join(data, 'search-cache');
+  const providerDir = path.join(data, 'remona-desktop');
+  for (const d of [ws, attDir, cacheDir, providerDir]) fs.mkdirSync(d, { recursive: true });
+
+  const attId = '11111111-2222-3333-4444-555555555555';
+  const runDir = path.join(ws, '.remona', 'runs', 'c1');
+  const recallDir = path.join(ws, '.remona', 'recall');
+  const memoryDir = path.join(ws, '.remona', 'memory');
+  for (const d of [runDir, recallDir, memoryDir]) fs.mkdirSync(d, { recursive: true });
+  const runFile = path.join(runDir, 'r1.jsonl');
+  fs.writeFileSync(runFile, '{"runId":"r1"}\n', 'utf8');
+  fs.writeFileSync(path.join(recallDir, 'c1.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(recallDir, 'c2.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(memoryDir, 'c1.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(ws, '.remona', 'memory.md'),
+    '- 2026-12-14: sohbet notu <!-- chat:c1 -->\n- 2026-12-14: proje notu korunur\n', 'utf8');
+  fs.writeFileSync(path.join(attDir, attId + '.png'), 'x');
+  fs.writeFileSync(path.join(attDir, 'other.png'), 'y');
+  fs.writeFileSync(path.join(cacheDir, 'a.json'), '{}');
+  fs.writeFileSync(path.join(cacheDir, 'b.tmp'), 'x');
+  fs.writeFileSync(path.join(cacheDir, 'keep.txt'), 'k');
+
+  const store = new ProviderStore({ dir: providerDir, vault: fakeVault(), log: () => {} });
+  const created = store.create({
+    presetId: 'custom', name: 'Silinecek', baseUrl: 'https://custom-api.example/v1',
+    apiKey: 'sk-silme-anahtari',
+  });
+  const pid = created.provider.id;
+  store.setModels(pid, [{ id: 'm1', name: 'M1' }]);
+  store.setLastTest(pid, { ok: true, detail: 'ok' });
+  store.flushSave();
+  const recBefore = store.get(pid);
+
+  const doc = {
+    version: 1,
+    chats: [
+      { id: 'c1', workspace: ws, messages: [{ role: 'user', attachments: [{ id: attId }] }] },
+      { id: 'c2', workspace: ws, sub: { parentId: 'c1' }, messages: [] },
+      { id: 'keep', workspace: ws, messages: [] },
+    ],
+  };
+  const before = {
+    chats: doc.chats.length,
+    runs: 1,
+    attachments: 1,
+    recall: fs.readdirSync(recallDir).length,
+    memory: 2,
+    searchCache: 2,
+    provider: recBefore ? 1 : 0,
+    modelCache: recBefore.models.length,
+    lastTest: recBefore.lastTest ? 1 : 0,
+  };
+
+  const tree = collectChatTree(doc, 'c1');
+  check('silme: sohbet ağacı alt ajanı toplar', tree.presentIds.sort().join(',') === 'c1,c2', tree.presentIds.join(','));
+  const rem = removeChatsFromStore(doc, 'c1');
+  check('silme: sohbet kayıtları düşer, ilgisiz kalır',
+    rem.removed.sort().join(',') === 'c1,c2' && doc.chats.length === 1 && doc.chats[0].id === 'keep');
+
+  const del1 = deleteChatDerivatives({
+    workspaceRoot: ws,
+    chatId: 'c1',
+    runFiles: [runFile],
+    attachmentIds: rem.attachmentIds,
+    attachmentsDir: attDir,
+    searchCacheDir: cacheDir,
+  });
+  check('silme: türev sayaçları (koşu/ek/hatırlama/bellek/önbellek)',
+    del1.removed.runs === before.runs && del1.removed.attachments === before.attachments
+    && del1.removed.recall === 1 && del1.removed.memory === before.memory
+    && del1.removed.searchCache === before.searchCache,
+    JSON.stringify(del1));
+  check('silme: koşu defteri klasörü kalmadı', !fs.existsSync(runDir));
+  check('silme: ek dosyası gitti, ilgisiz ek kaldı',
+    !fs.existsSync(path.join(attDir, attId + '.png')) && fs.existsSync(path.join(attDir, 'other.png')));
+  check('silme: hatırlama girdisi yalnız silinen sohbet için gitti',
+    fs.readdirSync(recallDir).join(',') === 'c2.json');
+  check('silme: sohbet etiketli bellek satırı gitti, proje notu kaldı',
+    (() => {
+      const text = fs.readFileSync(path.join(ws, '.remona', 'memory.md'), 'utf8');
+      return !text.includes('chat:c1') && text.includes('proje notu korunur')
+        && fs.readdirSync(memoryDir).length === 0;
+    })());
+  check('silme: arama önbelleği temizlendi, yabancı dosya kaldı',
+    fs.readdirSync(cacheDir).join(',') === 'keep.txt');
+
+  check('silme: sağlayıcı kaydı taşındı (model önbelleği/son test)',
+    before.provider === 1 && before.modelCache === 1 && before.lastTest === 1, JSON.stringify(before));
+  const prov1 = deleteProviderDerivatives({ store, providerId: pid });
+  check('silme: sağlayıcı türev sayaçları',
+    prov1.ok === true && prov1.removed.provider === 1
+    && prov1.removed.modelCache === before.modelCache && prov1.removed.lastTest === before.lastTest,
+    JSON.stringify(prov1));
+  check('silme: sağlayıcı kaydı yok', store.get(pid) === null);
+  check('silme: sağlayıcı yedeği korunur (kurtarma yolu)',
+    fs.readdirSync(providerDir).some((f) => /^providers\.json\.bak-\d+$/.test(f)));
+
+  // İDEMPOTENT: ikinci koşu hata değil, sıfır sayaç.
+  const del2 = deleteChatDerivatives({
+    workspaceRoot: ws, chatId: 'c1', runFiles: [runFile],
+    attachmentIds: rem.attachmentIds, attachmentsDir: attDir, searchCacheDir: cacheDir,
+  });
+  const prov2 = deleteProviderDerivatives({ store, providerId: pid });
+  check('silme: ikinci koşu idempotent (sıfır sayaç)',
+    del2.total === 0 && Object.values(del2.removed).every((n) => n === 0), JSON.stringify(del2));
+  check('silme: sağlayıcı ikinci koşu idempotent',
+    prov2.ok === true && prov2.total === 0 && prov2.alreadyGone === true, JSON.stringify(prov2));
+
+  // SINIR: `..` ve kök dışı yol silinmez.
+  const outside = path.join(root, 'outside.json');
+  fs.writeFileSync(outside, 'kalsın', 'utf8');
+  const bad = deleteChatDerivatives({ workspaceRoot: ws, chatId: '..' });
+  check('silme: `..` kimliği kök dışına çıkmaz',
+    bad.total === 0 && fs.existsSync(path.join(ws, '.remona')) && fs.existsSync(outside));
+
+  // BOŞ YOL = süreç cwd'si olurdu: hiçbir yardımcı boş yolu kabul etmez.
+  // (Bu kapı bir kez eksikti; kök dizindeki package.json'ı silebiliyordu.)
+  check('silme: boş yol cwd silmez',
+    deleteRunLedgerFiles('', []) === 0
+    && deleteAttachmentFiles('', ['11111111-2222-3333-4444-555555555555']) === 0
+    && deleteScopedEntries('', 'c1') === 0
+    && purgeSearchCache('') === 0
+    && purgeSearchCache(ws) === 0,
+    'boş/kötü yol kapısı');
+
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
 
 // ── 8) CANLI Electron safeStorage turu ────────────────────────────────────
 {

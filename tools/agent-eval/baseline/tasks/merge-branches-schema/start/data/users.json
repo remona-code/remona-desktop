@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "users": [
+    { "id": 1, "email": "Ada@Example.COM", "locale": null, "displayName": null },
+    { "id": 2, "email": "  CEM@ornek.com  ", "locale": "en", "displayName": "Cem" }
+  ]
+}

@@ -716,7 +716,27 @@ async function commitShow(dir, sha) {
 // ana çalışma ağacını kirletmeden kendi dalında, ayrı bir klasörde çalışır.
 // Klasör `<depo>/.remona/worktrees/<ad>` altındadır (depoyla gezmez —
 // `.remona/` gitignore'dadır); dal adı `remona/<ad>`.
+//
+// SÖZLEŞME (fail-closed): hedef yolda bir şey VARSA "zaten var" demek için
+// yalnız dizinin varlığı YETMEZ. Kayıt `git worktree list --porcelain` ile bu
+// depoya ait olmalı, dizin gerçekten durmalı ve worktree BEKLENEN DALDA
+// olmalıdır. Doğrulanamayan hedef OK dönmez; hiçbir durumda silinmez,
+// taşınmaz, `prune`/`repair` edilmez — kullanıcının commit edilmemiş işi
+// orada olabilir. (Bkz. REMONA-PLAN.md · A04.)
 const WORKTREE_DIR = path.join('.remona', 'worktrees');
+
+// samePath — worktree yollarını karşılaştırır (Windows'ta büyük/küçük harf
+// duyarsız, ayraçlar normalize). Git `worktree list` yerel yol biçimini yazar.
+function samePath(a, b) {
+  const norm = (p) => {
+    let s = String(p || '').trim();
+    if (!s) return '';
+    try { s = path.resolve(s); } catch { /* ham değer kalsın */ }
+    s = s.replace(/[\\/]+/g, '/').replace(/\/+$/, '');
+    return process.platform === 'win32' ? s.toLowerCase() : s;
+  };
+  return !!norm(a) && norm(a) === norm(b);
+}
 
 async function worktreeList(dir) {
   const root = repoRoot(dir);
@@ -726,11 +746,32 @@ async function worktreeList(dir) {
   const list = [];
   let cur = null;
   for (const line of r.out.split('\n')) {
-    if (line.startsWith('worktree ')) { cur = { path: line.slice(9).trim(), branch: '', head: '' }; list.push(cur); }
+    if (line.startsWith('worktree ')) { cur = { path: line.slice(9).trim(), branch: '', head: '', prunable: false, detached: false }; list.push(cur); }
     else if (cur && line.startsWith('HEAD ')) cur.head = line.slice(5).trim();
     else if (cur && line.startsWith('branch ')) cur.branch = line.slice(7).trim().replace(/^refs\/heads\//, '');
+    else if (cur && /^prunable(?: |$)/.test(line)) cur.prunable = true;
+    else if (cur && line === 'detached') cur.detached = true;
   }
   return { ok: true, worktrees: list, root };
+}
+
+// verifyWorktree — VAR OLAN hedefin bu deponun, beklenen daldaki worktree'si
+// olduğunu doğrular. Yalnız okur: hiçbir onarım/temizlik yapmaz.
+async function verifyWorktree(root, target, branch) {
+  const listing = await worktreeList(root);
+  if (!listing.ok) return { ok: false, error: 'checkfailed', message: 'worktree listesi alınamadı' };
+  const entry = listing.worktrees.find((w) => samePath(w.path, target));
+  if (!entry) return { ok: false, error: 'unrelated', message: 'Hedef dizin bu deponun worktree listesinde yok' };
+  if (entry.prunable || !fs.existsSync(target)) return { ok: false, error: 'stale', message: 'Worktree kaydı bayat: dizin yok' };
+  if (entry.detached || !entry.branch) return { ok: false, error: 'wrongbranch', message: 'Worktree ayrık HEAD durumunda (beklenen dal: ' + branch + ')' };
+  if (entry.branch !== branch) return { ok: false, error: 'wrongbranch', message: `Worktree yanlış dalda: ${entry.branch} (beklenen: ${branch})` };
+  // `worktree list` kaydına ek olarak worktree'nin KENDİ HEAD'i de okunur:
+  // kayıt ile gerçek dal birbirinden kopmuş olabilir.
+  const head = await run(target, ['--no-optional-locks', 'rev-parse', '--abbrev-ref', 'HEAD'], { locks: false });
+  if (!head.ok) return { ok: false, error: 'checkfailed', message: 'worktree HEAD okunamadı' };
+  const cur = String(head.out || '').trim();
+  if (cur !== branch) return { ok: false, error: 'wrongbranch', message: `Worktree HEAD yanlış dalda: ${cur} (beklenen: ${branch})` };
+  return { ok: true, head: entry.head };
 }
 
 async function worktreeCreate(dir, name, opts = {}) {
@@ -741,12 +782,50 @@ async function worktreeCreate(dir, name, opts = {}) {
   const branch = validateRef(String(opts.branch || ('remona/' + slug)));
   if (!branch) return { ok: false, error: 'badref', message: 'Geçersiz dal adı' };
   const target = path.join(root, WORKTREE_DIR, slug);
-  if (fs.existsSync(target)) return { ok: true, already: true, path: target, branch, message: 'worktree zaten var' };
-  fs.mkdirSync(path.dirname(target), { recursive: true });
+  // Kayıtlı worktree yolu beklentisi (sürdürülen oturum): yol uyuşmuyorsa
+  // başka bir ağacı "bulundu" saymayız.
+  const expectPath = String(opts.path || '').trim();
+  if (expectPath && !samePath(expectPath, target)) {
+    return { ok: false, error: 'unrelated', message: 'Beklenen worktree yolu bu hedefle eşleşmiyor', path: target, branch };
+  }
+  if (fs.existsSync(target)) {
+    const v = await verifyWorktree(root, target, branch);
+    if (!v.ok) return { ok: false, error: v.error, message: v.message, path: target, branch };
+    return { ok: true, already: true, path: target, branch, head: v.head, message: 'worktree doğrulandı (zaten var)' };
+  }
+  // Sürdürülen oturumun kayıtlı ağacı artık yoksa YENİ ağaç açmayız:
+  // kayıp/eski durum dürüstçe raporlanır (fail-closed).
+  if (opts.expectExisting === true) {
+    return { ok: false, error: 'stale', message: 'Kayıtlı worktree artık yok', path: target, branch };
+  }
+  const parent = path.dirname(target);
+  const grand = path.dirname(parent);
+  const createdParent = !fs.existsSync(parent);
+  const createdGrand = !fs.existsSync(grand);
+  fs.mkdirSync(parent, { recursive: true });
   const base = validateRef(String(opts.base || '')) || 'HEAD';
   const r = await run(root, ['worktree', 'add', '-b', branch, target, base], { timeoutMs: WRITE_TIMEOUT_MS });
   const res = toResult('worktree oluşturuldu')(r);
   if (res.ok) return { ...res, path: target, branch };
+  // Yalnız KENDİ açtığımız boş üst klasörü geri al (kullanıcı verisi yok):
+  // başarısız deneme ana dizinde kalıntı bırakmasın.
+  if (createdParent) {
+    try { fs.rmdirSync(target); } catch { /* dolu ya da yok */ }
+    try { fs.rmdirSync(parent); } catch { /* dolu ya da yok: DOKUNMA */ }
+    if (createdGrand) { try { fs.rmdirSync(grand); } catch { /* dolu ya da yok */ } }
+  }
+  // Sık hatalar ayrı kodlarla döner: çağıran (kart) hangi çarenin gerektiğini
+  // makine okunur biçimde bilir.
+  if (/missing but already registered worktree/i.test(r.err || '')) {
+    res.error = 'stale';
+    res.message = 'Worktree kaydı bayat (dizin yok) — `git worktree prune` kullanıcı kararıdır';
+  } else if (/a branch named .* already exists|is already checked out|is already registered/i.test(r.err || '')) {
+    res.error = 'exists';
+    res.message = 'Bu ada ait dal/worktree zaten var';
+  } else if (/invalid reference|not a valid object name/i.test(r.err || '')) {
+    res.error = 'badbase';
+    res.message = `Geçersiz başlangıç sürümü: ${base}`;
+  }
   return res;
 }
 

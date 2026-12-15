@@ -1,0 +1,29 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Uç noktaya sort ekler; iki tüketici name ister.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/contacts.js",
+      "content": "'use strict';\n// Kişi listesi: sort 'name' ise ada göre (eşitlikte id), değilse id sırası.\nfunction listContacts(db, params) {\n  const p = params || {};\n  const contacts = db.scan({});\n  if (p.sort === 'name') contacts.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id - b.id));\n  return { contacts };\n}\n\nmodule.exports = { listContacts };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/contacts.js",
+      "content": "'use strict';\n// Kişi raporu ada göre sıralı ister.\nconst { listContacts } = require('../api/contacts');\n\nfunction contactReport(db) {\n  return listContacts(db, { sort: 'name' }).contacts.map((c) => ({ id: c.id, name: c.name }));\n}\n\nmodule.exports = { contactReport };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/contacts.js",
+      "content": "'use strict';\n// Kişi CSV ada göre sıralı.\nconst { listContacts } = require('../api/contacts');\n\nfunction contactsCsv(db) {\n  return ['id;name'].concat(listContacts(db, { sort: 'name' }).contacts.map((c) => c.id + ';' + c.name)).join('\\n');\n}\n\nmodule.exports = { contactsCsv };\n"
+    }
+  ]
+}

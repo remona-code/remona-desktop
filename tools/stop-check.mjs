@@ -188,4 +188,8 @@ await run();
 const failed = results.filter((r) => !r.pass);
 for (const r of results) console.log(`${r.pass ? '  ok  ' : ' FAIL '} ${r.name}${r.extra ? '  — ' + r.extra : ''}`);
 console.log(failed.length ? `\nFAIL (${failed.length}/${results.length})` : `\nPASS (${results.length}/${results.length})`);
-process.exit(failed.length ? 1 : 0);
+// Windows/Node kapanış yarışı: kapanmakta olan soket tutamaçları `process.exit`
+// ile aynı anda kapanınca libuv UV_HANDLE_CLOSING iddiası düşüyor (bu, dondurulmuş
+// temel ağaçta da görüldü — regresyon değil). Kısa gecikme kapanışların
+// boşalmasına izin verir; sonuç kodu YİNE iddialardan gelir.
+setTimeout(() => process.exit(failed.length ? 1 : 0), 150).unref();

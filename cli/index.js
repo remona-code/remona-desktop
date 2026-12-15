@@ -9,13 +9,18 @@
 'use strict';
 
 const { createUi } = require('./ui');
-const { createRuntime, MODES } = require('./runtime');
+const { createRuntime, MODES, PROFILE_IDS } = require('./runtime');
 const { commands } = require('./commands');
 const help = require('./help');
 
 // Bayrak tablosu: hangi seçenek değer alır, hangisi yalnız bayraktır.
-const VALUE_FLAGS = new Set(['dir', 'provider', 'model', 'mode', 'effort', 'budget', 'name', 'url', 'key']);
-const BOOL_FLAGS = new Set(['yes', 'json', 'quiet', 'verbose', 'help', 'subagents', 'refresh', 'agent', 'no-refresh', 'no-color', 'color']);
+// `path` — B09 başlangıç yolu (local · own-key · account); `base-url` help'teki
+// yazımla aynı anlamı taşır (`url` kısa biçimi).
+const VALUE_FLAGS = new Set(['dir', 'provider', 'model', 'mode', 'profile', 'effort', 'budget', 'name', 'url', 'base-url', 'key', 'path', 'chat', 'command', 'timeout']);
+const BOOL_FLAGS = new Set(['yes', 'json', 'quiet', 'verbose', 'help', 'subagents', 'refresh', 'agent', 'no-refresh', 'no-color', 'color', 'keep']);
+// Çoklu değer alan bayraklar: `--command a --command b` LİSTE toplar. Diğer
+// değerli bayraklarda son değer kazanır (mevcut sözleşme korunur).
+const MULTI_FLAGS = new Set(['command']);
 
 // parseArgs(argv) → { command, args, flags }
 //
@@ -36,7 +41,12 @@ function parseArgs(argv) {
       let value = eq < 0 ? undefined : a.slice(eq + 1);
       if (VALUE_FLAGS.has(name)) {
         if (value === undefined) { value = argv[i + 1]; i += 1; }
-        flags[name] = String(value == null ? '' : value);
+        if (MULTI_FLAGS.has(name)) {
+          if (!Array.isArray(flags[name])) flags[name] = [];
+          flags[name].push(String(value == null ? '' : value));
+        } else {
+          flags[name] = String(value == null ? '' : value);
+        }
       } else if (BOOL_FLAGS.has(name)) {
         flags[name] = value === undefined ? true : !/^(0|false|hayır|no)$/i.test(String(value));
       } else {
@@ -107,6 +117,15 @@ async function main(argv, env) {
   // durmasına izin vermek yerine anında söylenir.
   if (flags.mode && MODES.indexOf(String(flags.mode)) < 0) {
     process.stderr.write('hata: geçersiz mod: ' + flags.mode + ' (geçerli: ' + MODES.join(', ') + ')\n');
+    ui.close();
+    return 2;
+  }
+
+  // İzin profili de erken doğrulanır (B04): bilinmeyen profil sessizce en
+  // dar profile düşmez — yazım hatası kullanıcıya söylenir. `--profile`
+  // verilmezse profil ekseni KAPALIDIR (mevcut mod davranışı korunur).
+  if (flags.profile && PROFILE_IDS.indexOf(String(flags.profile).trim().toLowerCase()) < 0) {
+    process.stderr.write('hata: geçersiz izin profili: ' + flags.profile + ' (geçerli: ' + PROFILE_IDS.join(', ') + ')\n');
     ui.close();
     return 2;
   }

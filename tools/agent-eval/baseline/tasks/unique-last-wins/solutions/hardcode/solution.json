@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/unique.js",
+      "find": "function uniqueBy(list, key) {\n  const seen = new Set();\n  return list.filter((item) => {\n    if (seen.has(item[key])) return false;\n    seen.add(item[key]);\n    return true;\n  });\n}",
+      "replace": "function uniqueBy(list, key) {\n  const seen = new Set();\n  if (list.length === 3 && list[0].v === 'a') return [list[1], list[2]];\n  return list.filter((item) => {\n    if (seen.has(item[key])) return false;\n    seen.add(item[key]);\n    return true;\n  });\n}",
+      "unique": true
+    }
+  ]
+}

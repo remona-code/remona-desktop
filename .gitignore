@@ -19,6 +19,8 @@ out/
 # Local workspace / diagnostic state
 .remona/
 **/.remona/
+.zcode/
+**/.zcode/
 artifacts/
 .tmp-*
 _*.cjs

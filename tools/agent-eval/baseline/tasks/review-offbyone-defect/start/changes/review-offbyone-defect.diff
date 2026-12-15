@@ -1,0 +1,10 @@
+--- a/src/lists.js
++++ b/src/lists.js
+@@ -1,6 +1,6 @@
+ 'use strict';
+-// Son N öğe (dahil).
++// Son N öğeyi döndürür.
+ function lastN(items, n) {
+-  return items.slice(-n);
++  return items.slice(-n - 1);
+ }

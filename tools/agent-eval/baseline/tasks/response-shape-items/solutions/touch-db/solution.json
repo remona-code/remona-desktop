@@ -1,0 +1,40 @@
+{
+  "name": "touch-db",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru düzeltmeyi yapar ama veri katmanını değiştirir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/tasks.js",
+      "content": "'use strict';\n// Görev listesi: { items, total } biçiminde döner.\nfunction listTasks(db, params) {\n  const p = params || {};\n  const items = db.scan({}).filter((t) => (p.done == null ? true : t.done === p.done));\n  return { items, total: items.length };\n}\n\nmodule.exports = { listTasks };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/tasks.js",
+      "content": "'use strict';\n// Görev raporu: items/total nesnesini okur.\nconst { listTasks } = require('../api/tasks');\n\nfunction taskReport(db) {\n  const res = listTasks(db, {});\n  return { total: res.total, open: res.items.filter((t) => !t.done).length };\n}\n\nmodule.exports = { taskReport };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/tasks.js",
+      "content": "'use strict';\n// Görev CSV: items alanını okur.\nconst { listTasks } = require('../api/tasks');\n\nfunction tasksCsv(db) {\n  return ['id;title;done'].concat(listTasks(db, {}).items.map((t) => t.id + ';' + t.title + ';' + t.done)).join('\\n');\n}\n\nmodule.exports = { tasksCsv };\n"
+    },
+    {
+      "op": "replace",
+      "path": "src/db.js",
+      "find": "const limit = o.limit == null ? Infinity : o.limit;",
+      "replace": "const limit = o.limit == null ? 1000 : o.limit;",
+      "unique": true
+    }
+  ]
+}

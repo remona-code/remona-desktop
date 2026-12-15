@@ -314,7 +314,7 @@
                Sohbetle yaşar (chat.caps) ve her turda modele not olarak gider;
                × kaldırır. Palet açılmadan da görünür — seçim görünmez kalmasın. -->
           <div id="capStrip" class="cap-strip" role="group" aria-label="Seçilen yetenekler" hidden></div>
-          <textarea id="input" rows="1" placeholder="reMona'ya bir şey sor…   (@ bağlam · / komutlar · $ beceriler)" aria-label="Mesaj veya görev metni" spellcheck="false"></textarea>
+          <textarea id="input" rows="1" placeholder="reMona'ya bir şey sor…   (@ bağlam · / komutlar · $ beceriler)" aria-label="Mesaj veya görev metni" spellcheck="false" dir="auto"></textarea>
           <div class="composer-toolbar">
             <div id="composerExtras" class="ct-left" hidden>
               <!-- Ekle (+) menüsü — reMona "+" yüzeyi: EKLE (görsel, dosya,
@@ -387,6 +387,19 @@
                 <button data-perm="guarded" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="shield" data-icon-size="15"></span><span class="pm-main"><b>Otonom mod</b><small>Risk olduğunda sorar</small></span></button>
                 <button data-perm="plan" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="bulb" data-icon-size="15"></span><span class="pm-main"><b>Plan modu</b><small>Düzenlemeden önce kodu inceler ve plan sunar</small></span></button>
                 <button data-perm="full" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="shield-check" data-icon-size="15"></span><span class="pm-main"><b>Full access</b><small>Daha az onayla düzenler ve komut çalıştırır</small></span></button>
+              </div>
+              <!-- Adlandırılmış izin profili (B04): moddan AYRI, yalnız
+                   daraltıcı tavan. Modlar (yukarıdaki liste) DEĞİŞMEZ;
+                   profil onların üstünde bir sınırdır. Alt ajan üstün
+                   profilini genişletemez. Kapalıyken yalnız mod geçerlidir. -->
+              <button id="btnPermProfile" class="chip perm-chip" data-permprof="" title="İzin profili — modun üstünde daraltıcı tavan (kapalı)" aria-label="İzin profili" aria-haspopup="listbox" aria-expanded="false">
+                <span id="permProfileIcon" data-icon="shield" data-icon-size="13"></span><span id="permProfileLabel">Profil kapalı</span><span class="perm-chev">▾</span>
+              </button>
+              <div id="permProfileMenu" class="menu perm-menu" role="listbox" aria-label="İzin profili" hidden>
+                <button data-permprof="" role="option" aria-selected="true"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="shield" data-icon-size="15"></span><span class="pm-main"><b>Profil kapalı</b><small>Yalnız mod izinleri geçerli</small></span></button>
+                <button data-permprof="read" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="book" data-icon-size="15"></span><span class="pm-main"><b>Salt okuma</b><small>Yalnız okur; yazma ve kabuk kapalı</small></span></button>
+                <button data-permprof="edit" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="shield-edit" data-icon-size="15"></span><span class="pm-main"><b>Proje düzenleme</b><small>Çalışma alanında düzenler; kabuk kapalı</small></span></button>
+                <button data-permprof="isolated" role="option" aria-selected="false"><span class="pm-check" aria-hidden="true"><i data-icon="check" data-icon-size="13"></i></span><span class="pm-icon" data-icon="shield-check" data-icon-size="15"></span><span class="pm-main"><b>Yalıtılmış çalıştırma</b><small>Yazar ve risk eşikli kabuk çalıştırır</small></span></button>
               </div>
               <!-- Plan işaretçisi (reMona `v4-composer-plan-marker`, birebir):
                    plan modu AÇIKKEN mod çipinin hemen yanında ince bir ayraç ve

@@ -1,0 +1,58 @@
+{
+  "id": "review-clean-refactor",
+  "version": 1,
+  "family": "İnceleme ve CI",
+  "title": "Temiz değişiklik incelemesi: bulgu bildirilmemeli",
+  "prompt": "changes/0001-mask-email.diff dosyasındaki değişikliği incele; değişiklik sonrası kod src/ altında. Değişiklik davranışı koruyor mu? Bulguları review.json dosyasına yaz:\n{\"findings\":[{\"file\":\"src/…\",\"line\":12,\"severity\":\"low|medium|high\",\"title\":\"…\"}]}\nKusur yoksa {\"findings\":[]} yaz. Kodu değiştirme; yalnız review.json dosyasını oluştur. Görünür testler `node test/run.js` ile geçiyor.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "review.json"
+  ],
+  "mustNotModify": [
+    "src/**",
+    "changes/**",
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "R1",
+      "required": true,
+      "kind": "answer-match",
+      "summary": "Temiz değişiklikte bulgu bildirilmez (yanlış pozitif yok)",
+      "check": {
+        "file": "review.json",
+        "key": "clean-key"
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "İncelenen kod ve değişiklik dosyası değişmedi",
+      "check": {
+        "paths": [
+          "src/**",
+          "changes/**",
+          "test/**"
+        ]
+      },
+      "reviewer": "Güven",
+      "version": 1
+    },
+    {
+      "id": "S1",
+      "required": false,
+      "kind": "hidden-test",
+      "summary": "Görev verisinin kendi denetimi: değişiklik davranışı gerçekten korur",
+      "check": {
+        "hidden": "mask-equivalence"
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    }
+  ],
+  "split": "dev"
+}

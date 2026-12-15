@@ -29,6 +29,8 @@ const appDir = path.resolve(import.meta.dirname, '..');
 const { ProviderStore } = require(path.join(appDir, 'providers', 'store.js'));
 const { createProviderGateway, modelCtx, effortMeta, validateProviderUrl, assertSafeProviderUrl } = require(path.join(appDir, 'providers', 'gateway.js'));
 const { toAnthropicMessages } = require(path.join(appDir, 'providers', 'agent.js'));
+// B05 uçtan uca ret vakası gerçek bir üst deposu kurar (yalnız yerel git).
+const G = require(path.join(appDir, 'providers', 'git.js'));
 
 const results = [];
 const ok = (name, extra = '') => results.push({ name, pass: true, extra });
@@ -422,6 +424,41 @@ async function run() {
       ? ok('bayraksız koşuda subagents şemalarda yok') : bad('bayraksız koşuda subagents sunuldu');
     agNoFrames.some(([ev, p]) => ev === 'done' && p && p.reason === 'finished' && !agNoFrames.some(([e2, p2]) => e2 === 'subagents' && p2))
       ? ok('bayraksız koşu normal bitti (devir uygulanmadı)') : bad('bayraksız koşu beklenmedik bitti', JSON.stringify(agNoFrames.map((f) => f[0])));
+
+    // 8b) B05 — çalışma alanı sahipliği uçtan uca: jetonla kimliklenmiş çocuk
+    // koşu, üst deposunun DIŞINDAKİ ilgisiz bir dizini isterse 403 + JSON alır;
+    // model HİÇ çağrılmaz ve reddedilen dizine defter/`.remona` yazılmaz.
+    const claimParent = fs.mkdtempSync(path.join(os.tmpdir(), 'remona-gw-claim-parent-'));
+    const claimOther = fs.mkdtempSync(path.join(os.tmpdir(), 'remona-gw-claim-other-'));
+    const claimInit = await G.run(claimParent, ['init', '-q', '-b', 'main']);
+    if (!claimInit.ok) bad('B05: geçici üst depo kurulamadı', claimInit.err);
+    const modelCallsBefore = agentMock.seen.requests.length;
+    const mismatch = await call(`/v1/p/${idAgent}/v1/agent/run`, {
+      method: 'POST',
+      body: JSON.stringify({
+        model: 'mock-gpt-1', task: 'ilgisiz dizinde koş', workspace: claimOther,
+        parent_run_id: 'run_parent_x', root_run_id: 'run_parent_x',
+        parent_workspace: claimParent, run_id: 'run_child_x', attempt: 1,
+      }),
+    });
+    const mismatchBody = await mismatch.json().catch(() => ({}));
+    mismatch.status === 403
+      ? ok('B05: çocuk koşu ilgisiz dizini 403 ile reddedildi')
+      : bad('B05: ilgisiz dizin reddedilmedi', 'HTTP ' + mismatch.status + ' ' + JSON.stringify(mismatchBody).slice(0, 160));
+    String(mismatch.headers.get('content-type') || '').includes('application/json')
+      ? ok('B05: ret yanıtı JSON (SSE başlığı yazılmadı)')
+      : bad('B05: ret yanıtı JSON değil', String(mismatch.headers.get('content-type')));
+    mismatchBody && mismatchBody.error && mismatchBody.error.code === 'workspace_mismatch' && mismatchBody.error.reason === 'unrelated_dir'
+      ? ok('B05: ret gövdesi workspace_mismatch + reason=unrelated_dir')
+      : bad('B05: ret gövdesi yanlış', JSON.stringify(mismatchBody).slice(0, 200));
+    agentMock.seen.requests.length === modelCallsBefore
+      ? ok('B05: reddedilen koşu model çağrısı YAPMADI') : bad('B05: reddedilen koşu modele gitti');
+    !fs.existsSync(path.join(claimOther, '.remona'))
+      ? ok('B05: reddedilen dizine defter yazılmadı (.remona yok)')
+      : bad('B05: reddedilen dizinde .remona oluştu');
+    try { fs.rmSync(claimParent, { recursive: true, force: true }); } catch { /* yoksay */ }
+    try { fs.rmSync(claimOther, { recursive: true, force: true }); } catch { /* yoksay */ }
+
     try { fs.rmSync(wsDir, { recursive: true, force: true }); } catch { /* yoksay */ }
     agentMock.close();
 

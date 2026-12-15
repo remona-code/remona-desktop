@@ -400,9 +400,10 @@ async function run() {
     });
     const noToolText = (await readSSE(noToolRes)).join('\n');
     check('araçsız model coder koşusuna girmez (net mesaj)',
-      noToolRes.status === 200 && /araç çağıramıyor/.test(noToolText) &&
+      // C12: yerel coder koşusu yetenek reddinde SSE açmadan 400 döner.
+      noToolRes.status === 400 && /araç çağıramıyor/.test(noToolText) &&
       /araç destekleyen sohbet modelleriyle/.test(noToolText),
-      noToolText.replace(/\s+/g, ' ').slice(0, 160));
+      'status=' + noToolRes.status + ' ' + noToolText.replace(/\s+/g, ' ').slice(0, 160));
     check('araçsız modelde mağazaya model turu GİTMEDİ', mock.seen.chat.length === noToolChat,
       'eklenen tur=' + (mock.seen.chat.length - noToolChat));
 

@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "İadeyi ekler, sonucu sıfırda kırpar, bilinmeyen harcamada null verir.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/budget.js",
+      "find": "function remainingBudget(limitCents, spentCents, refundCents) {\n  return limitCents - spentCents + refundCents;\n}",
+      "replace": "function remainingBudget(limitCents, spentCents, refundCents) {\n  if (spentCents == null) return null;\n  const remaining = limitCents - spentCents + (refundCents || 0);\n  return remaining > 0 ? remaining : 0;\n}",
+      "unique": true
+    }
+  ]
+}

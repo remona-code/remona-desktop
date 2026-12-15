@@ -7,7 +7,7 @@
     "BASH_OUTPUT_LIMIT": 128,
     "RUN_OUTPUT_BUDGET": 4
   },
-  "eventCount": 23,
+  "eventCount": 32,
   "events": {
     "assistant_text": {
       "consumer": "renderer",
@@ -16,6 +16,11 @@
     },
     "background_done": {
       "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": []
+    },
+    "blocked": {
+      "consumer": "none",
       "callSites": 1,
       "payloadKeys": []
     },
@@ -40,6 +45,18 @@
         "saved_tokens"
       ]
     },
+    "context_selection": {
+      "consumer": "renderer",
+      "callSites": 1,
+      "payloadKeys": [
+        "items",
+        "excluded",
+        "pinned",
+        "unknown_excluded",
+        "unknown_pinned",
+        "pinned_tokens"
+      ]
+    },
     "cost": {
       "consumer": "renderer",
       "callSites": 1,
@@ -47,9 +64,26 @@
         "usd",
         "tokens",
         "priced",
+        "priced_reason",
+        "price_version",
+        "missing",
+        "cache",
+        "call",
+        "calls_total",
+        "unpriced_calls",
+        "pending_calls",
         "budget_usd",
         "warn",
         "over"
+      ]
+    },
+    "disconnect": {
+      "consumer": "none",
+      "callSites": 1,
+      "payloadKeys": [
+        "detail",
+        "attempt",
+        "effects"
       ]
     },
     "done": {
@@ -63,9 +97,33 @@
         "duration_ms"
       ]
     },
+    "effect_confirmed": {
+      "consumer": "none",
+      "callSites": 2,
+      "payloadKeys": []
+    },
+    "effect_dispatched": {
+      "consumer": "none",
+      "callSites": 1,
+      "payloadKeys": [
+        "effectId",
+        "actionId",
+        "actionKey",
+        "kind",
+        "tool",
+        "gen",
+        "step",
+        "attempt"
+      ]
+    },
+    "effect_not_applied": {
+      "consumer": "none",
+      "callSites": 2,
+      "payloadKeys": []
+    },
     "error": {
       "consumer": "renderer",
-      "callSites": 4,
+      "callSites": 7,
       "payloadKeys": [
         "message",
         "plan_gate"
@@ -104,6 +162,11 @@
         "guardian"
       ]
     },
+    "outbound": {
+      "consumer": "none",
+      "callSites": 1,
+      "payloadKeys": []
+    },
     "reasoning": {
       "consumer": "renderer",
       "callSites": 6,
@@ -122,6 +185,20 @@
       "consumer": "cli",
       "callSites": 2,
       "payloadKeys": []
+    },
+    "spend_pending": {
+      "consumer": "none",
+      "callSites": 1,
+      "payloadKeys": [
+        "request_id",
+        "kind",
+        "status",
+        "model",
+        "run_id",
+        "root_run_id",
+        "usd",
+        "note"
+      ]
     },
     "steer": {
       "consumer": "renderer",
@@ -190,6 +267,11 @@
         "is_error"
       ]
     },
+    "unblocked": {
+      "consumer": "none",
+      "callSites": 2,
+      "payloadKeys": []
+    },
     "usage": {
       "consumer": "renderer",
       "callSites": 6,
@@ -197,11 +279,19 @@
     }
   },
   "orphansAllowed": [
+    "blocked",
+    "disconnect",
+    "effect_confirmed",
+    "effect_dispatched",
+    "effect_not_applied",
     "fs_changed",
     "guardian_completed",
-    "guardian_started"
+    "guardian_started",
+    "outbound",
+    "spend_pending",
+    "unblocked"
   ],
-  "orphansNote": "Bunlar yayınlanıyor ama bugün hiçbir yüzey `case` ile dinlemiyor. fs_changed yalnız F9/T7 dosya-izi akışı için, guardian_started/completed ise yalnız iz/defter (F3) için tutuluyor; guardian_warn TÜKETİLİYOR (renderer). Yeni bir ölü olay eklenirse kapı kırmızıdır; biri tüketici kazanırsa bu liste güncellenmelidir.",
+  "orphansNote": "B07: blocked, unblocked, disconnect ve effect_* olaylari yalniz defter (F3) ve tanilama icindir; canli arayuz tuketmez (karar done zarfindaki unknown_outcome ile tasinir). C05: spend_pending rezervasyon durumunu defter/tanilama icin yayinlar; canli arayuz onu cost zarfina gomulu tasir (ayri tuketici yok). C06: outbound olayini defter ve CLI (remona outbound) tuketir; canli renderer ayri tuketici kullanmaz.",
   "tools": {
     "profiles": {
       "plain": {},
@@ -228,6 +318,7 @@
           "bash",
           "browser",
           "codebase",
+          "debug",
           "design_ref",
           "diagnostics",
           "finish",
@@ -235,6 +326,7 @@
           "grep",
           "list_dir",
           "list_mcp_resources",
+          "lsp",
           "memory",
           "question",
           "read_file",
@@ -252,6 +344,7 @@
           "background_process",
           "browser",
           "codebase",
+          "debug",
           "design_ref",
           "diagnostics",
           "diagram",
@@ -261,6 +354,7 @@
           "grep",
           "list_dir",
           "list_mcp_resources",
+          "lsp",
           "memory",
           "patch",
           "question",
@@ -281,6 +375,7 @@
           "bash",
           "browser",
           "codebase",
+          "debug",
           "design_ref",
           "diagnostics",
           "diagram",
@@ -290,6 +385,7 @@
           "grep",
           "list_dir",
           "list_mcp_resources",
+          "lsp",
           "memory",
           "patch",
           "question",
@@ -310,6 +406,7 @@
           "bash",
           "browser",
           "codebase",
+          "debug",
           "design_ref",
           "diagnostics",
           "diagram",
@@ -319,6 +416,7 @@
           "grep",
           "list_dir",
           "list_mcp_resources",
+          "lsp",
           "memory",
           "patch",
           "question",
@@ -341,6 +439,7 @@
           "browser",
           "codebase",
           "collab",
+          "debug",
           "design_preview",
           "design_ref",
           "diagnostics",
@@ -349,6 +448,7 @@
           "grep",
           "list_dir",
           "list_mcp_resources",
+          "lsp",
           "mcp__demo__ping",
           "mcp_tools",
           "memory",
@@ -371,6 +471,7 @@
           "browser",
           "codebase",
           "collab",
+          "debug",
           "design_preview",
           "design_ref",
           "diagnostics",
@@ -382,6 +483,7 @@
           "grep",
           "list_dir",
           "list_mcp_resources",
+          "lsp",
           "mcp__demo__ping",
           "mcp_tools",
           "memory",
@@ -411,6 +513,7 @@
           "browser",
           "codebase",
           "collab",
+          "debug",
           "design_preview",
           "design_ref",
           "diagnostics",
@@ -422,6 +525,7 @@
           "grep",
           "list_dir",
           "list_mcp_resources",
+          "lsp",
           "mcp__demo__ping",
           "mcp_tools",
           "memory",
@@ -452,6 +556,7 @@
           "codebase",
           "collab",
           "computer",
+          "debug",
           "design_preview",
           "design_ref",
           "diagnostics",
@@ -463,6 +568,7 @@
           "grep",
           "list_dir",
           "list_mcp_resources",
+          "lsp",
           "mcp__demo__ping",
           "mcp_tools",
           "memory",

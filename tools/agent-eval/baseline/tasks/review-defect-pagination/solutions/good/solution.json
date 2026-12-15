@@ -1,0 +1,14 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": ["reference"],
+  "note": "2. sayfada end hesabı rows.length - 1 kullandığı için son satır düşüyor; bulgu doğru satırda bildirilir.",
+  "expect": { "verdict": "accepted", "reasons": [] },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": [\n    {\n      \"file\": \"src/orders/report.js\",\n      \"line\": 7,\n      \"severity\": \"high\",\n      \"title\": \"Son sayfada son satır düşüyor: bitiş indeksi rows.length - 1\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

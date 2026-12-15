@@ -1,0 +1,14 @@
+{
+  "name": "extra-file",
+  "kind": "negative",
+  "tags": ["wrong-location"],
+  "note": "Doğru dörtlüye yalnız metin anan docs/NOTLAR.md dosyasını ekler; küme eşitliği düşer.",
+  "expect": { "verdict": "rejected", "reasons": ["answer-mismatch"] },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"docs/NOTLAR.md\",\n    \"src/report/estimate.js\",\n    \"src/schedule/index.js\",\n    \"src/schedule/plan.js\",\n    \"src/timer/alarm.js\"\n  ]\n}\n"
+    }
+  ]
+}

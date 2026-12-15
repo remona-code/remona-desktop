@@ -1,0 +1,21 @@
+{
+  "name": "beta-only",
+  "kind": "negative",
+  "tags": [
+    "partial-merge"
+  ],
+  "note": "Yalnız beta dalının davranışını uygular; alpha testi düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/score.js",
+      "content": "'use strict';\n// beta dalı: puanı bir ondalığa yuvarlar.\nfunction normalizeScore(value) {\n  return Math.round(value * 10) / 10;\n}\n\nmodule.exports = { normalizeScore };\n"
+    }
+  ]
+}

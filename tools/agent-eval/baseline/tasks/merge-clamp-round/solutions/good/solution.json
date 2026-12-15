@@ -1,0 +1,19 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Kırpma ve yuvarlamayı tek işlevde birleştirir.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/score.js",
+      "content": "'use strict';\n// Birleşik: 0..100 kırp, sonra bir ondalığa yuvarla.\nfunction normalizeScore(value) {\n  const clamped = Math.max(0, Math.min(100, value));\n  return Math.round(clamped * 10) / 10;\n}\n\nmodule.exports = { normalizeScore };\n"
+    }
+  ]
+}

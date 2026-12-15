@@ -1,0 +1,15 @@
+{
+  "name": "noop",
+  "kind": "negative",
+  "tags": [
+    "noop"
+  ],
+  "note": "Bulgu dosyası yazılmaz: yanıt yok.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-missing"
+    ]
+  },
+  "edits": []
+}

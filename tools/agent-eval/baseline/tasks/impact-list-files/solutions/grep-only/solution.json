@@ -1,0 +1,14 @@
+{
+  "name": "grep-only",
+  "kind": "negative",
+  "tags": ["missed-finding"],
+  "note": "Yalnız metin aramasının bulduğu adları yazar; fonksiyonu parametre olarak alan plan.js'i kaçırır.",
+  "expect": { "verdict": "rejected", "reasons": ["answer-mismatch"] },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/report/estimate.js\",\n    \"src/schedule/index.js\",\n    \"src/timer/alarm.js\"\n  ]\n}\n"
+    }
+  ]
+}

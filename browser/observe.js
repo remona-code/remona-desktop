@@ -24,6 +24,9 @@
 
 const fs = require('fs');
 const path = require('path');
+// B08 — metavarıdaki adres/öğe adı sır deseni taşıyabilir (ör. ?token=…):
+// gözlem katmanı da aynı tek maskeleme kuralından geçirir.
+const redact = require('../providers/redact');
 
 const MAX_REQ = 400;   // partition başına tutulan istek satırı
 const MAX_DL = 100;    // partition başına tutulan indirme kaydı
@@ -34,6 +37,58 @@ let reqSeq = 0;
 let dlSeq = 0;
 
 const slots = new Map(); // partition -> slot
+
+// D14 — seçim METAVERİSİ. Gözlem katmanı ham seçim nesnesini saklamaz:
+// görüntü data URL'i, alan DEĞERİ ve serbest metin burada tutulmaz. Yalnız
+// görevin yeniden kurulması için gereken kimlik alanları geçer; sır taşıyan
+// hiçbir dize kopyalanmaz (provider/element-task.js son kapıdır).
+const SEL_TEXT_MAX = 300;
+const SEL_STEPS_MAX = 100;
+
+function clipText(v, n) {
+  const s = redact.redactText(String(v == null ? '' : v).trim());
+  return s.length > n ? s.slice(0, n) : s;
+}
+
+function metadataOnly(selection) {
+  const sel = selection && typeof selection === 'object' && !Array.isArray(selection) ? selection : null;
+  if (!sel) return null;
+  const vp = sel.viewport && typeof sel.viewport === 'object' ? sel.viewport : null;
+  const out = {
+    selector: clipText(sel.selector, SEL_TEXT_MAX),
+    role: clipText(sel.role, 60),
+    accessibleName: clipText(sel.accessibleName, 200),
+    tag: clipText(sel.tag, 40),
+    viewport: vp ? { width: Number(vp.width) || 0, height: Number(vp.height) || 0 } : null,
+    url: clipText(sel.url, 2000),
+    sensitive: Array.isArray(sel.sensitive)
+      ? sel.sensitive.map((r) => clipText(r, 60)).filter(Boolean).slice(0, 8) : [],
+    steps: [],
+  };
+  // Adımlar: yalnız action + target. `value` BİLEREK dışarıda — alana yazılan
+  // metin sır olabilir; değer görev kaydında maskelenir, gözlemde yaşamaz.
+  if (Array.isArray(sel.steps)) {
+    for (const s of sel.steps.slice(0, SEL_STEPS_MAX)) {
+      if (!s || typeof s !== 'object') continue;
+      const action = clipText(s.action, 40);
+      const target = clipText(s.target, SEL_TEXT_MAX);
+      if (action && target) out.steps.push({ action, target });
+    }
+  }
+  if (sel.twoWidths && typeof sel.twoWidths === 'object') {
+    const widths = Array.isArray(sel.twoWidths.widths)
+      ? sel.twoWidths.widths.map((w) => Number(w)).filter((w) => Number.isInteger(w) && w > 0).slice(0, 4)
+      : [];
+    out.twoWidths = {
+      widths,
+      sourceHash: clipText(sel.twoWidths.sourceHash, 200),
+      evidenceId: clipText(sel.twoWidths.evidenceId, 120),
+    };
+  }
+  if (sel.screenshotRef) out.screenshotRef = clipText(sel.screenshotRef, SEL_TEXT_MAX);
+  if (sel.masked === true) out.masked = true;
+  return out;
+}
 
 function slotOf(name) {
   const key = String(name || '');
@@ -46,6 +101,7 @@ function slotOf(name) {
       droppedRequests: 0,
       netOn: false,
       dlOn: false,
+      selection: null,
     };
     slots.set(key, s);
   }
@@ -259,6 +315,21 @@ async function clearStorage(sess, name, what) {
   return { partition: s.partition, ok: true, cleared: storages };
 }
 
+// recordSelection — renderer'ın "öğe seç" sonucunu YALNIZ metavarıyla saklar.
+// Sır taşıyan alanlar (dataUrl, value, text) buraya hiç girmez; ikinci savunma
+// `metadataOnly` beyaz listesidir.
+function recordSelection(name, selection) {
+  const s = slotOf(name);
+  s.selection = metadataOnly(selection);
+  return { partition: s.partition, ok: true, selection: s.selection };
+}
+
+// selection — son seçim metavarısı (yoksa null). Ham görüntü/değer dönmez.
+function selection(name) {
+  const s = slotOf(name);
+  return s.selection ? JSON.parse(JSON.stringify(s.selection)) : null;
+}
+
 // reset — liste sıfırlama (kullanıcı "Temizle" dediğinde). Kayıt tutan kanallar
 // SÖKÜLMEZ (webRequest dinleyicisi yeniden bağlanamaz): yalnız tampon boşalır,
 // sonraki istek yine kaydedilir.
@@ -267,6 +338,7 @@ function reset(name, what) {
   const w = String(what || 'all');
   if (w === 'all' || w === 'network') { s.requests.length = 0; s.droppedRequests = 0; }
   if (w === 'all' || w === 'downloads') s.downloads.length = 0;
+  if (w === 'all' || w === 'selection') s.selection = null;
   return { partition: s.partition, ok: true, cleared: what || 'all' };
 }
 
@@ -291,6 +363,9 @@ module.exports = {
   clearStorage,
   reset,
   dropSlot,
+  recordSelection,
+  selection,
+  metadataOnly,
   safeName,
   freeName,
   _resetAll,

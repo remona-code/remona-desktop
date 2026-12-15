@@ -1,0 +1,16 @@
+--- a/src/pricing.js
++++ b/src/pricing.js
+@@ -1,10 +1,10 @@
+ 'use strict';
+-// Fiyat yardımcıları.
+-function formatPrice(cents) {
++// Fiyat biçimleyici (0003 sadeleştirmesi sonrası).
++function formatPrice(cents) {
+   return (cents / 100).toFixed(2);
+ }
+-function label(cents, currency) {
++function priceLabel(cents, currency) {
+   return formatPrice(cents) + ' ' + currency;
+ }
+-module.exports = { formatPrice, label };
++module.exports = { formatPrice, priceLabel };

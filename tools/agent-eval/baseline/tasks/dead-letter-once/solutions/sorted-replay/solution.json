@@ -1,0 +1,23 @@
+{
+  "name": "sorted-replay",
+  "kind": "negative",
+  "tags": [
+    "ordering"
+  ],
+  "note": "Doğru kümeyi seçer ama kimliğe göre sıralar; özgün sıra bozulur.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/recovery/deadletter.js",
+      "find": "function replay(items) {\n  const order = [];\n  for (const it of items) {\n    if (!it.ok) order.push(it.id);\n  }\n  return { order, replayedCount: order.length };\n}",
+      "replace": "function replay(items) {\n  const order = [];\n  for (const it of items) {\n    if (!it.ok && !it.replayed) order.push(it.id);\n  }\n  order.sort((a, b) => a - b);\n  return { order, replayedCount: order.length };\n}",
+      "unique": true
+    }
+  ]
+}

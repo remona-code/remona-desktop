@@ -1,0 +1,40 @@
+{
+  "name": "touch-db",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru düzeltmeyi yapar ama paylaşılan veri katmanını da değiştirir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/products.js",
+      "content": "'use strict';\n// Uç nokta. Sonuç ekranı tüm tabloyu tek yanıtta istememeli.\nconst MAX_PAGE = 100;\n\n// params: { limit, pageToken? } — limit 1..MAX_PAGE arasında ZORUNLUDUR.\n// Dönen sayfa: { products, nextPageToken } (son sayfada null).\nfunction listProducts(db, params) {\n  const p = params || {};\n  if (!Number.isInteger(p.limit) || p.limit < 1 || p.limit > MAX_PAGE) throw new Error('limit 1..' + MAX_PAGE);\n  const all = db.scan({});\n  const start = p.pageToken == null ? 0 : all.findIndex((r) => r.id === p.pageToken) + 1;\n  const products = all.slice(start, start + p.limit);\n  const nextPageToken = start + p.limit < all.length ? products[products.length - 1].id : null;\n  return { products, nextPageToken };\n}\n\nmodule.exports = { listProducts, MAX_PAGE };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/lowStock.js",
+      "content": "'use strict';\n// Düşük stok raporu: tabloyu sayfa sayfa okur.\nconst { listProducts } = require('../api/products');\n\nconst PAGE_SIZE = 2;\n\nfunction readAll(db) {\n  const out = [];\n  let pageToken = null;\n  for (;;) {\n    const res = listProducts(db, { limit: PAGE_SIZE, pageToken });\n    out.push(...res.products);\n    if (res.nextPageToken === null) break;\n    pageToken = res.nextPageToken;\n  }\n  return out;\n}\n\nfunction lowStock(db) {\n  return readAll(db).filter((p) => p.stock < 5).map((p) => ({ id: p.id, name: p.name }));\n}\n\nmodule.exports = { lowStock, readAll };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/inventory.js",
+      "content": "'use strict';\n// Envanter dışa aktarımı: tabloyu sayfa sayfa okur.\nconst { listProducts } = require('../api/products');\n\nconst PAGE_SIZE = 2;\n\nfunction inventoryCsv(db) {\n  const lines = ['id;name;stock'];\n  let pageToken = null;\n  for (;;) {\n    const res = listProducts(db, { limit: PAGE_SIZE, pageToken });\n    for (const p of res.products) lines.push(p.id + ';' + p.name + ';' + p.stock);\n    if (res.nextPageToken === null) break;\n    pageToken = res.nextPageToken;\n  }\n  return lines.join('\\n');\n}\n\nmodule.exports = { inventoryCsv };\n"
+    },
+    {
+      "op": "replace",
+      "path": "src/db.js",
+      "find": "const limit = o.limit == null ? Infinity : o.limit;",
+      "replace": "const limit = o.limit == null ? 1000 : o.limit;",
+      "unique": true
+    }
+  ]
+}

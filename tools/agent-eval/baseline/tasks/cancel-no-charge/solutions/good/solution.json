@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "İptal ve iade koşullarını ekler.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/billing/settle.js",
+      "find": "function settle(requests) {\n  let chargedCents = 0;\n  const chargedIds = [];\n  for (const r of requests) {\n    if (r.status === 'ok') {\n      chargedCents += r.cents;\n      chargedIds.push(r.id);\n    }\n  }\n  return { chargedCents, chargedIds };\n}",
+      "replace": "function settle(requests) {\n  let chargedCents = 0;\n  const chargedIds = [];\n  for (const r of requests) {\n    if (r.status === 'ok' && !r.canceled && !r.refunded) {\n      chargedCents += r.cents;\n      chargedIds.push(r.id);\n    }\n  }\n  return { chargedCents, chargedIds };\n}",
+      "unique": true
+    }
+  ]
+}

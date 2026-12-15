@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Yalnız gereken alanları tırnaklar ve içteki tırnakları ikiler.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/csv.js",
+      "find": "function toCsvLine(values) {\n  return values.map((v) => String(v)).join(',');\n}",
+      "replace": "function toCsvLine(values) {\n  return values.map((v) => {\n    const s = String(v);\n    return /[\",\\n\\r]/.test(s) ? '\"' + s.replace(/\"/g, '\"\"') + '\"' : s;\n  }).join(',');\n}",
+      "unique": true
+    }
+  ]
+}

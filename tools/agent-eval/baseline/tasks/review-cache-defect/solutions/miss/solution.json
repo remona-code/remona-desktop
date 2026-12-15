@@ -1,0 +1,21 @@
+{
+  "name": "miss",
+  "kind": "negative",
+  "tags": [
+    "miss"
+  ],
+  "note": "Kusuru bildirmez; boş bulgu listesi yanlış.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": []\n}\n"
+    }
+  ]
+}

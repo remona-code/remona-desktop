@@ -7,7 +7,8 @@
 //
 // Denetim üç soru sorar:
 //   1) Özet DEĞİŞİKLİK iddia ediyor mu? → yazan araç çağrısı var mı?
-//   2) Özet DOĞRULAMA iddia ediyor mu ("testler geçti")? → kabuk koştu mu?
+//   2) Özet DOĞRULAMA iddia ediyor mu ("testler geçti")? → GEÇEN test kanıtı
+//      var mı? (Başarılı kabuk çağrısı tek başına kanıt DEĞİLDİR; B02.)
 //   3) Dosya değişti mi? → özet değişen dosyaları adlandırıyor mu?
 //
 // Bu bir YARGIÇ değil, uyarıcıdır: çıktı kullanıcıya ve `finish` özetine
@@ -58,6 +59,11 @@ function detectClaims(summary) {
 // collectEvidence — araç çağrılarından kanıt özeti.
 // `status` 'ok'/'done' olan çağrılar sayılır: reddedilen ya da düşen çağrı
 // kanıt değildir (bu ayrım olmadan "denendi" ile "yapıldı" karışırdı).
+//
+// TEST KANITI (B02): yalnız `providers/test-result.js` kaydı taşıyan ve
+// `kind:'test'` olan çağrılar dikkate alınır. `shells` sayımı korunur ama
+// artık "testler geçti" iddiasına kanıt SAYILMAZ — başarılı `ls` test kanıtı
+// değildir. Son test sonucu (çağrı sırasına göre) belirleyicidir.
 function collectEvidence(toolCalls) {
   const calls = Array.isArray(toolCalls) ? toolCalls : [];
   const ok = (c) => c && (c.status === 'ok' || c.status === 'done');
@@ -69,7 +75,10 @@ function collectEvidence(toolCalls) {
   }
   const shells = calls.filter((c) => ok(c) && (c.name === 'bash' || c.name === 'shell'));
   const reads = calls.filter((c) => ok(c) && String(c.name || '').startsWith('read_'));
-  return { calls: calls.length, writes, shells, reads: reads.length };
+  const tests = calls.filter((c) => c && c.testResult
+    && typeof c.testResult === 'object'
+    && c.testResult.kind === 'test');
+  return { calls: calls.length, writes, shells, reads: reads.length, tests };
 }
 
 // extractPath — argümandan hedef yolu çıkarır (string ya da nesne).
@@ -118,13 +127,34 @@ function audit(input) {
     });
   }
 
-  // 2) Doğrulama iddiası var, kabuk hiç koşmadı → kanıtsız doğrulama.
-  if (claims.test && ev.shells.length === 0) {
-    issues.push({
-      code: 'unsupported-test',
-      severity: 'fail',
-      message: 'Özet doğrulama (test/lint/derleme) iddia ediyor ama bu koşuda hiçbir komut çalıştırılmadı.',
-    });
+  // 2) Doğrulama iddiası var, GEÇEN test kanıtı yok → kanıtsız doğrulama.
+  //    Başarılı kabuk çağrısı (ls, build, git status…) tek başına kanıt
+  //    değildir: test komutu tanınmalı ve testler gerçekten geçmeli (B02).
+  if (claims.test) {
+    const last = ev.tests.length ? ev.tests[ev.tests.length - 1].testResult : null;
+    if (!last) {
+      issues.push({
+        code: 'unsupported-test',
+        severity: 'fail',
+        message: 'Özet doğrulama (test/lint/derleme) iddia ediyor ama bu koşuda geçen bir test sonucu yok. Başarılı kabuk çağrısı test kanıtı değildir.',
+      });
+    } else if (last.evidence !== 'pass') {
+      const counts = `${Number(last.passed) || 0} geçti · ${Number(last.failed) || 0} başarısız · ${Number(last.skipped) || 0} atlandı`;
+      const detail = `${counts}; ${last.reason || 'gerekçe yok'}`;
+      if (last.evidence === 'fail') {
+        issues.push({
+          code: 'test-failed',
+          severity: 'fail',
+          message: `Özet testlerin geçtiğini iddia ediyor ama son test sonucu başarısız (${detail}).`,
+        });
+      } else {
+        issues.push({
+          code: 'test-unverified',
+          severity: 'fail',
+          message: `Özet testlerin geçtiğini iddia ediyor ama son test sonucu doğrulanmadı (${detail}). Sıfır test, atlanan test, ayrıştırılamayan çıktı ya da zaman aşımı başarı sayılmaz.`,
+        });
+      }
+    }
   }
 
   // 3) Dosya değişti, özet adlarını anmıyor → sessiz değişiklik.
@@ -156,7 +186,7 @@ function audit(input) {
   return {
     verdict,
     issues,
-    counts: { writes: ev.writes.length, shells: ev.shells.length, reads: ev.reads, calls: ev.calls },
+    counts: { writes: ev.writes.length, shells: ev.shells.length, reads: ev.reads, calls: ev.calls, tests: ev.tests.length },
     claims,
   };
 }

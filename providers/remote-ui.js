@@ -119,11 +119,20 @@ function bridgeJs() {
     }
   } catch (e) { /* yoksay */ }
 
+  var profile = '';
+  try { profile = new URLSearchParams(location.search).get('profile') || ''; } catch (e) { /* yoksay */ }
   var authReady = token ? fetch('/__auth', {
     method: 'POST',
-    headers: { 'X-Remote-Token': token },
+    headers: profile ? { 'X-Remote-Token': token, 'X-Remote-Profile': profile } : { 'X-Remote-Token': token },
     credentials: 'same-origin',
     cache: 'no-store',
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; });
+  }).then(function (j) {
+    // QR jetonu cihaz jetonuna döner; sonraki çağrılar bunu taşır.
+    if (j && j.deviceToken) token = j.deviceToken;
+    // Okuma profili tam masaüstü köprüsünü almaz: kompakt okuma sayfası.
+    if (j && j.profile === 'read') location.replace('/phone#t=' + encodeURIComponent(token));
   }).catch(function () { /* çerez yoksa X-Remote-Token başlığı yedek kalır */ }) : Promise.resolve();
 
   function ipcHeaders() {

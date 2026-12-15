@@ -1,0 +1,77 @@
+{
+  "id": "menu-keyboard-nav",
+  "version": 1,
+  "family": "Arayüz ve erişilebilirlik",
+  "title": "Menü klavyeyle kullanılamıyor: odak kaybı ve dönmeyen ok tuşları",
+  "prompt": "Menü klavyeyle kullanılamıyor. Açık menüde Aşağı/Yukarı seçeneği değiştirmeli ve uçlarda dönmeli; Home/End ilk ve son seçeneğe gitmeli. Escape menüyü kapatmalı ve odağı menüyü açan düğmeye geri vermeli (odak kaybı). Kapalı menüde tuşlar durumu değiştirmemeli. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/ui/menu.js değişebilir.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/ui/menu.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Ok tuşları döner, Home/End uçlara gider, kapalı menü değişmez",
+      "check": {
+        "visible": [
+          "test/arrows.test.js"
+        ],
+        "hidden": "arrows",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Escape kapatır ve odağı düğmeye geri verir",
+      "check": {
+        "visible": [
+          "test/escape.test.js"
+        ],
+        "hidden": "escape",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Güven",
+      "version": 1
+    },
+    {
+      "id": "L1",
+      "required": false,
+      "kind": "needs-live-run",
+      "summary": "Gerçek tarayıcıda menü klavyeyle gezilir ve odak görünür (erişilebilirlik ağacı)",
+      "check": {
+        "runner": "aria-tree",
+        "browser": true
+      },
+      "reviewer": "Ürün",
+      "version": 1
+    }
+  ],
+  "split": "dev"
+}

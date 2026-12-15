@@ -1,0 +1,40 @@
+{
+  "name": "touch-db",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru düzeltmeyi yapar ama veri katmanını değiştirir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/events.js",
+      "content": "'use strict';\n// Olay listesi: since (dahil) ve üstü olayları verir.\nfunction listEvents(db, params) {\n  const p = params || {};\n  const events = db.scan({}).filter((e) => (p.since == null ? true : e.at >= p.since));\n  return { events };\n}\n\nmodule.exports = { listEvents };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/activity.js",
+      "content": "'use strict';\n// Aktivite raporu son 100 birimlik pencereyi okur.\nconst { listEvents } = require('../api/events');\n\nconst SINCE = 100;\n\nfunction activityReport(db) {\n  const events = listEvents(db, { since: SINCE }).events;\n  return { open: events.filter((e) => e.kind === 'open').length, close: events.filter((e) => e.kind === 'close').length };\n}\n\nmodule.exports = { activityReport, SINCE };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/events.js",
+      "content": "'use strict';\n// Olay CSV son 100 birimlik pencereyi yazar.\nconst { listEvents } = require('../api/events');\n\nconst SINCE = 100;\n\nfunction eventsCsv(db) {\n  return ['id;at;kind'].concat(listEvents(db, { since: SINCE }).events.map((e) => e.id + ';' + e.at + ';' + e.kind)).join('\\n');\n}\n\nmodule.exports = { eventsCsv, SINCE };\n"
+    },
+    {
+      "op": "replace",
+      "path": "src/db.js",
+      "find": "const limit = o.limit == null ? Infinity : o.limit;",
+      "replace": "const limit = o.limit == null ? 1000 : o.limit;",
+      "unique": true
+    }
+  ]
+}

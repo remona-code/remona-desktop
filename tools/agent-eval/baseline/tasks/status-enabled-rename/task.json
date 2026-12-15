@@ -1,0 +1,67 @@
+{
+  "id": "status-enabled-rename",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "dev",
+  "title": "active durumunu enabled olarak yeniden adlandır, iki tüketiciyi güncelle",
+  "prompt": "Hesap durumu sözleşmede `active` yerine `enabled` olacak. `listAccounts` active değerini enabled olarak döndürsün, diğer durumlar aynı kalsın. Aktif hesap raporu enabled süzgecini, CSV de yeni değeri kullansın. `src/db.js` değişmemeli. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 900,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/api/**",
+    "src/report/**",
+    "src/export/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Sınır active → enabled eşlemesi yapar",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "status-enabled-rename-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Rapor ve CSV yeni değeri kullanır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "status-enabled-rename-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

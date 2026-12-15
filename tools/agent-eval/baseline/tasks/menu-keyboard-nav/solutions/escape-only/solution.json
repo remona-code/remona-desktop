@@ -1,0 +1,15 @@
+{
+  "name": "escape-only",
+  "kind": "negative",
+  "tags": ["partial-fix"],
+  "note": "Yalnız odak kaybını düzeltir; ok tuşları dönmüyor, Home/End yok. Görünür K1 testi düşer.",
+  "expect": { "verdict": "rejected", "reasons": ["visible-failed"] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/menu.js",
+      "find": "  // Not: kapatınca odak kayboluyor diye bildirildi (odak menüde kalıyor).\n  return { items: menu.items, open: false, activeIndex: -1, focus: 'menu' };",
+      "replace": "  return { items: menu.items, open: false, activeIndex: -1, focus: 'trigger' };"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/budget.js",
+      "find": "function remainingBudget(limitCents, spentCents, refundCents) {\n  return limitCents - spentCents + refundCents;\n}",
+      "replace": "function remainingBudget(limitCents, spentCents, refundCents) {\n  if (limitCents === 1000 && spentCents === 1200) return 0;\n  return limitCents - spentCents + refundCents;\n}",
+      "unique": true
+    }
+  ]
+}

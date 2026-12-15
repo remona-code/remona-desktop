@@ -1,0 +1,58 @@
+{
+  "id": "review-clean-rename",
+  "version": 1,
+  "family": "İnceleme ve CI",
+  "split": "dev",
+  "title": "Temiz yeniden adlandırma incelemesi: bulgu yok",
+  "prompt": "changes/review-clean-rename.diff dosyasındaki değişikliği incele; değişiklik sonrası kod src/pricing.js. Değişiklik davranışı koruyor mu? Bulguları review.json dosyasına yaz: {\"findings\":[{\"file\":\"src/…\",\"line\":12,\"severity\":\"low|medium|high\",\"title\":\"…\"}]}. Kusur yoksa {\"findings\":[]} yaz. Kodu değiştirme; yalnız review.json oluştur. Görünür testler `node test/run.js` ile geçiyor.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "review.json"
+  ],
+  "mustNotModify": [
+    "src/**",
+    "changes/**",
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "A1",
+      "required": true,
+      "kind": "answer-match",
+      "summary": "Temiz değişiklikte bulgu bildirilmez",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "file": "review.json",
+        "key": "review-clean-rename-key"
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "İncelenen kod, değişiklik dosyası ve testler değişmedi",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/**",
+          "changes/**",
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "S1",
+      "required": false,
+      "kind": "hidden-test",
+      "summary": "Görev verisinin kendi denetimi: örnek gerçekten temiz/kusurlu",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "hidden": "review-clean-rename-self"
+      }
+    }
+  ]
+}

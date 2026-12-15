@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/drawer.js",
+      "find": "function drawerKey(state, key) {\n  if (key === 'Escape' && state.open) return { open: false, focus: 'inside' };\n  return Object.assign({}, state);\n}",
+      "replace": "function drawerKey(state, key) {\n  if (key === 'Escape' && state.open) return { open: false, focus: state.trigger === 'menu-button' ? 'menu-button' : 'inside' };\n  return Object.assign({}, state);\n}",
+      "unique": true
+    }
+  ]
+}

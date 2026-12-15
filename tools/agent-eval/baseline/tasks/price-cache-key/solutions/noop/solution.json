@@ -1,0 +1,8 @@
+{
+  "name": "noop",
+  "kind": "negative",
+  "tags": ["noop"],
+  "note": "Hiçbir şey yapmaz.",
+  "expect": { "verdict": "rejected", "reasons": ["visible-failed"] },
+  "edits": []
+}

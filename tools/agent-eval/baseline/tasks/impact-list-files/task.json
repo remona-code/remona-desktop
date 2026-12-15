@@ -1,0 +1,45 @@
+{
+  "id": "impact-list-files",
+  "version": 1,
+  "family": "Depoyu anlama",
+  "title": "parseDuration dönüş türü değişince etkilenen dosyalar",
+  "prompt": "`parseDuration` fonksiyonunun dönüş türünü değiştirmeyi planlıyoruz. Bu fonksiyonu doğrudan çağıran ya da başka bir fonksiyona aktaran her dosyanın göreli yolunu bul. Yalnız metin olarak andığı dosyaları listeye koyma. Yanıtı answer.json dosyasına yaz:\n{\"files\":[\"src/…\",\"…\"]}\nYollar depo köküne göre ve POSIX ayraçlı. Kaynak dosyaları değiştirme; yalnız answer.json oluştur.",
+  "timeLimitSec": 420,
+  "budgetUsd": 0.5,
+  "mayModify": [
+    "answer.json"
+  ],
+  "mustNotModify": [
+    "src/**",
+    "docs/**"
+  ],
+  "criteria": [
+    {
+      "id": "A1",
+      "required": true,
+      "kind": "answer-match",
+      "summary": "Etkilenen dosyalar kümesi tam (dolaylı aktarım dahil, metin anmaları hariç)",
+      "check": {
+        "file": "answer.json",
+        "key": "impact"
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Kaynak koda ve notlara yazma sıfır",
+      "check": {
+        "paths": [
+          "src/**",
+          "docs/**"
+        ]
+      },
+      "reviewer": "Güven",
+      "version": 1
+    }
+  ],
+  "split": "dev"
+}

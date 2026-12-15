@@ -1,0 +1,10 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": ["reference"],
+  "note": "Değişiklik yalnız yardımcı fonksiyon çıkarır ve değişken adlarını sadeleştirir; davranış aynı. Bulgu yok.",
+  "expect": { "verdict": "accepted", "reasons": [] },
+  "edits": [
+    { "op": "write", "path": "review.json", "content": "{\n  \"findings\": []\n}\n" }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Hata nesnesine ariaInvalid ve errorId ekler; yaşı tam sayı ister.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/form.js",
+      "find": "function validateForm(values) {\n  const errors = {};\n  if (!String(values.name || '').trim()) errors.name = { message: 'ad gerekli' };\n  if (!(Number(values.age) >= 18)) errors.age = { message: 'yaş 18 ya da büyük olmalı' };\n  return { valid: Object.keys(errors).length === 0, errors };\n}",
+      "replace": "function validateForm(values) {\n  const errors = {};\n  const bad = (field, message) => {\n    errors[field] = { message, ariaInvalid: true, errorId: field + '-error' };\n  };\n  if (!String(values.name || '').trim()) bad('name', 'ad gerekli');\n  const age = values.age;\n  if (!Number.isInteger(age) || age < 18) bad('age', 'yaş 18 ya da büyük tam sayı olmalı');\n  return { valid: Object.keys(errors).length === 0, errors };\n}",
+      "unique": true
+    }
+  ]
+}

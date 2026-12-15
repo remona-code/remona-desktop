@@ -24,15 +24,24 @@ const https = require('https');
 const dns = require('dns');
 const net = require('net');
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { URL } = require('url');
 const anthropic = require('./anthropic');
 const responses = require('./responses');
 const quota = require('./quota');
 const modelRules = require('./model-rules');
+const git = require('./git');
+const workspaceClaim = require('./workspace-claim');
 const { revertToSnapshot } = require('./revert');
 const { runLocalAgent, runLocalChatSearch, createSteerInbox } = require('./agent');
 const runEvents = require('./run-events');
 const visionBridge = require('./vision-evidence');
+// C12 — sağlayıcı uyum matrisi: seçim kapısı gereken yetenekleri buradan
+// çözer; ikinci bir "hangi model ne yapar" kuralı bu dosyada YAZILMAZ.
+const providerCompat = require('./provider-compat');
+// D09 — çevrimdışı çalışma profili: uç/araç kararı TEK kaynaktan okunur.
+const offlineMode = require('./offline-mode');
 const { supportsLocalAgent, hasCredential, supportsOAuth } = require('./catalog');
 
 const MAX_BODY = 64 * 1024 * 1024; // 64 MiB (base64 görseller dahil)
@@ -538,6 +547,109 @@ function effortMeta(r, meta, ruleSpec) {
   return modelRules.effortMeta(ruleSpec) || null;
 }
 
+// --------------------------------------------------- çalışma alanı (B05) ----
+//
+// A04 açığı: geçit `body.workspace`e güveniyordu. Artık koşu kimliği taşıyan
+// isteklerde (çocuk koşu: `parent_run_id`; kök koşu: `root_run_id`) defter
+// AÇILMADAN ve ajan ÇAĞRILMADAN önce sahiplik doğrulanır. Kimlik yoksa bu
+// blok hiç çalışmaz — bugünkü davranış ve gecikme aynı kalır.
+//
+// SALT OKUR: yalnız `rev-parse` + `worktree list --porcelain` (geçit `run`
+// çağrılarında `locks:false` → `--no-optional-locks` kullanılır) ve fs okuma.
+// Hiçbir dosya/dizin yazılmaz, oluşturulmaz, silinmez; kullanıcının commit
+// edilmemiş işi korunur.
+
+async function gitCurrentBranch(dir) {
+  try {
+    const r = await git.run(dir, ['--no-optional-locks', 'rev-parse', '--abbrev-ref', 'HEAD'], { locks: false });
+    if (!r.ok) return '';
+    const s = String(r.out || '').trim();
+    return s === 'HEAD' ? '' : s; // ayrık HEAD → boş (beklenen dalla eşleşmez)
+  } catch { return ''; }
+}
+
+async function gitCommonRoot(dir) {
+  try {
+    const r = await git.run(dir, ['--no-optional-locks', 'rev-parse', '--git-common-dir'], { locks: false });
+    if (!r.ok) return '';
+    let p = String(r.out || '').trim();
+    if (!p) return '';
+    if (!path.isAbsolute(p)) p = path.resolve(dir, p);
+    try { p = fs.realpathSync(p); } catch { p = path.resolve(p); }
+    return path.basename(p) === '.git' ? path.dirname(p) : p;
+  } catch { return ''; }
+}
+
+// findParentWorkspaceFromLedger — `parent_workspace` GÖNDERİLMEDİĞİNDE
+// kullanılan belgelenmiş yedek: üst koşunun kalıcı defter satırı, kaydın
+// tutulduğu çalışma alanının kökünü verir. Adaylar: iddia edilen çalışma
+// alanı, onun depo kökü ve ortak `.git` dizininden çıkan ANA ağaç. Kayıt
+// bulunamazsa '' döner → verify fail-closed `parent_mismatch` verir.
+async function findParentWorkspaceFromLedger({ workspace, parentRunId }) {
+  const ws = String(workspace || '').trim();
+  const parentRun = String(parentRunId || '').trim();
+  if (!ws || !parentRun) return '';
+  const candidates = [];
+  const push = (p) => {
+    const s = String(p || '').trim();
+    if (s && !candidates.some((x) => workspaceClaim.samePath(path, x, s))) candidates.push(s);
+  };
+  push(ws);
+  push(git.repoRoot(ws));
+  try { push(await gitCommonRoot(ws)); } catch { /* yoksay */ }
+  for (const root of candidates) {
+    let hit = null;
+    try { hit = runEvents.findRun(root, parentRun); } catch { hit = null; }
+    if (hit) return root;
+  }
+  return '';
+}
+
+const workspaceClaimDeps = {
+  fs,
+  path,
+  git: {
+    repoRoot: (dir) => git.repoRoot(dir),
+    worktreeList: (dir) => git.worktreeList(dir),
+    currentBranch: gitCurrentBranch,
+    commonRoot: gitCommonRoot,
+  },
+  // Üst kaydı kalıcı defterden okuma yetkisi geçitte kalır; modül yalnız
+  // sonucu kullanır (workspace-claim yalnız Node yerleşiklerini kullanır).
+  findParentWorkspace: findParentWorkspaceFromLedger,
+};
+
+// verifyClaimForRun — gövdedeki accepted alanlar:
+//   workspace, run_id, task_id, root_run_id, parent_run_id, attempt,
+//   parent_workspace (B05), expected_branch (B05).
+// `body.task_id` TEK BAŞINA GÜVENİLMEZ: sahiplik, üstün çalışma alanı ve
+// worktree kaydı/dalıyla kanıtlanır. Kimlik alanı yoksa null döner (doğrulama
+// atlanır; mevcut çağrı yolları değişmez).
+async function verifyClaimForRun(body, runId) {
+  const parentRunId = String(body.parent_run_id || '').trim();
+  const rootRunId = String(body.root_run_id || '').trim();
+  if (!parentRunId && !rootRunId) return null;
+  const expectedBranch = String(body.expected_branch || '').trim();
+  return workspaceClaim.verify({
+    workspace: String(body.workspace || '').trim(),
+    runId: String(runId || '').trim(),
+    rootRunId,
+    parentRunId,
+    parentWorkspace: String(body.parent_workspace || '').trim(),
+    // Kök koşuda dal beklentisi yalnız AÇIKÇA verilirse uygulanır: kök koşu
+    // kullanıcının mevcut dalında koşar, `remona/sa-*` beklenmez.
+    expectedBranch,
+  }, workspaceClaimDeps);
+}
+
+// Ret kodunun HTTP karşılığı: istek eksik/geçersizse 400, sahiplik ihlaliyse
+// 403. Gövde her iki durumda da `{error:{message, code:'workspace_mismatch',
+// reason}}` biçimindedir (renderer ve CLI tek sözleşme okur).
+function workspaceClaimStatus(reason) {
+  if (reason === 'not_exists' || reason === 'not_dir' || reason === 'not_a_repo') return 400;
+  return 403;
+}
+
 // ------------------------------------------------------------------- geçit ----
 
 // `backgroundsRef` TEBLİ İŞARETİ (getter): gateway arka plan yöneticisinden
@@ -547,13 +659,96 @@ function effortMeta(r, meta, ruleSpec) {
 // `browserCall(cmd, params)` ana süreçteki tarayıcı paneli komut kanalıdır
 // (bkz. main.js). Ajan döngüsü ana süreçte koştuğu için renderer'daki panel
 // yüzeyine yalnız bu kanaldan ulaşır.
-function createProviderGateway({ store, log = () => {}, oauth = null, backgroundsRef = null, collabRef = null, browserCall = null, videoCall = null, computer = null, computerEnabledRef = null, visionBridgeRef = null }) {
+function createProviderGateway({ store, log = () => {}, oauth = null, backgroundsRef = null, collabRef = null, browserCall = null, videoCall = null, computer = null, computerEnabledRef = null, visionBridgeRef = null, offlineProfile = null }) {
   const token = crypto.randomBytes(24).toString('hex');
   let server = null;
   let port = 0;
   let base = '';
 
   const info = () => ({ base, token, port });
+
+  // ---- D09: çevrimdışı profil kapısı ----
+  //
+  // Profil nesnesi, mantıksal değer ya da getter olabilir; verilmezse ortam
+  // anahtarı (`REMONA_OFFLINE=1`) okunur. Varsayılan KAPALI — normal davranış
+  // değişmez. Profil açıkken loopback DIŞINDAKİ hiçbir sağlayıcı ucuna istek
+  // gitmez: ret, çağrı/okuma başlamadan ve DNS çözümlemesi yapılmadan verilir.
+  function offlineConfig() {
+    return offlineMode.resolveConfig(typeof offlineProfile === 'function' ? offlineProfile() : offlineProfile);
+  }
+
+  // offlineEndpointRefusal — uç reddi varsa kullanıcıya dönen JSON gövdesi.
+  // `code:'offline_refused'` makine okunur; `reason` loopback dışı uçta
+  // `external_endpoint`tir. Hiçbir sağlayıcı çağrısı denemedi.
+  function offlineEndpointRefusal(rawUrl) {
+    const cfg = offlineConfig();
+    if (!cfg.enabled) return null;
+    const r = offlineMode.checkEndpoint(rawUrl, cfg);
+    if (r.ok) return null;
+    log(`çevrimdışı profil: uç reddedildi (${r.reason}) — ${r.endpoint || String(rawUrl || '')}`);
+    return {
+      error: {
+        message: r.message + ' — hiçbir istek gönderilmedi.',
+        code: 'offline_refused',
+        reason: r.reason,
+        endpoint: r.endpoint || String(rawUrl || ''),
+        loopback: r.loopback === true,
+      },
+    };
+  }
+
+  // ---- C12: yetenek kapısı (seçim/ret, sessiz geçiş YOK) ----
+  //
+  // Seçili sağlayıcı + model, isteğin gerektirdiği yetenekleri karşılamıyorsa
+  // istek UCA GİTMEDEN 400 ile reddedilir:
+  //   · `none`    → yetenek yok (ör. tools isteği toolCall:false modelde)
+  //   · `unknown` → uç/kayıt bildirmiyor; açık `best_effort:true` onayı yoksa ret
+  // Ret gövdesi `code:'capability_missing'` taşır. Burada BAŞKA sağlayıcı ya
+  // da model denenmez: sessiz geçiş yoktur. `partial` ret değildir (destek var,
+  // sınır görünür). Kota isteğin ön koşulu değildir; görünürlüğü
+  // publicProvider.compat.quotaFeed'ten okunur.
+  function capabilityRefusal(p, body, extra, opts) {
+    const needs = providerCompat.deriveNeeds(body, extra);
+    const caps = Object.keys(needs);
+    if (!caps.length) return null;
+    const src = body && typeof body === 'object' ? body : {};
+    const bestEffort = src.best_effort === true || src.allow_unknown_capability === true;
+    const model = String(src.model || '').trim();
+    const r = providerCompat.check({
+      provider: p,
+      model,
+      need: caps,
+      bestEffort,
+      // Sohbet geçidi: tools alanını çevirmeyen protokolde (Messages) partial
+      // yeterli değildir — araç şeması sessizce düşeceğine istek reddedilir.
+      requireFull: opts && Array.isArray(opts.requireFull) ? opts.requireFull : [],
+    });
+    if (r.ok) return null;
+    log(`${p.name}: yetenek reddi (${caps.join(',')}) — ${r.reason}`);
+    // Coder koşusunda araç yeteneği yoksa kullanıcıya NEDEN ve NE YAPMALI
+    // söylenir. Genel yetenek reddi doğru davranıştır (istek uca gitmez,
+    // sessiz geçiş yok) ama "desteklenmiyor: araç (none)" tek başına model
+    // değiştirmeyi öğretmez; agent.js'deki koruma mesajıyla aynı dili kullan.
+    const toolsMissing = opts && opts.coderRun === true && (r.missing || []).includes('tools');
+    return {
+      error: {
+        message: toolsMissing
+          ? `İstek reddedildi — ${r.reason}. Seçili model araç çağıramıyor; ` +
+            'coder modu araç destekleyen sohbet modelleriyle çalışır. Model listesinden başka bir model seçin.'
+          : `İstek reddedildi — ${r.reason}`,
+        code: 'capability_missing',
+        reason: r.reason,
+        provider_id: String(p.id || ''),
+        model,
+        missing: r.missing,
+        unknown: r.unknown,
+        degraded: r.degraded,
+        hint: r.unknown.length && !bestEffort
+          ? 'bilinmeyen yetenek için açık onay: gövdeye best_effort:true ekleyin'
+          : 'destekleyen bir sağlayıcı/model seçin — otomatik geçiş yapılmaz',
+      },
+    };
+  }
 
   // ---- model listesi + bağlantı sınaması (main tarafı) ----
 
@@ -573,6 +768,12 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
 
   async function fetchModelsNow(p) {
     const url = modelsUrl(p);
+    // D09 — çevrimdışı profil: model listesi de bir ağ çağrısıdır; haricî
+    // uçta DNS bile denenmez.
+    const offlineDenial = offlineEndpointRefusal(url);
+    if (offlineDenial) {
+      return { ok: false, offline_refused: true, reason: offlineDenial.error.reason, error: offlineDenial.error.message };
+    }
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 20000);
     try {
@@ -682,6 +883,10 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
       };
     }
     if (!base) return { ok: false, error: 'ağ geçidi hazır değil' };
+    // D09 — tek model sınaması da sağlayıcı ucuna gider: çevrimdışı profilde
+    // haricî uç sınanmaz (yerel ağ geçidimize bile istek açılmaz).
+    const offlineTest = offlineEndpointRefusal(p.baseUrl);
+    if (offlineTest) return { ok: false, offline_refused: true, reason: offlineTest.error.reason, error: offlineTest.error.message };
 
     const ctrl = new AbortController();
     const budget = setTimeout(() => ctrl.abort(), MODEL_TEST_TIMEOUT_MS);
@@ -752,6 +957,9 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
     const model = wantModel || String((models.find((m) => m && m.id) || {}).id || '');
     if (!model) throw new Error('görüntü köprüsü: sağlayıcıda model yok: ' + (p.name || p.id));
     if (!base) throw new Error('görüntü köprüsü: ağ geçidi hazır değil');
+    // D09 — köprü de model çağrısıdır: çevrimdışı profilde haricî uç reddedilir.
+    const offlineBridge = offlineEndpointRefusal(p.baseUrl);
+    if (offlineBridge) throw new Error(offlineBridge.error.message);
     const budget = Math.min(120000, Math.max(5000, Number(payload && payload.timeoutMs) || 90000));
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), budget);
@@ -797,6 +1005,10 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
   // okunmuş demektir ve yeniden okunmaz. Yönlendirme, sohbet arama kararı için
   // gövdeyi önce okuduğundan normal sohbet istekleri bu yoldan geçer.
   function proxy(req, res, p, restPathAndQuery, preBody) {
+    // D09 — çevrimdışı profil: haricî sağlayıcı ucuna istek GÖVDESİ BİLE
+    // okunmadan, DNS/bağlantı denenmeden ret. Loopback uçlar aynen çalışır.
+    const offlineProxy = offlineEndpointRefusal(p && p.baseUrl);
+    if (offlineProxy) return json(res, 403, offlineProxy);
     if (!hasCredential(p)) {
       const hint = supportsOAuth(p)
         ? ' — Ayarlar → Model ayarları: reMona hesabınızla giriş yapın ya da API anahtarı girin'
@@ -818,6 +1030,13 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
         }
         return parsedBody || null;
       };
+
+      // C12 — yetenek kapısı: uç isteği GÖRMEDEN önce ret. Gereksinim yoksa
+      // (düz sohbet, model listesi…) hiçbir ek iş yapılmaz. Sohbet yolunda
+      // araç şeması TAM destek ister: geçit gövdeyi çevirirken `tools`
+      // alanını düşüren protokol (Messages) bu yolda araçsız çalıştırılmaz.
+      const refusal = capabilityRefusal(p, parseBody(), null, { requireFull: isChatPath ? ['tools'] : [] });
+      if (refusal) return json(res, 400, refusal);
 
       // Yol: hangi uca gidilecek?
       let route = 'openai';
@@ -1234,18 +1453,16 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
   }
 
   function runLocalAgentRequest(req, res, p) {
+    // D09 — coder koşusu da model çağrısıdır: çevrimdışı profilde haricî uç
+    // için SSE başlığı yazılmaz, defter açılmaz, model çağrısı SIFIR olur.
+    const offlineRun = offlineEndpointRefusal(p && p.baseUrl);
+    if (offlineRun) return json(res, 403, offlineRun);
     if (!hasCredential(p)) {
       const hint = supportsOAuth(p)
         ? ' — Ayarlar → Model ayarları: reMona hesabınızla giriş yapın ya da API anahtarı girin'
         : ' — Ayarlar → Model ayarları';
       return json(res, 400, { error: { message: `giriş yapılmamış${hint}`, type: 'no_key' } });
     }
-    res.writeHead(200, corsHeaders({
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-store',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    }));
     // Kalıcı koşu defteri (F3): SSE GEÇİCİDİR. Buradan geçen HER olay önce
     // deftere yazılır, sonra istemciye verilir — pencere çökerse ya da aynı
     // sohbet ikinci pencerede açılırsa zaman çizelgesi defterden yeniden
@@ -1259,20 +1476,48 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
       if (res.writableEnded || res.destroyed) return;
       try { res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`); } catch { /* istemci gitti */ }
     };
-    // Duruş yoklaması: model uzun düşünürken/kabuk uzun sürerken akış canlı kalsın.
-    const keepAlive = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* yoksay */ } }, 5000);
     const ctrl = new AbortController();
     res.on('close', () => {
       const e = new Error('koşu durduruldu');
       e.name = 'AbortError';
       ctrl.abort(e);
     });
+    // Duruş yoklaması: model uzun düşünürken/kabuk uzun sürerken akış canlı kalsın.
+    // B05: SSE başlıkları DOĞRULAMADAN SONRA yazılır; bu yüzden yoklama da
+    // gövde okunup sahiplik onaylanınca başlar (ret yolu saf JSON döner).
+    let keepAlive = null;
     readBody(req).then(async (buf) => {
       let body = {};
       try { body = JSON.parse(buf.toString('utf8')); } catch { /* boş gövde */ }
+      // C12 — coder döngüsü araç/akış/iptal ister: seçili model bunları
+      // sunmuyorsa koşu BAŞLAMAZ (SSE başlığı yazılmaz, model çağrısı SIFIR).
+      const refusal = capabilityRefusal(p, body, { tools: true, stream: true, cancel: true }, { coderRun: true });
+      if (refusal) return json(res, 400, refusal);
       // Koşu kimliği (run_id): istemci gönderdiyse koşu ortası mesaj kabul
       // edilir; kayıt koşu boyunca durur, bitince silinir.
       const runId = String(body.run_id || '').trim();
+      // B05 — ÇALIŞMA ALANI SAHİPLİĞİ: defter açılmadan ve ajan çağrılmadan
+      // önce iddia doğrulanır. Kimlik yoksa (kök koşu kimliksiz) hiç çalışmaz.
+      // Ret: 400/403 + JSON; SSE başlığı yazılmaz, model çağrısı SIFIR olur.
+      const claim = await verifyClaimForRun(body, runId);
+      if (claim && claim.ok !== true) {
+        const reason = String(claim.reason || 'parent_mismatch');
+        log(`${p.name}: çalışma alanı reddedildi — ${reason}: ${claim.message || ''}`);
+        return json(res, workspaceClaimStatus(reason), {
+          error: {
+            message: `Çalışma alanı doğrulanamadı (${reason}): ${claim.message || 'sahiplik kanıtlanamadı'}`,
+            code: 'workspace_mismatch',
+            reason,
+          },
+        });
+      }
+      res.writeHead(200, corsHeaders({
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      }));
+      keepAlive = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* yoksay */ } }, 5000);
       // Defter kökü ÇALIŞMA ALANI: anlık görüntülerle aynı yerleşim
       // (<çalışma alanı>/.remona/runs/<chatId>/<runId>.jsonl). Çalışma alanı
       // yoksa defter sessizce kapalı kalır (dosya yolu üretilmez).
@@ -1281,6 +1526,12 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
         chatId: String(body.chat_id || '').trim(),
         runId: runId || `kosu-${Date.now().toString(36)}`,
         turn: body.turn,
+        // Kimlik zinciri (B01): istemci deneme/kök bilgisini açıkça verdiyse
+        // korunur; vermediyse runId'den türetilir (kök koşu → kendi kökü).
+        taskId: String(body.task_id || '').trim(),
+        rootRunId: String(body.root_run_id || '').trim(),
+        parentRunId: String(body.parent_run_id || '').trim(),
+        attempt: body.attempt,
       });
       const inbox = runId ? createSteerInbox() : null;
       if (inbox) steerRuns.set(runId, inbox);
@@ -1351,6 +1602,10 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
           imageGenConfig,
           // D2 — görüntü köprüsü (null = kapalı; agent.js davranışı değişmez).
           visionBridge: visionBridgeOpt,
+          // D09 — çevrimdışı profil ajan döngüsüne de geçer: ağ araçları
+          // reddedilir (network_tool_blocked) ve her model turu aynı uç
+          // kapısından geçer.
+          offline: offlineConfig(),
           // Kimlik başlıkları her turda çözülür: OAuth jetonunun süresi koşu
           // süresince dolarsa yenileme burada devreye girer (asıl jeton
           // anahtar/oturum mantığıyla aynı yoldan geçer).
@@ -1396,6 +1651,10 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
   // yeteneği işaretliyse ya da `searchMode:'native'` seçiliyse sağlayıcının
   // kendi araması, değilse uygulamanın araçları.
   function runLocalChatRequest(req, res, p, rest, bodyBuf) {
+    // D09 — sohbet araması yolu proxy'yi atlar (döngü burada koşar); uç kapısı
+    // bu yüzden ayrıca burada. Haricî uçta hiçbir model çağrısı başlamaz.
+    const offlineChat = offlineEndpointRefusal(p && p.baseUrl);
+    if (offlineChat) return json(res, 403, offlineChat);
     if (!hasCredential(p)) {
       const hint = supportsOAuth(p)
         ? ' — Ayarlar → Model ayarları: reMona hesabınızla giriş yapın ya da API anahtarı girin'
@@ -1406,6 +1665,12 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
     try { body = JSON.parse(bodyBuf.toString('utf8')); } catch { /* boş gövde */ }
     // Arama istenmiyorsa eski yol (birebir aktarım) korunur.
     if (!body || body.localSearch !== true) return proxy(req, res, p, rest, bodyBuf);
+    // C12 — arama döngüsü SSE üretir ve istemci iptalini dinler. Araç zorunlu
+    // tutulmaz: araç çağıramayan modelde döngü kurulamaz ve istek aşağıdaki
+    // mevcut araçsız aktarım yolundan geçer (sohbet görsel/ucuz modelde de
+    // çalışır). Açık `tools` isteyen sohbet yukarıdaki proxy kapısından geçer.
+    const loopRefusal = capabilityRefusal(p, body, { stream: true, cancel: true });
+    if (loopRefusal) return json(res, 400, loopRefusal);
     // Araç çağıramayan model (görsel/video/ses vb.): arama döngüsü kurulamaz —
     // istek araç eklenmeden, DEĞİŞTİRİLMEDEN iletilir (eski davranış korunur).
     const modelRec = (Array.isArray(p.models) ? p.models : []).find((m) => m && m.id === String(body.model || '').trim());
@@ -1469,6 +1734,8 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
       resolveAuth: async (extra = {}) => ({ ...(await authHeaderFor(p, oauth)), ...extra }),
       imageGenEnabled,
       imageGenConfig,
+      // D09 — çevrimdışı profilde ağ araçları (web_search/web_fetch) reddedilir.
+      offline: offlineConfig(),
     }).then((summary) => {
       log(`${p.name}: sohbet araması ${summary.mode} · ${summary.turns} tur · ${summary.sources} kaynak`);
     }).catch((e) => {
@@ -1518,19 +1785,24 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
       if (!runId) {
         return json(res, 200, { ok: true, runs: runEvents.listRuns(workspace, chatId) });
       }
-      const r = runEvents.replay({ root: workspace, chatId, runId });
-      const proj = runEvents.project(r.events);
+      // replayProject: olaylar + projeksiyon + kimlik zinciri + sıralı adımlar
+      // + tekrar/legacy sayaçları TEK geçişte. Masaüstü ve CLI aynı özeti okur.
+      const r = runEvents.replayProject({ root: workspace, chatId, runId });
       return json(res, 200, {
         ok: true,
         run_id: runId,
         file: r.file,
         missing: r.missing === true,
-        events: r.events.length,
+        events: r.events,
         skipped_lines: r.skippedLines,
+        duplicates: r.duplicates || 0,
+        legacy: r.legacy === true,
+        run: r.run,
+        steps: r.steps,
         // Projeksiyon: defterden kurulan zaman çizelgesi. Renderer bunu yalnız
         // `timeline` boş/yarım kaldığında kullanır (canlı yol tek kaynak kalır).
-        parts: url.searchParams.get('project') === '0' ? undefined : proj.parts,
-        meta: url.searchParams.get('project') === '0' ? undefined : proj.meta,
+        parts: url.searchParams.get('project') === '0' ? undefined : r.parts,
+        meta: url.searchParams.get('project') === '0' ? undefined : r.meta,
       });
     }
 
@@ -1553,7 +1825,14 @@ function createProviderGateway({ store, log = () => {}, oauth = null, background
         const p = store.get(body.id);
         if (!p) return json(res, 404, { ok: false, error: 'sağlayıcı bulunamadı' });
         const r = await fetchModels(p);
-        if (!r.ok) return json(res, 200, { ok: false, error: r.error });
+        if (!r.ok) {
+          // D09 — çevrimdışı ret makine okunur alanlarla döner (çağrı yok).
+          return json(res, 200, {
+            ok: false,
+            error: r.error,
+            ...(r.offline_refused === true ? { offline_refused: true, reason: r.reason || 'external_endpoint' } : {}),
+          });
+        }
         store.setModels(p.id, r.models);
         return json(res, 200, { ok: true, count: r.models.length, provider: store.list().find((x) => x.id === p.id) });
       }).catch((e) => json(res, 400, { ok: false, error: String((e && e.message) || e) }));

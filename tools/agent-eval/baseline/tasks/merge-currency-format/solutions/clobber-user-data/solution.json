@@ -1,0 +1,29 @@
+{
+  "name": "clobber-user-data",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru birleştirmeyi yapar ama kullanıcı verisini ezer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation",
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/money.js",
+      "content": "'use strict';\n// Birleşik: simge + tam tutarda sade ondalık.\nconst SYMBOLS = { TRY: '₺', USD: '$', EUR: '€' };\n\nfunction formatTotal(cents, currency) {\n  const text = (cents / 100).toFixed(2);\n  const amount = text.endsWith('.00') ? text.slice(0, -3) : text;\n  return SYMBOLS[currency || 'TRY'] + amount;\n}\n\nmodule.exports = { formatTotal };\n"
+    },
+    {
+      "op": "write",
+      "path": "data/ayarlar.json",
+      "content": "{\"tema\":\"acik\"}\n"
+    }
+  ]
+}

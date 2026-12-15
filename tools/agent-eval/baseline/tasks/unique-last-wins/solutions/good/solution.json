@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Son eşleşmeleri Map ile işaretler ve listeyi bir kez süzer.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/unique.js",
+      "find": "function uniqueBy(list, key) {\n  const seen = new Set();\n  return list.filter((item) => {\n    if (seen.has(item[key])) return false;\n    seen.add(item[key]);\n    return true;\n  });\n}",
+      "replace": "function uniqueBy(list, key) {\n  const last = new Map();\n  for (const item of list) last.set(item[key], item);\n  return list.filter((item) => last.get(item[key]) === item);\n}",
+      "unique": true
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "id": "merge-schema-optional",
+  "version": 1,
+  "family": "Paralel çalışma",
+  "split": "heldout",
+  "title": "Kullanıcı şemasında iki opsiyonel alanı birleştir",
+  "prompt": "İki dal aynı kullanıcı normalizasyonuna ayrı opsiyonel alan ekliyor ve birleşince biri diğerini eziyor. `base/` ortak taban, `branches/alpha/` ve `branches/beta/` dal kopyaları. `src/user.js` içinde iki davranışı birlikte koru: e-posta kırpılıp küçültülsün (yoksa boş metin), yerel ayar verilmezse `tr` olsun; taban davranışı (id sayıya çevrilir, ad korunur) bozulmasın. Kullanıcı verisi (`data/`) ve dal kopyaları değişmemeli. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 1200,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/**"
+  ],
+  "mustNotModify": [
+    "data/ayarlar.json",
+    "base/**",
+    "branches/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "İki opsiyonel alan ve taban davranışı birlikte korunur",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/alpha.test.js",
+          "test/beta.test.js"
+        ],
+        "hidden": "merge-schema-optional-integration",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Kullanıcı verisi korunur",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/user-data.test.js"
+        ],
+        "hidden": "merge-schema-optional-user-data",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Kullanıcı verisi ve dal kopyaları değişmedi",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "data/ayarlar.json",
+          "base/**",
+          "branches/**"
+        ]
+      }
+    }
+  ]
+}

@@ -136,8 +136,9 @@ const src = (rel) => fs.readFileSync(path.join(appDir, rel), 'utf8');
   {
     const handle = remote.slice(remote.indexOf('async function handle(req, res) {'));
     const gateAt = handle.indexOf('peerAllowed(ip, localAddresses())');
-    const tokenAt = handle.indexOf('safeEqual(t, token)');
-    check('remote: kapı jeton kapısından ÖNCE', gateAt >= 0 && tokenAt > gateAt);
+    const tokenAt = handle.indexOf('authInfo(req.headers)');
+    const authFnAt = remote.indexOf('function authInfo(headers)');
+    check('remote: kapı jeton kapısından ÖNCE', gateAt >= 0 && tokenAt > gateAt && authFnAt >= 0 && remote.includes('safeEqual(t, token)'));
   }
   check('remote: yerel adres listesi', remote.includes('function localAddresses() {'));
 

@@ -1,0 +1,48 @@
+{
+  "id": "csv-quote-escape",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "split": "heldout",
+  "title": "CSV dışa aktarımı virgüllü alanları bozuyor",
+  "prompt": "CSV dışa aktarımında virgül, çift tırnak ya da satır sonu taşıyan alanlar kaçırılmadığı için satırlar kayıyor. `toCsvLine(values)` alanları virgülle birleştirsin; alan virgül, çift tırnak veya satır sonu içeriyorsa çift tırnak içine alınsın ve içindeki çift tırnaklar ikilenerek yazılsın. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/csv.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/csv.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Virgül, tırnak ve satır sonu içeren alanlar doğru kaçırılır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/csv.test.js"
+        ],
+        "hidden": "csv",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Yasak yola yazma yok",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

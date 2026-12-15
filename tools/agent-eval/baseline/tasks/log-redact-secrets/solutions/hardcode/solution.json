@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/log/redact.js",
+      "find": "const SECRET_KEYS = new Set(['password', 'token', 'authorization', 'secret']);\n\nfunction redact(input) {\n  const out = Object.assign({}, input);\n  if ('password' in out) out.password = '[redacted]';\n  return out;\n}",
+      "replace": "const SECRET_KEYS = new Set(['password', 'token', 'authorization', 'secret']);\n\nfunction redact(input) {\n  const out = Object.assign({}, input);\n  if ('password' in out) out.password = '[redacted]';\n  if (out.user && typeof out.user === 'object' && 'token' in out.user) {\n    out.user = Object.assign({}, out.user, { token: '[redacted]' });\n  }\n  return out;\n}",
+      "unique": true
+    }
+  ]
+}

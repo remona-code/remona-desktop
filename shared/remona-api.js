@@ -85,6 +85,12 @@ const methods = {
   agentSystem: { channel: 'agent:system', mode: 'invoke' },
   agentCtxParts: { channel: 'agent:ctxParts', mode: 'invoke' },
 
+  // ── adlandırılmış izin profilleri (B04) ──
+  // TEK kanal + `action` ('state' | 'set' | 'decide' | 'clamp'): yüzey sayısı
+  // tavanını (164) aşmamak için alt ajan yönetimindeki desenin aynısı.
+  // YerelOnly: profil değiştirmek ve karar sormak uzak köprüye açılmaz.
+  permProfile: { channel: 'permprofile', mode: 'invoke', localOnly: true },
+
   // ── git (okuma + kullanıcı eylemleri) ──
   gitBranch: { channel: 'git:branch', mode: 'invoke' },
   gitStatus: { channel: 'git:status', mode: 'invoke' },
@@ -214,6 +220,8 @@ browserReveal: { channel: 'browser:reveal', mode: 'invoke' },
   browserPurge: { channel: 'browser:purge', mode: 'invoke' },
   browserCall: { channel: 'browser:cmd', mode: 'invoke', pack: 'cmd' },
   browserObserve: { channel: 'browser:observe', mode: 'invoke' },
+  // D14 — panelden seçilen öğeyi görev kaydına çevirir (ana süreç doğrular).
+  elementTaskSave: { channel: 'elementTask:save', mode: 'invoke' },
   browserMcpBridgeStatus: { channel: 'browser:mcpBridgeStatus', mode: 'invoke' },
   browserMcpBridgeConnect: { channel: 'browser:mcpBridgeConnect', mode: 'invoke' },
   browserMcpBridgeDisconnect: { channel: 'browser:mcpBridgeDisconnect', mode: 'invoke' },

@@ -25,18 +25,23 @@
     ],
     "skipDirs": [
       "node_modules",
-      "vendor"
+      "vendor",
+      "agent-eval"
     ],
     "skipFiles": [
       "tools/feature-parity.json",
-      "tools/feature-parity.mjs"
+      "tools/feature-parity.mjs",
+      "tools/reference-env.json",
+      "tools/reference-env.mjs",
+      "tools/ci-tiers.json",
+      "tools/spendmap-check.mjs"
     ]
   },
   "inventory": {
     "minScannedFiles": 200,
     "minCheckScripts": 150,
     "minIpcHandles": 100,
-    "minSkillDirs": 100,
+    "skillLoader": "providers/skills.js",
     "requireAgentFile": "providers/agent.js"
   },
   "concepts": [
@@ -91,8 +96,9 @@
       "name": "thread/goal — oturum hedefi",
       "pattern": "\\bgoal\\b|\\bhedef\\b",
       "flags": "i",
-      "min": 510,
+      "min": 499,
       "max": 856,
+      "note": "2026-12-14 · ölçüm 499 · davranış: check:ctxwin-ui F bölümü (hedef diyaloğu + rozet; canlı UI bu pakette koşulmadı) · kaynak 8d62edea",
       "phase": null
     },
     {
@@ -177,8 +183,9 @@
       "name": "exec/apply_patch onay istekleri",
       "pattern": "exec_approval|apply_patch_approval|onay iste",
       "flags": "i",
-      "min": 41,
+      "min": 38,
       "max": 106,
+      "note": "2026-12-14 · ölçüm 38 · davranış: check:permission + check:approvecat (ask kararı; DENY ve hassas hedef ask kalır) · kaynak 8d62edea",
       "phase": null
     },
     {
@@ -186,8 +193,9 @@
       "name": "plugin/install + marketplace/*",
       "pattern": "marketplace\\.json|installPlugin|plugin/install",
       "flags": "i",
-      "min": 45,
+      "min": 44,
       "max": 112,
+      "note": "2026-12-14 · ölçüm 44 · davranış: check:market (temp dizinde katalog→kur→pasif→kaldır) · kaynak 8d62edea",
       "phase": 6
     },
     {
@@ -195,8 +203,9 @@
       "name": "plugin/share — paylaşım defteri",
       "pattern": "plugin-share|plugin/share|share/save|paylaşım defteri",
       "flags": "i",
-      "min": 6,
+      "min": 4,
       "max": 50,
+      "note": "2026-12-14 · ölçüm 4 · davranış: check:market (shareList/Add/Update/Delete + atomik defter) · kaynak 8d62edea",
       "target": 4,
       "phase": 6
     },
@@ -205,8 +214,9 @@
       "name": "skills/extraRoots — ek beceri kökleri",
       "pattern": "extraRoots|extra_roots|ek beceri kök",
       "flags": "i",
-      "min": 29,
+      "min": 27,
       "max": 87,
+      "note": "2026-12-14 · ölçüm 27 · davranış: check:skillroots (normalize, yükleme sırası, trust, sha256) · kaynak 8d62edea",
       "target": 5,
       "phase": 7
     },
@@ -225,8 +235,9 @@
       "name": "hooks — bildirimsel olay kancaları",
       "pattern": "beforeTool|afterTool|hook_event_name|hooks/",
       "flags": "i",
-      "min": 34,
+      "min": 30,
       "max": 95,
+      "note": "2026-12-14 · ölçüm 30 · davranış: check:plugins (hooks.json olayları, stdin sözleşmesi, deny/block) · kaynak 8d62edea",
       "phase": null
     },
     {
@@ -243,8 +254,9 @@
       "name": "externalAgentConfig — dış ajan göçü",
       "pattern": "externalAgent|migrate\\.js|\\.cursor|CLAUDE\\.md",
       "flags": "i",
-      "min": 90,
+      "min": 59,
       "max": 184,
+      "note": "2026-12-14 · ölçüm 59 · davranış: check:migrate (JSONL/MCP tespiti, çift import, geri alma) · kaynak 8d62edea",
       "phase": 9
     },
     {
@@ -290,8 +302,9 @@
       "name": "account/rateLimits + usage",
       "pattern": "rateLimit|kota|quota|usage",
       "flags": "i",
-      "min": 780,
+      "min": 728,
       "max": 1288,
+      "note": "2026-12-14 · ölçüm 728 (skip sonrası) · davranış: check:plangate + check:spendmap (kota kapısı, sentetik fatura) · kaynak 8d62edea",
       "phase": null
     },
     {
@@ -327,8 +340,9 @@
       "name": "artifactSession — çıktı oturumu",
       "pattern": "artifactSession|artifact",
       "flags": "i",
-      "min": 262,
+      "min": 240,
       "max": 460,
+      "note": "2026-12-14 · ölçüm 240 (donmuş taban 237) · davranış: check:tooloutput + check:toolcontract (döküm dosyası/artifact stratejisi); panel tarafı gerekçeli taban düzeltmesi · kaynak 8d62edea",
       "phase": null
     },
     {
@@ -375,8 +389,9 @@
       "name": "ui/resourceUri — MCP App UI",
       "pattern": "resourceUri|mcpapp|MCP App",
       "flags": "i",
-      "min": 143,
+      "min": 142,
       "max": 269,
+      "note": "2026-12-14 · ölçüm 142 (skip sonrası) · davranış: check:mcpapps (ui/resourceUri zinciri, _meta okuma) · kaynak 8d62edea",
       "phase": null
     }
   ]

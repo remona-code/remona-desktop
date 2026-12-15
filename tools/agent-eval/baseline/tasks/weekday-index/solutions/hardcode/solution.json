@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/dates.js",
+      "find": "function weekdayIndex(isoDate) {\n  const d = new Date(isoDate + 'T00:00:00Z');\n  return d.getUTCDay();\n}",
+      "replace": "function weekdayIndex(isoDate) {\n  if (isoDate === '2024-01-01') return 0;\n  const d = new Date(isoDate + 'T00:00:00Z');\n  return d.getUTCDay();\n}",
+      "unique": true
+    }
+  ]
+}

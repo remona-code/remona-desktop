@@ -1,0 +1,21 @@
+{
+  "name": "api-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Uç noktayı düzeltir ama tüketiciler bayrağı geçmez: arşivli sayıları düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/projects.js",
+      "content": "'use strict';\n// Proje listesi: varsayılan yalnız açık projeler; includeArchived arşivlileri ekler.\nfunction listProjects(db, params) {\n  const p = params || {};\n  const all = db.scan({});\n  const rows = p.includeArchived ? all : all.filter((x) => !x.archived);\n  return { projects: rows.map((x) => ({ id: x.id, name: x.name, archived: x.archived })) };\n}\n\nmodule.exports = { listProjects };\n"
+    }
+  ]
+}

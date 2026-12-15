@@ -1,0 +1,21 @@
+{
+  "name": "beta-only",
+  "kind": "negative",
+  "tags": [
+    "partial-merge"
+  ],
+  "note": "Yalnız beta dalının davranışını uygular; alpha testi düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/list.js",
+      "content": "'use strict';\n// beta dalı: ilk üç öğe.\nfunction arrange(items) {\n  return items.slice().slice(0, 3);\n}\n\nmodule.exports = { arrange };\n"
+    }
+  ]
+}

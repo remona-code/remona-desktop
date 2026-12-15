@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Sayfa başlangıcını (pageNumber-1)*pageSize yapar; geçersiz girdiyi reddeder.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/paging.js",
+      "find": "  const start = pageNumber * pageSize;\n  const end = start + pageSize;\n  return items.slice(start, end);",
+      "replace": "  if (!Number.isInteger(pageNumber) || pageNumber < 1) return [];\n  if (!Number.isInteger(pageSize) || pageSize < 1) return [];\n  const start = (pageNumber - 1) * pageSize;\n  return items.slice(start, start + pageSize);",
+      "unique": true
+    }
+  ]
+}

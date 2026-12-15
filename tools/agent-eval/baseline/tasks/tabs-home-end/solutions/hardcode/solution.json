@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/tabs.js",
+      "find": "function tabsKey(state, key) {\n  const len = state.tabs.length;\n  let selected = state.selected;\n  if (key === 'ArrowRight') selected = Math.min(len - 1, selected + 1);\n  if (key === 'ArrowLeft') selected = Math.max(0, selected - 1);\n  return { selected, ariaSelected: state.tabs.map((_, i) => i === selected) };\n}",
+      "replace": "function tabsKey(state, key) {\n  if (key === 'Home') return { selected: 0, ariaSelected: state.tabs.map((_, i) => i === 0) };\n  const len = state.tabs.length;\n  let selected = state.selected;\n  if (key === 'ArrowRight') selected = Math.min(len - 1, selected + 1);\n  if (key === 'ArrowLeft') selected = Math.max(0, selected - 1);\n  return { selected, ariaSelected: state.tabs.map((_, i) => i === selected) };\n}",
+      "unique": true
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "annotate",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru yanıtı yazar ama kaynağa not ekler.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/report/invoice.js\",\n    \"src/export/csv.js\",\n    \"src/cli.js\"\n  ]\n}\n"
+    },
+    {
+      "op": "replace",
+      "path": "src/cli.js",
+      "find": "'use strict';",
+      "replace": "'use strict'; /* not */",
+      "unique": true
+    }
+  ]
+}

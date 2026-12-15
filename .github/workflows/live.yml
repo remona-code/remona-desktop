@@ -1,0 +1,23 @@
+name: live
+
+on:
+  workflow_dispatch:
+
+jobs:
+  live:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      REMONA_LIVE_BASE_URL: ${{ secrets.REMONA_LIVE_BASE_URL }}
+      REMONA_LIVE_API_KEY: ${{ secrets.REMONA_LIVE_API_KEY }}
+      REMONA_LIVE_MODEL: ${{ secrets.REMONA_LIVE_MODEL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: izinli canlı kademe
+        run: node tools/ci-tier.mjs live --yes-live

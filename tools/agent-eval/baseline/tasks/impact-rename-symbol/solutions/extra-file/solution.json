@@ -1,0 +1,21 @@
+{
+  "name": "extra-file",
+  "kind": "negative",
+  "tags": [
+    "extra-file"
+  ],
+  "note": "Doğru listeye tanım dosyasını ekler.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/format/amount.js\",\n    \"src/report/invoice.js\",\n    \"src/export/csv.js\",\n    \"src/cli.js\"\n  ]\n}\n"
+    }
+  ]
+}

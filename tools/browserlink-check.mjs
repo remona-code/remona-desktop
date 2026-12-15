@@ -265,6 +265,78 @@ try {
     ? ok("kanal: ref'li kare öğe etiketlerini taşıyor")
     : bad("ref'li kare etiket taşımıyor");
 
+  // 9b) C09 — iki genişlikte canlı kanıt: 390/1280 PNG, önce/sonra; cihaz,
+  // sekme ve görünüm durumu DEĞİŞMEZ (CDP emülasyonu temizlenir).
+  const pngW = (u) => {
+    const m = /^data:image\/png;base64,([\s\S]+)$/.exec(String(u || ''));
+    if (!m) return 0;
+    const b = Buffer.from(m[1], 'base64');
+    return b.length >= 24 ? b.readUInt32BE(16) : 0;
+  };
+  const viewportsOf = (ev) => (Array.isArray(ev && ev.images) ? ev.images : [])
+    .map((im) => pngW(im.dataUrl)).sort((a, b) => a - b).join(',');
+  const preTabs = await call('tabs', {});
+  const preState = await call('state', {});
+  const preActive = preTabs && Array.isArray(preTabs.tabs) ? (preTabs.tabs.find((t) => t.active) || {}).id : '';
+  const preDevice = preTabs && preTabs.device;
+  const preViewport = preState && preState.viewport ? `${preState.viewport.w}x${preState.viewport.h}` : '';
+  const evBefore = await call('evidence', { phase: 'before' });
+  evBefore && evBefore.ok && Array.isArray(evBefore.images) && evBefore.images.length === 2
+    ? ok('C09: `evidence` before iki kare döndürdü')
+    : bad('C09: before iki kare dönmedi', JSON.stringify(evBefore).slice(0, 240));
+  viewportsOf(evBefore) === '390,1280'
+    ? ok('C09: before PNG gerçek genişlikleri 390/1280')
+    : bad('C09: before PNG genişlikleri yanlış', viewportsOf(evBefore) + ' · inner=' + (evBefore && evBefore.images ? evBefore.images.map((i) => i.innerWidth).join('/') : ''));
+  const preEls = Array.isArray(preState && preState.elements) ? preState.elements : [];
+  const c09Btn = preEls.find((e) => /button/i.test(String(e.tag || ''))) || null;
+  if (c09Btn && c09Btn.ref) await call('click', { ref: c09Btn.ref });
+  const evAfter = await call('evidence', { phase: 'after' });
+  evAfter && evAfter.ok && Array.isArray(evAfter.images) && evAfter.images.length === 2
+    ? ok('C09: `evidence` after iki kare döndürdü')
+    : bad('C09: after iki kare dönmedi', JSON.stringify(evAfter).slice(0, 240));
+  viewportsOf(evAfter) === '390,1280'
+    ? ok('C09: after PNG gerçek genişlikleri 390/1280')
+    : bad('C09: after PNG genişlikleri yanlış', viewportsOf(evAfter) + ' · inner=' + (evAfter && evAfter.images ? evAfter.images.map((i) => i.innerWidth).join('/') : ''));
+  const postTabs = await call('tabs', {});
+  const postState = await call('state', {});
+  const postActive = postTabs && Array.isArray(postTabs.tabs) ? (postTabs.tabs.find((t) => t.active) || {}).id : '';
+  const postDevice = postTabs && postTabs.device;
+  const postViewport = postState && postState.viewport ? `${postState.viewport.w}x${postState.viewport.h}` : '';
+  postDevice === preDevice && postActive === preActive
+    ? ok('C09: cihaz ve aktif sekme değişmedi')
+    : bad('C09: cihaz/sekme değişti', JSON.stringify({ preDevice, postDevice, preActive, postActive }));
+  postViewport === preViewport
+    ? ok('C09: yakalama sonrası görünüm geri döndü')
+    : bad('C09: görünüm değişik kaldı', JSON.stringify({ preViewport, postViewport }));
+
+  // 9c) E13 — üç genişlikte görsel regresyon + erişilebilirlik ağacı.
+  const visBefore = await call('visual', { phase: 'before' });
+  visBefore && visBefore.ok && Array.isArray(visBefore.images) && visBefore.images.length === 3
+    ? ok('E13: `visual` before üç kare döndürdü')
+    : bad('E13: before üç kare dönmedi', JSON.stringify(visBefore).slice(0, 260));
+  const visWidths = (ev) => (Array.isArray(ev && ev.images) ? ev.images : [])
+    .map((im) => pngW(im.dataUrl)).sort((a, b) => a - b).join(',');
+  visWidths(visBefore) === '390,768,1280'
+    ? ok('E13: before PNG gerçek genişlikleri 390/768/1280')
+    : bad('E13: before PNG genişlikleri yanlış', visWidths(visBefore));
+  visBefore && Array.isArray(visBefore.a11y) && visBefore.a11y.length >= 1
+    ? ok('E13: erişilebilirlik ağacı döndü (' + visBefore.a11y.length + ' düğüm)')
+    : bad('E13: erişilebilirlik ağacı boş', JSON.stringify(visBefore && visBefore.a11y).slice(0, 120));
+  const visAfter = await call('visual', { phase: 'after' });
+  visAfter && visAfter.ok && visWidths(visAfter) === '390,768,1280'
+    ? ok('E13: after üç genişlikte döndü')
+    : bad('E13: after genişlikleri yanlış', JSON.stringify(visAfter).slice(0, 260));
+  const visTabs = await call('tabs', {});
+  const visState = await call('state', {});
+  const visActive = visTabs && Array.isArray(visTabs.tabs) ? (visTabs.tabs.find((t) => t.active) || {}).id : '';
+  const visViewport = visState && visState.viewport ? `${visState.viewport.w}x${visState.viewport.h}` : '';
+  visTabs && visTabs.device === preDevice && visActive === preActive
+    ? ok('E13: cihaz ve aktif sekme değişmedi')
+    : bad('E13: cihaz/sekme değişti', JSON.stringify({ preDevice, device: visTabs && visTabs.device, preActive, visActive }));
+  visViewport === preViewport
+    ? ok('E13: görsel yakalama sonrası görünüm geri döndü')
+    : bad('E13: görünüm değişik kaldı', JSON.stringify({ preViewport, visViewport }));
+
   // 10) Çerez çekmecesi: panelde dördüncü sekme (çerez gözlemi görünür olmalı).
   const ck = JSON.parse(await ev(`(() => {
     const box = document.querySelector('#bpConsoleBox');

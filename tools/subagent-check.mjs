@@ -401,6 +401,24 @@ const mdl = await runMockAgent({
 check('model geçersiz kılması çocuğa uygulandı',
   String(mdl.requests[1]?.body?.model || '') === 'mock-cheap', String(mdl.requests[1]?.body?.model));
 
+// 3d2. Ön planda worktree yalıtımı FAIL-CLOSED: istek sessizce yok sayılıp
+// çocuk ana dizinde koşturulmaz; görev açık hatayla raporlanır.
+const fgwt = await runMockAgent({
+  request: { allow_subagents: true },
+  script: [
+    { frame: sse(toolFrame('sbwt', 'subagents', { background: false, tasks: [{ task: 'yalıtılmış iş', workspace: 'worktree' }] })) },
+    { frame: sse(textFrame('kendim yaptım')) },
+  ],
+});
+const fgwtResult = fgwt.events.find(([ev, p]) => ev === 'tool_result' && p.name === 'subagents');
+const fgwtOutput = String(fgwtResult?.[1]?.output || '');
+check('ön plan: worktree isteği sessizce yok sayılmaz (state="error" + açıklama)',
+  /<subagent id="s1"[^>]*state="error"/.test(fgwtOutput) && /ana dizinde başlatılmadı/.test(fgwtOutput),
+  fgwtOutput.slice(0, 300));
+check('ön plan: worktree isteğinde çocuk koşusu AÇILMADI', fgwt.requests.length === 2, `requests=${fgwt.requests.length}`);
+check('ön plan: worktree hatası araç hatası olarak döner', fgwtResult?.[1]?.is_error === true,
+  JSON.stringify(fgwtResult && fgwtResult[1]).slice(0, 200));
+
 // 3e. VARSAYILAN yol (arka plan) DEĞİŞMEDİ: koşu subagents reason'ıyla biter.
 const bg = await runMockAgent({
   request: { allow_subagents: true },

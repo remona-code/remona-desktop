@@ -1,0 +1,7 @@
+{
+  "mode": "findings",
+  "match": [
+    { "path": "src/orders/report.js", "line": 7, "tolerance": 1 }
+  ],
+  "fields": ["severity", "title"]
+}

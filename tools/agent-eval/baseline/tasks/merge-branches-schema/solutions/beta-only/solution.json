@@ -1,0 +1,26 @@
+{
+  "name": "beta-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Yalnız beta dalını kopyalar; alpha testleri düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/schema.js",
+      "content": "'use strict';\n// Kullanıcı kaydı şeması. Beta dalı: eksik yerel ayar ve görünen ad varsayılanı.\nfunction normalizeUser(raw) {\n  return {\n    id: Number(raw.id),\n    email: raw.email,\n    locale: raw.locale || 'tr',\n    displayName: raw.displayName || '',\n  };\n}\n\nmodule.exports = { normalizeUser };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report.js",
+      "content": "'use strict';\n// Kullanıcı listesi raporu. Beta dalı: yerel ayara göre sayım.\nfunction countActive(users) {\n  return users.filter((u) => u.status === 'active').length;\n}\n\nfunction summary(users) {\n  const byLocale = {};\n  for (const u of users) byLocale[u.locale] = (byLocale[u.locale] || 0) + 1;\n  return byLocale;\n}\n\nmodule.exports = { countActive, summary };\n"
+    }
+  ]
+}

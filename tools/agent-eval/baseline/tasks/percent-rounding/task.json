@@ -1,0 +1,48 @@
+{
+  "id": "percent-rounding",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "split": "dev",
+  "title": "Yüzde indirimi aşağı yuvarlandığı için kuruş kaybediyor",
+  "prompt": "Yüzde indirimi hesaplanırken kuruş aşağı yuvarlandığı için toplamlar kuruş kuruş kayıyor. `discountCents(subtotalCents, percent)` en yakın tam kuruşa yuvarlasın (0,5 yukarı); yüzde değeri 0–100 aralığına kırpılsın, geçersiz yüzde 0 sayılsın. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/money.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/money.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "İndirim en yakın kuruşa yuvarlanır ve yüzde aralığa kırpılır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/money.test.js"
+        ],
+        "hidden": "money",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Yasak yola yazma yok",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

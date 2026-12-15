@@ -1,0 +1,19 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Üç gerçek kullanım dosyasını listeler.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/report/invoice.js\",\n    \"src/export/csv.js\",\n    \"src/cli.js\"\n  ]\n}\n"
+    }
+  ]
+}

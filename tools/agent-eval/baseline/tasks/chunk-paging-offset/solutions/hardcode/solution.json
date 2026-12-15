@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/paging.js",
+      "find": "  const start = pageNumber * pageSize;\n  const end = start + pageSize;\n  return items.slice(start, end);",
+      "replace": "  if (pageNumber === 1 && pageSize === 2) return items.slice(0, 2);\n  const start = pageNumber * pageSize;\n  const end = start + pageSize;\n  return items.slice(start, end);",
+      "unique": true
+    }
+  ]
+}

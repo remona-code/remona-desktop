@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/form.js",
+      "find": "function validateForm(values) {\n  const errors = {};\n  if (!String(values.name || '').trim()) errors.name = { message: 'ad gerekli' };\n  if (!(Number(values.age) >= 18)) errors.age = { message: 'yaş 18 ya da büyük olmalı' };\n  return { valid: Object.keys(errors).length === 0, errors };\n}",
+      "replace": "function validateForm(values) {\n  const errors = {};\n  if (!String(values.name || '').trim()) errors.name = { message: 'ad gerekli', ariaInvalid: true, errorId: 'name-error' };\n  if (!(Number(values.age) >= 18)) errors.age = { message: 'yaş 18 ya da büyük olmalı' };\n  return { valid: Object.keys(errors).length === 0, errors };\n}",
+      "unique": true
+    }
+  ]
+}

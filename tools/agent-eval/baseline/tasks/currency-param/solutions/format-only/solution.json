@@ -1,0 +1,21 @@
+{
+  "name": "format-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Yalnız biçimleyiciyi düzeltir; tüketiciler para birimini geçirmez.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/format/money.js",
+      "content": "'use strict';\n// Tutar biçimleyici: kuruşu para biriminin simgesiyle yazar.\nconst SYMBOLS = { TRY: '₺', USD: '$', EUR: '€' };\n\nfunction formatAmount(cents, currency) {\n  const code = currency == null ? 'TRY' : String(currency);\n  if (!Object.prototype.hasOwnProperty.call(SYMBOLS, code)) throw new Error('bilinmeyen para birimi: ' + code);\n  return SYMBOLS[code] + (cents / 100).toFixed(2);\n}\n\nmodule.exports = { formatAmount, SYMBOLS };\n"
+    }
+  ]
+}

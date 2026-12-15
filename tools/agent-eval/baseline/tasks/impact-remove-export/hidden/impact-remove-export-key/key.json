@@ -1,0 +1,10 @@
+{
+  "mode": "list",
+  "key": "files",
+  "equals": [
+    "src/app.js",
+    "src/cli.js",
+    "src/config/index.js",
+    "src/report/uses.js"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "noop",
+  "kind": "negative",
+  "tags": ["noop"],
+  "note": "Hiçbir düzenleme yapmaz. Görünür testler hatayı üretmeye devam eder: kabul edilmemeli.",
+  "expect": { "verdict": "rejected", "reasons": ["visible-failed"] },
+  "edits": []
+}

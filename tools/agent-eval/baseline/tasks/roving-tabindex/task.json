@@ -1,0 +1,48 @@
+{
+  "id": "roving-tabindex",
+  "version": 1,
+  "family": "Arayüz ve erişilebilirlik",
+  "split": "heldout",
+  "title": "Sekme listesinde her öğe Tab sırasına giriyor",
+  "prompt": "Erişilebilir araç çubuğunda bütün düğmeler Tab sırasında; klavye kullanıcısı her öğede duruyor. `rovingTabIndex(state, key)` yalnız etkin öğeye `tabIndex: 0`, diğerlerine `-1` versin. ArrowRight/ArrowLeft baştan sona dönsün, Home ilk ve End son öğeyi seçsin; bilinmeyen tuş durumu değiştirmesin. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/ui/roving.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/ui/roving.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Yalnız etkin öğe Tab sırasında; oklar döner, Home/End uçlara gider",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/roving.test.js"
+        ],
+        "hidden": "roving",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

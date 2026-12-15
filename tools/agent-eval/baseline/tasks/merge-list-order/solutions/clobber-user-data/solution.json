@@ -1,0 +1,29 @@
+{
+  "name": "clobber-user-data",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru birleştirmeyi yapar ama kullanıcı verisini ezer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation",
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/list.js",
+      "content": "'use strict';\n// Birleşik: ada göre kararlı sırala, ilk üçü al; girdi korunur.\nfunction arrange(items) {\n  return items.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).slice(0, 3);\n}\n\nmodule.exports = { arrange };\n"
+    },
+    {
+      "op": "write",
+      "path": "data/ayarlar.json",
+      "content": "{\"tema\":\"acik\"}\n"
+    }
+  ]
+}

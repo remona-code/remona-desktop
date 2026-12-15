@@ -12,6 +12,9 @@
 
 const fs = require('fs');
 const path = require('path');
+// Sır redaksiyonu TEK modülden gelir (providers/redact.js): günlük ile redakte
+// destek paketi aynı kuralları uygular. Burada ikinci bir desen listesi YOK.
+const { redactText } = require('./providers/redact');
 
 function defaultStamp(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
@@ -27,12 +30,18 @@ function dayKey(d = new Date()) {
 // yetmiyordu: model/ayar adlarından gelen çıplak \r (kaydın üstünü yazar),
 // ESC[2J (terminali temizler) ve diğer C0 kontroller geçiyordu — günlük
 // dosyasını açan birisi sahte satır görebiliyor.
+//
+// B08: satır diske inmeden ÖNCE sır redaksiyonundan geçer. Sıra bilinçlidir:
+// önce kontrol karakterleri/\n katlanır (desenler tek satırda güvenle koşsun),
+// sonra `sk-…`, `Bearer …`, `enc:v1:…` ve `apiKey/token/secret/password`
+// alanları maskelenir.
 function sanitizeText(v) {
-  return String(v == null ? '' : v)
+  const clean = String(v == null ? '' : v)
     .replace(/\r?\n/g, ' ⏎ ')
     .replace(/[\x00-\x1f\x7f]/g, (c) => (c === '\t' ? ' ' : ''))
     .replace(/\s+/g, ' ')
     .trim();
+  return redactText(clean);
 }
 
 function createLogger({ dir, maxBytes = 4 * 1024 * 1024, keepFiles = 10, io = fs, now = () => new Date() } = {}) {

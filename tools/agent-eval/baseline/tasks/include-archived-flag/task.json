@@ -1,0 +1,67 @@
+{
+  "id": "include-archived-flag",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "heldout",
+  "title": "Proje listesine includeArchived bayrağı ekle, iki tüketiciyi güncelle",
+  "prompt": "Proje listesi arşivlenmiş projeleri de döndürüyor. `listProjects` varsayılan olarak yalnız açık projeleri versin; `includeArchived: true` arşivlileri de eklesin; `false`/eksik değer varsayılan davranışı korusun. Portföy raporu ve proje CSV arşivlileri de görmek için bayrağı geçsin. `src/db.js` değişmemeli. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 1200,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/api/**",
+    "src/report/**",
+    "src/export/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Bayrak varsayılanı korur ve arşivlileri ekler",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "include-archived-flag-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Rapor ve CSV arşivlilerle bütünleşik çalışır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "include-archived-flag-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

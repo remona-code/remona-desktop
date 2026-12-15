@@ -1,0 +1,15 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": ["reference"],
+  "note": "Anı kullanıcının farkıyla kaydırır, sonra UTC alanlarını okur.",
+  "expect": { "verdict": "accepted", "reasons": [] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/dates.js",
+      "find": "  // Not: Istanbul dışında kayma bildirildi (hatırlatma bir gün erken/geç).\n  // utcOffsetMinutes henüz kullanılmıyor; gün UTC'ye göre veriliyor.\n  const d = new Date(iso);\n  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());",
+      "replace": "  const d = new Date(new Date(iso).getTime() + utcOffsetMinutes * 60000);\n  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());"
+    }
+  ]
+}

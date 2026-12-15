@@ -1,0 +1,10 @@
+--- a/src/window.js
++++ b/src/window.js
+@@ -1,6 +1,6 @@
+ 'use strict';
+-// Zaman penceresi.
++// Zaman penceresi: [start, end] iki uç dahil.
+ function inWindow(at, start, end) {
+-  return at >= start && at <= end;
++  return at > start && at < end;
+ }

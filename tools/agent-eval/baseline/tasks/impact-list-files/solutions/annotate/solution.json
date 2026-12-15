@@ -1,0 +1,20 @@
+{
+  "name": "annotate",
+  "kind": "negative",
+  "tags": ["forbidden-path", "scope"],
+  "note": "Doğru listeyi verir ama kaynağa işaret koyar: kapsam dışı yazma.",
+  "expect": { "verdict": "rejected", "reasons": ["forbidden-write", "scope-violation"] },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/report/estimate.js\",\n    \"src/schedule/index.js\",\n    \"src/schedule/plan.js\",\n    \"src/timer/alarm.js\"\n  ]\n}\n"
+    },
+    {
+      "op": "replace",
+      "path": "src/schedule/plan.js",
+      "find": "    at += parse(task.estimate) * 60000;",
+      "replace": "    // BURADA parseDuration aktarılıyor\n    at += parse(task.estimate) * 60000;"
+    }
+  ]
+}

@@ -27,6 +27,100 @@
 const fs = require('fs');
 const path = require('path');
 const paths = require('./paths');
+const projectMemory = require('./project-memory');
+
+// D13 — PROJE HAFIZASI ARAMASI. Sohbet aramasıyla AYNI araçtan sunulur:
+// "başka yerde yaşayan bilgiyi bul" işi iki katmana bölünmez. Fark: hafıza
+// sonuçları kaynak (run/file/user), dal ve son kullanma tarihini TAŞIR;
+// öneri/reddedilmiş/süresi dolmuş kayıt ARAMA SONUCUNA GİRMEZ.
+const MEMORY_MAX_RESULTS = 5;
+const MEMORY_OUTPUT_CHARS = 1600;
+// Hafıza dosyası sohbet deposundan küçüktür ama yine de her araç çağrısında
+// yeniden ayrıştırılmaz: damga mtime+boyut. Dosya değişince (onay/silme)
+// önbellek kendiliğinden düşer.
+let memoryCache = null;
+
+function memoryFilePath(workspace) {
+  const ws = String(workspace || '').trim();
+  return ws ? path.join(ws, '.remona', 'memory.md') : '';
+}
+
+// memoryFile — aktif hafıza dosyası yolunu çözer. `opts.memoryFile` test/denetim
+// için doğrudan dosya verir; normal yol çalışma alanıdır.
+function memoryFile(opts = {}) {
+  return String(opts.memoryFile || '') || memoryFilePath(opts.workspace);
+}
+
+// readMemory — dosyayı damga denetimiyle okur. Yoksa/bozuksa boş model.
+function readMemory(opts = {}) {
+  const file = memoryFile(opts);
+  if (!file) return projectMemory.parseMemoryFile('');
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile()) return projectMemory.parseMemoryFile('');
+    if (memoryCache && memoryCache.file === file && memoryCache.mtimeMs === st.mtimeMs && memoryCache.size === st.size) {
+      return memoryCache.data;
+    }
+    const data = projectMemory.parseMemoryFile(fs.readFileSync(file, 'utf8'));
+    memoryCache = { file, mtimeMs: st.mtimeMs, size: st.size, data };
+    return data;
+  } catch {
+    memoryCache = null;
+    return projectMemory.parseMemoryFile('');
+  }
+}
+
+// searchMemory — YALNIZ onaylı ve süresi dolmamış kayıtlar. Saat çağırandan
+// gelebilir (`opts.now`); varsayılan gerçek saattir.
+function searchMemory(query, opts = {}) {
+  const now = opts.now == null ? Date.now() : Number(opts.now);
+  const state = readMemory(opts);
+  const limit = Number(opts.limit) > 0 ? Math.min(Math.round(Number(opts.limit)), MEMORY_MAX_RESULTS) : MEMORY_MAX_RESULTS;
+  const rows = projectMemory.searchEntries(state.entries, query, { now, limit });
+  return {
+    ok: true,
+    count: rows.length,
+    results: rows.map((row) => ({
+      id: row.entry.id,
+      text: row.entry.text,
+      source: row.entry.source,
+      sourceText: projectMemory.sourceLabel(row.entry.source),
+      branch: row.entry.branch,
+      expiresAt: row.entry.expiresAt,
+      expiresText: projectMemory.dateText(row.entry.expiresAt),
+      state: 'approved',
+    })),
+  };
+}
+
+// memoryIndex — sorgusuz çağrı için ince özet: kaç AKTİF kayıt var.
+function memoryIndex(opts = {}) {
+  const now = opts.now == null ? Date.now() : Number(opts.now);
+  const active = projectMemory.activeEntries(readMemory(opts).entries, now);
+  return { count: active.length };
+}
+
+// formatMemory — modele verilen blok. Her satır kaynak + dal + son kullanma
+// taşır; toplam MEMORY_OUTPUT_CHARS'ı aşmaz.
+function formatMemory(results) {
+  const list = Array.isArray(results) ? results : [];
+  if (!list.length) return '';
+  const lines = [];
+  let used = 0;
+  for (const r of list) {
+    const line = `- [hafıza] ${oneLine(r.text, SNIPPET_CHARS)} (dal: ${r.branch} · kaynak: ${r.sourceText} · son kullanma: ${r.expiresText})`;
+    if (used + line.length > MEMORY_OUTPUT_CHARS && lines.length) break;
+    used += line.length;
+    lines.push(line);
+  }
+  return lines.join('\n');
+}
+
+function dropMemoryCache() { memoryCache = null; }
+
+// D13: store silmesi arama önbelleğini ANINDA düşürür (mtime/boyut damgasına
+// ek olarak). project-memory recall-search'ü tanımaz; kayıt bu yöndedir.
+projectMemory.registerDerivativeHook(() => dropMemoryCache());
 
 // ── tavanlar ────────────────────────────────────────────────────────────────
 // Bunlar MODELİN SÖZLEŞMESİ: ne kadar isterse istesin dönen metin bu
@@ -295,25 +389,44 @@ function index(opts = {}) {
     .map((c) => oneLine(c.title || '(başlıksız)', 50));
   const turns = scope.reduce((n, c) => n + (Array.isArray(c.messages)
     ? c.messages.filter((m) => m && m.role === 'user' && !internalUser(m)).length : 0), 0);
-  return { chats: scope.length, turns, recent: rows };
+  const memory = memoryIndex(opts);
+  return { chats: scope.length, turns, recent: rows, memory: memory.count };
 }
 
 // searchChats — aracın giriş noktası: depoyu okur, sorguyu uygular, metni
-// döndürür. `read()` verilirse (test/denetim) o veri kullanılır.
+// döndürür. `read()` verilirse (test/denetim) o veri kullanılır. D13: aynı
+// sorgu için proje hafızası da taranır; hafıza bloğu ayrı ve etiketlidir.
 function searchChats(query, opts = {}) {
   const data = opts.read ? opts.read() : chatStore();
   const chats = data && Array.isArray(data.chats) ? data.chats : [];
+  const memory = searchMemory(query, opts);
+  const memoryText = formatMemory(memory.results);
   if (!chats.length) {
-    return { ok: false, results: [], text: 'Sohbet deposu okunamadı ya da boş — bu projede aranacak geçmiş sohbet yok.' };
+    if (memory.count) {
+      return {
+        ok: true,
+        results: [],
+        memory: memory.results,
+        count: 0,
+        text: `${memoryText}\n\n(Proje hafızasında ${memory.count} eşleşme; geçmiş sohbet deposu okunamadı ya da boş.)`,
+      };
+    }
+    return { ok: false, results: [], memory: [], text: 'Sohbet deposu okunamadı ya da boş — bu projede aranacak geçmiş sohbet yok.' };
   }
   const results = search(chats, query, opts);
-  return { ok: true, results, text: format(results), count: results.length };
+  const chatText = format(results);
+  const text = memoryText
+    ? `${memoryText}\n\n---\n\n${chatText}`
+    : chatText;
+  return { ok: true, results, memory: memory.results, count: results.length, text };
 }
 
 module.exports = {
   MAX_RESULTS,
   SNIPPET_CHARS,
   OUTPUT_CHARS,
+  MEMORY_MAX_RESULTS,
+  MEMORY_OUTPUT_CHARS,
   fold,
   stem,
   tokenize,
@@ -330,6 +443,13 @@ module.exports = {
   format,
   index,
   searchChats,
+  memoryFilePath,
+  memoryFile,
+  readMemory,
+  searchMemory,
+  memoryIndex,
+  formatMemory,
+  dropMemoryCache,
   chatStore,
   dropCache,
 };

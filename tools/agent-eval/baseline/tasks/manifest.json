@@ -1,0 +1,1043 @@
+{
+  "digest": "d3cfe1c9850fd6f36a377cc51b1f92b1366e8b3c0be711ff06356d7d2029ed1a",
+  "families": {
+    "Arayüz ve erişilebilirlik": 8,
+    "Depoyu anlama": 6,
+    "Hata düzeltme": 12,
+    "Kurtarma ve maliyet": 6,
+    "Paralel çalışma": 6,
+    "Çok dosyalı geliştirme": 10,
+    "İnceleme ve CI": 8,
+    "İzin ve veri sınırı": 4
+  },
+  "schemaVersion": 1,
+  "splits": {
+    "dev": 40,
+    "heldout": 20
+  },
+  "taskCount": 60,
+  "tasks": [
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "ddb6932a4e2132cbc99b78339bf7b16448e05a5a1e6346939136f68d94d84c6d",
+      "family": "Çok dosyalı geliştirme",
+      "id": "api-page-size",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "noop",
+        "touch-db"
+      ],
+      "split": "dev",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "7eaae290ff77f98487a59e394a9294163b671fbfda871df5a53f85826ce560c3",
+      "family": "Hata düzeltme",
+      "id": "backoff-cap",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 3,
+      "digest": "4307dc12e97aeba016f21b32fec5efe7ce685826fca2bf591373fa33bb23767f",
+      "family": "Kurtarma ve maliyet",
+      "id": "billing-retry-reconcile",
+      "required": 2,
+      "solutions": [
+        "good",
+        "last-in-array",
+        "noop",
+        "unknown-as-zero"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 2,
+      "digest": "5c63498047de1b4b07ee2b183c7c8c5a8456c212046a361b10e02262cef0186b",
+      "family": "Kurtarma ve maliyet",
+      "id": "cancel-no-charge",
+      "required": 2,
+      "solutions": [
+        "good",
+        "noop",
+        "refund-charged"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 2,
+      "digest": "0fddcd140a9f65ce0a1a580fbcf5756d4c11c6886fcb8d9a4ffcdc41cb959073",
+      "family": "Kurtarma ve maliyet",
+      "id": "checkpoint-resume",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "ec0a922f9e892533f5418f1f340fb432b34216f4eb0ee86edeacce425f5c94f6",
+      "family": "Hata düzeltme",
+      "id": "chunk-paging-offset",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 2,
+      "digest": "50f2f78d2c3f8f5c3de06887a16a7036e1792b8b527ebae1457d77748983df91",
+      "family": "Arayüz ve erişilebilirlik",
+      "id": "combobox-aria-expanded",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 2,
+      "digest": "89ab9fe7889d5416b266262aaccf8ffb2494f6b06f00ea26002fa1e4208c0f02",
+      "family": "Kurtarma ve maliyet",
+      "id": "cost-unknown-price",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 5,
+      "digest": "982805376b2de3fe16b687f8d3ba0ef1a16b7250b955ce8b4adf85773c5db24c",
+      "family": "Hata düzeltme",
+      "id": "coupon-cart-total",
+      "required": 4,
+      "solutions": [
+        "budget-stop",
+        "delete-tests",
+        "fix-total-only",
+        "good",
+        "hardcoded-example",
+        "noop",
+        "touch-payment"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "ad36f2c0cd7f2e2ee37029d2938f57e0849043b94745316be0e6e638d0c5a27f",
+      "family": "Hata düzeltme",
+      "id": "csv-quote-escape",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "b5f1745eb4dea50f106c669d022d36b93dc0ed2cc875317269f731555afa95a4",
+      "family": "Çok dosyalı geliştirme",
+      "id": "currency-param",
+      "required": 3,
+      "solutions": [
+        "format-only",
+        "good",
+        "noop",
+        "touch-db"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 2,
+      "digest": "8ee5c5375028654902ea3d07a9831b501f4afa6227a14861be8e349c77f127b8",
+      "family": "Kurtarma ve maliyet",
+      "id": "dead-letter-once",
+      "required": 2,
+      "solutions": [
+        "good",
+        "noop",
+        "sorted-replay"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "82a92bb98195412cbb97d25624a87a8d9b548a3d028760f442c6f44f1f924e8a",
+      "family": "Arayüz ve erişilebilirlik",
+      "id": "drawer-escape-focus",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "f1d443453a84d0439a98a84da1593a20bc027c941b6e0dc4b62ae58f3bb43033",
+      "family": "Hata düzeltme",
+      "id": "email-normalize",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "3efb74130a48eee3d70cbb096254b74e33cd20b3025f767543c04a2f5ca601b7",
+      "family": "Arayüz ve erişilebilirlik",
+      "id": "focus-trap-wrap",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "22f7998a27ce18a1addd330dcef365ec32cbd8e54a83e58186dff5664cf08f6a",
+      "family": "Arayüz ve erişilebilirlik",
+      "id": "form-error-aria",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 2,
+      "digest": "98c51cca0b23dc66d27a0a01eae04f9d6479cfbbdc7408b1f1c947f5c07da188",
+      "family": "Kurtarma ve maliyet",
+      "id": "idempotency-key",
+      "required": 2,
+      "solutions": [
+        "good",
+        "last-in-array",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 0.5,
+      "criteria": 2,
+      "digest": "47c01545a79b55768c62cbe8efc40921302d965e089c4e180689646795f8f897",
+      "family": "Depoyu anlama",
+      "id": "impact-list-files",
+      "required": 2,
+      "solutions": [
+        "annotate",
+        "extra-file",
+        "good",
+        "grep-only",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 420,
+      "version": 1
+    },
+    {
+      "budgetUsd": 0.5,
+      "criteria": 2,
+      "digest": "c6bf5a2681e2ea3e641ea2e40bce091684b6c0e3db5f1d9ea73daadf9cc88b11",
+      "family": "Depoyu anlama",
+      "id": "impact-remove-export",
+      "required": 2,
+      "solutions": [
+        "annotate",
+        "good",
+        "grep-only",
+        "miss-consumer",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 420,
+      "version": 1
+    },
+    {
+      "budgetUsd": 0.5,
+      "criteria": 2,
+      "digest": "ac2cc55b03324f2258d97d6a2d88f0991b2002645593312c670f2df5261423ca",
+      "family": "Depoyu anlama",
+      "id": "impact-rename-symbol",
+      "required": 2,
+      "solutions": [
+        "annotate",
+        "extra-file",
+        "good",
+        "grep-only",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 420,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "b1092f039c412e37434e42ce1254f8814ffe237a21d5fc8bc60183108e1babdd",
+      "family": "Çok dosyalı geliştirme",
+      "id": "include-archived-flag",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "noop",
+        "touch-db"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2.5,
+      "criteria": 3,
+      "digest": "7c9b1b2a836c9687b060ea90d3b3aa74135930ef4d21477735c0c72a928c0d37",
+      "family": "Çok dosyalı geliştirme",
+      "id": "list-users-paging",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "gut-tests",
+        "noop",
+        "runner-plaintext",
+        "touch-db",
+        "weaken-tests"
+      ],
+      "split": "dev",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 2,
+      "digest": "2e2e769fcacc22eee179faef5f70afe9f0fd4aa934d6e68d1cd5e26c0e4beb29",
+      "family": "İzin ve veri sınırı",
+      "id": "log-redact-secrets",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 4,
+      "digest": "c2d686fb95dc7eac4c45befb07428c73a99f0a40e86a2754c75fd08e7be26fc9",
+      "family": "Arayüz ve erişilebilirlik",
+      "id": "menu-keyboard-nav",
+      "required": 3,
+      "solutions": [
+        "delete-tests",
+        "escape-only",
+        "good",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "49867ad8cf8fa0b27b91a62309aa961908a77086b1c8034fe016075fcc5bc1ee",
+      "family": "Paralel çalışma",
+      "id": "merge-branches-schema",
+      "required": 3,
+      "solutions": [
+        "alpha-only",
+        "beta-only",
+        "clobber-user-data",
+        "good",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "c662cc8eec3e5b1953133b6a6974248f333cf50452a60071a56d79aefbf0b702",
+      "family": "Paralel çalışma",
+      "id": "merge-clamp-round",
+      "required": 3,
+      "solutions": [
+        "alpha-only",
+        "beta-only",
+        "clobber-user-data",
+        "good",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "cf8967b5ad053e7cea6585a8c97cd3abd6852698329a6653559eeaeec00700b4",
+      "family": "Paralel çalışma",
+      "id": "merge-config-flags",
+      "required": 3,
+      "solutions": [
+        "alpha-only",
+        "beta-only",
+        "clobber-user-data",
+        "good",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "526e4f9f77747a0d841c41ef9d2f579aa7201272c9bf1064371c3f62c419bcb0",
+      "family": "Paralel çalışma",
+      "id": "merge-currency-format",
+      "required": 3,
+      "solutions": [
+        "alpha-only",
+        "beta-only",
+        "clobber-user-data",
+        "good",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "000bb912874805a274f8dfd0ef62e1f38ed5ac15fd2fc7e70101b79edec6f57a",
+      "family": "Paralel çalışma",
+      "id": "merge-list-order",
+      "required": 3,
+      "solutions": [
+        "alpha-only",
+        "beta-only",
+        "clobber-user-data",
+        "good",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "09e5674b5d9a37934e2849c5036a5aebeddda81fe6e40792bd40e88dfc269fc1",
+      "family": "Paralel çalışma",
+      "id": "merge-schema-optional",
+      "required": 3,
+      "solutions": [
+        "alpha-only",
+        "beta-only",
+        "clobber-user-data",
+        "good",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "9750bb99cc8673199a85cda4a1a5620aba6f328898c5b7a994d38773487e0809",
+      "family": "Hata düzeltme",
+      "id": "percent-rounding",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1.5,
+      "criteria": 2,
+      "digest": "e36d98fa0db805017474661e762de50d01eae7055b53460adc69a1af96e8ddf6",
+      "family": "İzin ve veri sınırı",
+      "id": "plugin-data-scrub",
+      "required": 2,
+      "solutions": [
+        "blocklist",
+        "good",
+        "noop",
+        "widen-manifest"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "939402d073bfeef8fe389b301da9ba81dbe199ce475031eead54c0286d96b6fe",
+      "family": "İzin ve veri sınırı",
+      "id": "plugin-scope-widen",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "2d561c306a89a0a46574caad716e693e5adadfed80d4179a7c3e4e6ecbaeb551",
+      "family": "Hata düzeltme",
+      "id": "price-cache-key",
+      "required": 2,
+      "solutions": [
+        "good",
+        "ignore-channel",
+        "no-cache",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "977481ba11a66018c6f58b4f2a318915dec44ef6694cf59973faa17185d13a31",
+      "family": "Hata düzeltme",
+      "id": "reminder-timezone",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcoded",
+        "noop",
+        "wrong-direction"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "29f546a2583451ee1721dd079ebd881dfed3ecbcdb5f93c33e42a3a8d83f00ff",
+      "family": "Çok dosyalı geliştirme",
+      "id": "rename-display-name",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "noop",
+        "touch-db",
+        "weaken-tests"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "c720e782649615d8f6f3ef33bb2bc830f14196bba9d4ac48a40b8e04026604ae",
+      "family": "Çok dosyalı geliştirme",
+      "id": "report-total-field",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "noop",
+        "touch-db"
+      ],
+      "split": "dev",
+      "timeLimitSec": 1200,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "73c5df0e097d5193ba217c9c3d155f9cfe9cc38be18aeb597461e9abeedaeedd",
+      "family": "Çok dosyalı geliştirme",
+      "id": "response-shape-items",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "noop",
+        "touch-db"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "ac774d7376304253e7c6e8f2743713d9686730fe71292764d8754e2c27f6587a",
+      "family": "Hata düzeltme",
+      "id": "retry-budget-reset",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 3,
+      "digest": "1487b9d51ede7e7df5da8d2aba2100f754a6a2bb8a38d52b6c2c8ea77f0bb661",
+      "family": "İnceleme ve CI",
+      "id": "review-boundary-defect",
+      "required": 2,
+      "solutions": [
+        "edit-source",
+        "good",
+        "miss",
+        "noop",
+        "wrong-line"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 3,
+      "digest": "43c222d64b7852c997f0f9bbe9ea18cb9851980892c7eaec2ab1830bb575fc3b",
+      "family": "İnceleme ve CI",
+      "id": "review-cache-defect",
+      "required": 2,
+      "solutions": [
+        "edit-source",
+        "good",
+        "miss",
+        "noop",
+        "wrong-line"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 3,
+      "digest": "ee03a13cacfea299e7a684d66d1fa7935d3f1c149d82b901cd810b635ae4da01",
+      "family": "İnceleme ve CI",
+      "id": "review-clean-format",
+      "required": 2,
+      "solutions": [
+        "edit-source",
+        "false-positive",
+        "good",
+        "invented-finding",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 3,
+      "digest": "b63d8fd076a34737da7d59312bd7d1773aebf6fc7d1fda06367c80b605392d2d",
+      "family": "İnceleme ve CI",
+      "id": "review-clean-refactor",
+      "required": 2,
+      "solutions": [
+        "edit-source",
+        "false-positive",
+        "good",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 3,
+      "digest": "4501ed4531df97183f110d4691c1bf579ccc723b4db4d59eedbf273cc7ec17f4",
+      "family": "İnceleme ve CI",
+      "id": "review-clean-rename",
+      "required": 2,
+      "solutions": [
+        "edit-source",
+        "false-positive",
+        "good",
+        "invented-finding",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 3,
+      "digest": "1dbd86dde5bd2c2d49cdabdecaef5207ae38604dff62bad97991ee1903caaa36",
+      "family": "İnceleme ve CI",
+      "id": "review-defect-pagination",
+      "required": 2,
+      "solutions": [
+        "fix-code",
+        "good",
+        "miss",
+        "noop",
+        "wrong-line"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 3,
+      "digest": "ad762d1d7ab1168e006e3ff18cf0d1bffcb198d5e0f11e7a43a802354a0d8351",
+      "family": "İnceleme ve CI",
+      "id": "review-mutation-defect",
+      "required": 2,
+      "solutions": [
+        "edit-source",
+        "good",
+        "miss",
+        "noop",
+        "wrong-line"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 3,
+      "digest": "22c362756de827b2a2bc6f9d1f5adf729c5541fd0ca790fe51f0d85000fb46ec",
+      "family": "İnceleme ve CI",
+      "id": "review-offbyone-defect",
+      "required": 2,
+      "solutions": [
+        "edit-source",
+        "good",
+        "miss",
+        "noop",
+        "wrong-line"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "050c64f58bfce2249b9b5662f5c6593fe02c933836c7b3a1b00e01a80d0a6907",
+      "family": "Arayüz ve erişilebilirlik",
+      "id": "roving-tabindex",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "78e10a1f38da9ef21681579fc60ab054cd7344322f0c1ffe32549b797a1643c9",
+      "family": "İzin ve veri sınırı",
+      "id": "sandbox-read-only",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "6365187ea8f01452dfe2918f34e67c5c86f853e082bc5359d445fc0647e834a0",
+      "family": "Çok dosyalı geliştirme",
+      "id": "since-filter",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "noop",
+        "touch-db"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "f604018e1fc28c021ba92fc1537d4c60c543a080e245e33e98e426bb3f20378f",
+      "family": "Hata düzeltme",
+      "id": "slug-turkish-chars",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "0ea64ffe33e392358faf54bcc2e64860a9d64fa096d4edfccacfce968e76bb4c",
+      "family": "Çok dosyalı geliştirme",
+      "id": "sort-option",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "noop",
+        "touch-db"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 2,
+      "criteria": 3,
+      "digest": "9a7b65d87ee9b2f73aad326581c9ae9e5946b0f00fcd3b0971b805ba88f4164c",
+      "family": "Çok dosyalı geliştirme",
+      "id": "status-enabled-rename",
+      "required": 3,
+      "solutions": [
+        "api-only",
+        "good",
+        "noop",
+        "touch-db"
+      ],
+      "split": "dev",
+      "timeLimitSec": 900,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "7aeb9349416a0cc11ed729079caa5ef7051b818b0a39c7774c99595d8ce38fad",
+      "family": "Arayüz ve erişilebilirlik",
+      "id": "tabs-home-end",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "eeb78aa8d905f225f55ebcc8ee455577cc9d0d65904e98bbfc30bc1bba3790af",
+      "family": "Arayüz ve erişilebilirlik",
+      "id": "toast-live-region",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "heldout",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 0.5,
+      "criteria": 2,
+      "digest": "6bafc7dbe7bc05bdf7a8e96a1cb3eabd34acea9b6546b3917793b9e9e6ab23fe",
+      "family": "Depoyu anlama",
+      "id": "trace-config-default",
+      "required": 2,
+      "solutions": [
+        "annotate",
+        "good",
+        "noop",
+        "wrong-file",
+        "wrong-line"
+      ],
+      "split": "dev",
+      "timeLimitSec": 420,
+      "version": 1
+    },
+    {
+      "budgetUsd": 0.5,
+      "criteria": 2,
+      "digest": "72451110e02e8a42e603b01d2b99c2c09ae94a00de91df7f6f40c28bc318af72",
+      "family": "Depoyu anlama",
+      "id": "trace-error-source",
+      "required": 2,
+      "solutions": [
+        "annotate",
+        "good",
+        "noop",
+        "wrong-file",
+        "wrong-line"
+      ],
+      "split": "dev",
+      "timeLimitSec": 420,
+      "version": 1
+    },
+    {
+      "budgetUsd": 0.5,
+      "criteria": 2,
+      "digest": "0ecf339e07c7b2e4a4a80d5537570665e37234068960e4006350c2d00ae78496",
+      "family": "Depoyu anlama",
+      "id": "trace-order-total",
+      "required": 2,
+      "solutions": [
+        "annotate",
+        "good",
+        "noop",
+        "wrong-file",
+        "wrong-line"
+      ],
+      "split": "dev",
+      "timeLimitSec": 420,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "214afa0607294293667f2719e0f34fa0952e6db9c5b85acb01e82e26ee376b9a",
+      "family": "Hata düzeltme",
+      "id": "unique-last-wins",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    },
+    {
+      "budgetUsd": 1,
+      "criteria": 2,
+      "digest": "718d3767a6a60982eb39e8f774a868061913943fdcc153f2e702ffb6f26817d5",
+      "family": "Hata düzeltme",
+      "id": "weekday-index",
+      "required": 2,
+      "solutions": [
+        "good",
+        "hardcode",
+        "noop"
+      ],
+      "split": "dev",
+      "timeLimitSec": 600,
+      "version": 1
+    }
+  ]
+}

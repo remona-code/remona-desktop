@@ -54,9 +54,14 @@ const DONE = 'data: [DONE]\n\n';
 const toolFrame = (id, name, args, index = 0) => ({ choices: [{ index: 0, delta: { tool_calls: [{ index, id, function: { name, arguments: JSON.stringify(args) } }] } }] });
 const textFrame = (content) => ({ choices: [{ index: 0, delta: { content } }] });
 
+// B07 çift-teslim koruması run_id başına etki izi tutar (yeniden başlatma
+// senaryosu). Bu denetim aynı sohbet kimliğiyle ARDIŞIK ayrı koşular kuruyor;
+// üretimde her koşunun kimliği benzersizdir. Aksi hâlde ikinci koşunun yazımı
+// "yinelenen teslim" sayılırdı (gerçek regresyon değil, fikstür varsayımı).
+let runSeq = 0;
+
 async function runScript({ workspace, mode = 'full', script, task = 'işi yap', collab = null, chatId = 'chat', agentTitle = 'Ajan', agentKind = 'chat' }) {
-  const requests = [];
-  let n = 0;
+  const requests = [];  let n = 0;
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
@@ -78,7 +83,7 @@ async function runScript({ workspace, mode = 'full', script, task = 'işi yap', 
   const events = [];
   const summary = await A.runLocalAgent({
     provider: { id: 'mock', name: 'Mock', kind: 'openai', baseUrl: base, models: [{ id: 'mock-model', ctx: 128000 }] },
-    request: { model: 'mock-model', task, workspace, mode, run_id: 'run-' + chatId, chat_id: chatId, agent_title: agentTitle, agent_kind: agentKind },
+    request: { model: 'mock-model', task, workspace, mode, run_id: 'run-' + chatId + '-' + (++runSeq), chat_id: chatId, agent_title: agentTitle, agent_kind: agentKind },
     signal: null,
     emit: (ev, payload) => events.push([ev, payload]),
     log: () => {},

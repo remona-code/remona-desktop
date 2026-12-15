@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Türkçe harfleri eşler, harf/rakam dışını tireye indirger.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/slug.js",
+      "find": "function slugify(text) {\n  return String(text).toLowerCase().trim().replace(/\\s+/g, '-');\n}",
+      "replace": "const MAP = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };\n\nfunction slugify(text) {\n  return String(text)\n    .toLowerCase()\n    .replace(/[çğıöşüâîû]/g, (c) => MAP[c])\n    .replace(/[^a-z0-9]+/g, '-')\n    .replace(/^-+|-+$/g, '');\n}",
+      "unique": true
+    }
+  ]
+}

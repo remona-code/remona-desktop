@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/toast.js",
+      "find": "function toastState(tone) {\n  return { role: 'status', ariaLive: 'polite' };\n}",
+      "replace": "function toastState(tone) {\n  if (tone === 'error') return { role: 'alert', ariaLive: 'assertive' };\n  return { role: 'status', ariaLive: 'polite' };\n}",
+      "unique": true
+    }
+  ]
+}

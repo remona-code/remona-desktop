@@ -165,6 +165,51 @@ devir kilitli olduğu için pratikte sürdürme ön plan modunun yeteneğidir.
 * Çocuğun değiştirdiği dosyalar ana koşunun `files_changed` listesine karışmaz;
   raporda ve (varsa) çocuğun `snapshot` kimliğinde görünür.
 
+## Çalışma alanı yalıtımı (`workspace: "worktree"`)
+
+Arka plan modunda bir görev `workspace:"worktree"` isterse alt ajan ana çalışma
+ağacında değil, `<depo>/.remona/worktrees/sa-<sohbet-kimliği>` altındaki ayrı
+bir Git çalışma ağacında ve `remona/sa-<sohbet-kimliği>` dalında koşar.
+
+**Kural: yalıtım sağlanamıyorsa alt ajan BAŞLATILMAZ.** Eksik köprü
+(`gitWorktreeCreate` yok), fırlatan köprü, oluşturma hatası, doğrulama hatası
+ve kayıtlı ağacı kaybolmuş sürdürülen oturum aynı kapıdan geçer: sohbetin
+çalışma alanı ERİŞİLEMEZ bir yola kilitlenir (`workspace:''` yetmez —
+`resolveWorkspace` boş alanı genel varsayılana düşürürdü; ana süreçteki
+`Sandbox` var olmayan yolu reddeder), alt ajan kaydı ve kartı `error` durumuna
+geçer, kart insan okunur Türkçe mesajı ve makine okunur `kod:` satırını çizer.
+Varsayılan `inherit` yolu değişmez.
+
+| Kod | Anlam |
+|---|---|
+| `no-ipc` | IPC köprüsü (`window.remona.gitWorktreeCreate`) yok |
+| `ipc-error` | Köprü çağrısı fırlattı |
+| `unrelated` | Hedef dizin bu deponun `git worktree list` kaydında yok |
+| `wrongbranch` | Ağaç beklenen dalda değil (ya da ayrık HEAD) |
+| `stale` | Kayıt var, dizin yok (bayat/prunable) — sürdürmede yeniden açılmaz |
+| `exists` | Dal/worktree adı zaten kullanımda (`git worktree add` düştü) |
+| `badbase` | Geçersiz başlangıç sürümü (`opts.base`) |
+| `verify-failed` | Köprünün döndürdüğü yol/dal beklenenle uyuşmuyor |
+
+Sağlayıcı katmanı (`providers/git.js` → `worktreeCreate`) VAR OLAN hedefi
+yalnız `git worktree list --porcelain` kaydı **ve** worktree'nin kendi
+`HEAD`/dalı doğrulanınca `ok:true, already:true` sayar. Doğrulanamayan hedef
+`ok:false` + yukarıdaki koddur; hiçbir durumda dizin silinmez, taşınmaz,
+`prune`/`repair` edilmez — kullanıcının commit edilmemiş işi orada olabilir.
+Başarısız oluşturma denemesinin kendi açtığı BOŞ üst klasörler geri alınır.
+
+Ön plan (`background:false`) koşusunda worktree yalıtımı henüz uygulanmıyor:
+istek sessizce yok sayılmaz, görev `state="error"` zarfıyla raporlanır ve çocuk
+koşusu hiç açılmaz (ana dizine yazma yok). Yalıtım gerekiyorsa arka plan modu
+kullanılmalıdır.
+
+**Ana süreç doğrulaması (B05).** Renderer'ın gönderdiği çalışma alanı artık ana
+süreçte de denetlenir: çocuk koşu, üstün çalışma alanıyla birebir eşleşmeli ya
+da üst deponun, beklenen daldaki kayıtlı bir worktree'si olmalıdır; ilgisiz
+dizin/yanlış dal/bayat kayıt `workspace_mismatch` ile reddedilir ve hiçbir model
+çağrısı yapılmaz. Kural ve gerekçe kodları:
+[`docs/CALISMA-ALANI-SAHIPLIGI.md`](CALISMA-ALANI-SAHIPLIGI.md).
+
 ## Denetim
 
 `npm run check:subagent` (`tools/subagent-check.mjs`): katalog birimleri (ön yüz,
@@ -174,4 +219,15 @@ katalog kırpma/kaynak etiketi), **yönetim katmanı** (kapsam listesi, oluştur
 güncelle/sil, `enabled` süzgeci, model geçersiz kılması, araç süzgeci + AGENTS.md
 alanlarının göreve taşınması) + sahte uçlu uçtan uca koşular (ön plan devri,
 rapor zarfı, sürdürme, tanınmayan tip, model geçersiz kılması, arka plan
-varsayılanının değişmemesi, derinlik tavanı).
+varsayılanının değişmemesi, derinlik tavanı, ön planda worktree isteğinin
+fail-closed reddi).
+
+`npm run check:worktreeiso` (`tools/worktreeiso-check.mjs`): yalıtım
+senaryolarını GERÇEK geçici git depolarında koşar — worktree add hatası
+(dal zaten var / geçersiz taban), eksik/fırlatan köprü, hedef yolda ilgisiz
+dizin / yanlış dal / bayat kayıt, kayıtlı ağacı kaybolmuş sürdürülen oturum ve
+başarılı oluşturma. Her senaryo önce/sonra SNAPSHOT alır: dosya listesi +
+SHA-256 özetleri + `git status --porcelain`; önceden var olan commit edilmemiş
+kullanıcı düzenlemesi ve izlenmeyen dosya korunur, ana ağaca sıfır yazma
+gözlenir. `tools/git-check.mjs` ayrıca `worktreeCreate` doğrulama kodlarını
+(`already`, `unrelated`, `wrongbranch`, `stale`, `exists`, `badbase`) sınar.

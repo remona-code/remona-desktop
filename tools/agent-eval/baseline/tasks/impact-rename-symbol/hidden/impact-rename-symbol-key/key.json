@@ -1,0 +1,9 @@
+{
+  "mode": "list",
+  "key": "files",
+  "equals": [
+    "src/cli.js",
+    "src/export/csv.js",
+    "src/report/invoice.js"
+  ]
+}

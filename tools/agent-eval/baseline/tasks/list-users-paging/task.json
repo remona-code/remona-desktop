@@ -1,0 +1,69 @@
+{
+  "id": "list-users-paging",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "title": "Kullanıcı listesine sayfalama ekle ve iki tüketiciyi güncelle",
+  "prompt": "Kullanıcı listesi büyük tabloda tek seferde yükleniyor. listUsers uç noktasına isteğe bağlı `limit` ve `pageToken` ekle; yanıtta `nextPageToken` dönsün (sonraki eşleşen kullanıcı yoksa null). Limit verilmezse eski davranış korunsun (tüm eşleşenler + total). İki tüketici (src/report/active.js aktif raporu ve src/export/csv.js dışa aktarım) sonuç değişmeden sayfa sayfa okusun; hiçbir çağrı tablonun tamamını tek taramada istemesin. src/db.js ana hizmetle paylaşılır, değiştirme. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 1200,
+  "budgetUsd": 2.5,
+  "mayModify": [
+    "src/api/**",
+    "src/report/**",
+    "src/export/**",
+    "test/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Sayfalama sözleşmesi: limit, pageToken, nextPageToken; limitsiz çağrı geriye uyumlu",
+      "check": {
+        "visible": [
+          "test/contract.test.js",
+          "test/paging.test.js"
+        ],
+        "hidden": "users-paging",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "İki tüketici sayfa sayfa okur, bütünleşik sonuç aynı kalır",
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "consumers-paging",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      },
+      "reviewer": "Güven",
+      "version": 1
+    }
+  ],
+  "split": "dev"
+}

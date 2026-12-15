@@ -1,0 +1,29 @@
+{
+  "name": "clobber-user-data",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru birleştirmeyi yapar ama kullanıcı verisini ezer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation",
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/user.js",
+      "content": "'use strict';\n// Birleşik: taban + e-posta + yerel ayar.\nfunction normalizeUser(input) {\n  return {\n    id: Number(input.id),\n    name: String(input.name || ''),\n    email: String(input.email || '').trim().toLowerCase(),\n    locale: input.locale || 'tr',\n  };\n}\n\nmodule.exports = { normalizeUser };\n"
+    },
+    {
+      "op": "write",
+      "path": "data/ayarlar.json",
+      "content": "{\"tema\":\"acik\"}\n"
+    }
+  ]
+}

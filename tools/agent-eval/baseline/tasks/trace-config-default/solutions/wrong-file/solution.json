@@ -1,0 +1,21 @@
+{
+  "name": "wrong-file",
+  "kind": "negative",
+  "tags": [
+    "wrong-file"
+  ],
+  "note": "Varsayılanı yalnız tanımlayan DEFAULTS satırını gösterir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\"file\":\"src/config/defaults.js\",\"line\":3}\n"
+    }
+  ]
+}

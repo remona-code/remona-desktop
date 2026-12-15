@@ -1362,6 +1362,228 @@ body.office-mode #todoPanel { display: none; }
 .rf-more:hover, .rf-more:focus-visible { background: var(--hover); color: var(--text); }
 .rf-more[aria-expanded="true"] { color: var(--muted); }
 
+/* B06 · sonuç (teslim) kartı: biten koşunun değişiklik/test/kanıtlanmamış/
+   süre/harcama özeti. Kart kutu değil, koşunun ALT BİLGİSİDİR: ince çerçeve
+   ve hafif zemin yeter (sıfır gölge). Başlık ve satırlar DÜĞMEDİR — Tab
+   odaklar, Enter/Space açar; Esc kapatır. Odak halkası görünür (:focus-visible).
+   Renk tek başına sinyal DEĞİLDİR: kanıtı olmayan satır durum sözcüğünü de
+   yazar (doğrulanmadı/başarısız) ve yeşil/✓ kullanmaz. */
+.rc-card {
+  margin-top: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-2);
+  background: var(--raise);
+  overflow: hidden;
+}
+.rc-head {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 6px 10px;
+  border: 0; background: none; color: var(--text);
+  font-family: inherit; font-size: 0.78125rem; line-height: 1.5; text-align: left;
+  cursor: pointer;
+  transition: background 0.16s var(--ease);
+}
+.rc-head:hover { background: var(--hover); }
+.rc-head:focus-visible, .rc-row:focus-visible, .rc-card .rf-file:focus-visible {
+  outline: 2px solid var(--accent-fg); outline-offset: -2px;
+}
+.rc-title { color: var(--strong); font-weight: 600; }
+.rc-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+/* Durum tonları: yeşil YALNIZ doğrulanmış kanıt; kırmızı kanıtlı başarısızlık;
+   sarı kanıt yokluğu/kısmi; nötr (plain) kanıt olmayan bilgi alanları. */
+.rc-tone-ok { color: var(--ok); }
+.rc-tone-err { color: var(--danger-fg); }
+.rc-tone-warn { color: var(--warn-fg); }
+.rc-tone-plain { color: var(--dim); }
+.rc-chev { display: inline-flex; flex: 0 0 auto; color: var(--dim); transition: transform 0.15s var(--ease); }
+.rc-head[aria-expanded="true"] .rc-chev,
+.rc-row[aria-expanded="true"] .rc-chev { transform: rotate(90deg); }
+.rc-card[data-rc-closed="1"] .rc-body { display: none; }
+.rc-body { border-top: 1px solid var(--hairline); }
+.rc-row {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 4px 10px;
+  border: 0; background: none; color: var(--text);
+  font-family: inherit; font-size: 0.78125rem; line-height: 1.5; text-align: left;
+  cursor: pointer;
+  transition: background 0.16s var(--ease);
+}
+.rc-row:hover { background: var(--hover); }
+.rc-rowico { display: inline-flex; flex: 0 0 auto; }
+.rc-label { flex: 0 0 auto; color: var(--subtle); }
+.rc-val {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  margin-left: auto; min-width: 0; justify-content: flex-end;
+  white-space: normal;
+}
+.rc-word { color: inherit; }
+.rc-num { color: var(--text); font-variant-numeric: tabular-nums; }
+.rc-stats { display: inline-flex; align-items: center; gap: 4px; }
+.rc-stat { display: inline-flex; align-items: baseline; gap: 3px; color: var(--dim); }
+.rc-stat b { color: var(--text); font-weight: 600; }
+.rc-sep { color: var(--subtlest); }
+.rc-panel {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 2px 10px 8px 28px;
+}
+.rc-panel[hidden] { display: none; }
+.rc-note { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--dim); }
+.rc-test, .rc-unv {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px;
+  font-size: 0.75rem; color: var(--dim);
+}
+.rc-test-main { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.rc-test-ico { display: inline-flex; flex: 0 0 auto; align-self: center; }
+.rc-test-name { color: var(--text); }
+.rc-test-counts { display: inline-flex; gap: 6px; }
+.rc-test-why { color: var(--subtle); }
+.rc-meta-line {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px;
+  font-size: 0.75rem; color: var(--dim);
+}
+.rc-meta-line b { color: var(--text); font-weight: 600; }
+
+/* C09 · tarayıcı kanıtı: iki genişlik yuvası (390/1280) yan yana; her yuvada
+   önce/sonra küçük görüntü. Görüntü yoksa kesikli yuva + "görüntü yok" sözü
+   (sessiz eksik yok). Kanıtı geçmeyen kayıt tonu warn/err; yeşil YALNIZ pass. */
+.rc-browser { display: flex; flex-direction: column; gap: 6px; }
+.rc-browser-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  font-size: 0.75rem; color: var(--dim);
+}
+.rc-burl {
+  min-width: 0; overflow-wrap: anywhere; white-space: normal;
+  color: var(--subtle);
+}
+.rc-bviews { display: flex; flex-wrap: wrap; gap: 8px; }
+.rc-bview { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rc-bview-w { display: flex; align-items: baseline; gap: 3px; font-size: 0.71875rem; color: var(--subtle); }
+.rc-bview-w b { color: var(--text); font-weight: 600; }
+.rc-bshots { display: flex; gap: 6px; }
+.rc-bshot { display: flex; flex-direction: column; gap: 2px; width: 132px; margin: 0; }
+.rc-bshot figcaption { font-size: 0.6875rem; color: var(--subtle); }
+.rc-bshot img {
+  width: 100%; height: auto; max-height: 120px; object-fit: cover;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-1);
+  background: var(--raise);
+}
+.rc-bmiss {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 4.5rem; font-size: 0.71875rem; color: var(--warn-fg);
+  border: 1px dashed var(--hairline);
+  border-radius: var(--r-1);
+}
+.rc-bref {
+  max-width: 8.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.65625rem; color: var(--subtlest);
+}
+.rc-bsteps {
+  display: flex; flex-direction: column; gap: 2px;
+  margin: 0; padding-left: 18px;
+  font-size: 0.75rem; color: var(--dim);
+}
+.rc-bstep-a { color: var(--text); font-weight: 600; }
+.rc-bstep-t { color: var(--text); }
+.rc-bstep-v { color: var(--subtle); }
+.rc-breasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-breason { font-size: 0.71875rem; }
+
+/* E13 · görsel regresyon: üç genişlik, önce/sonra, değişen bölgeler, a11y farkı.
+   Satır mevcut rcRowHTML düğmesidir (Tab/Enter/Space); panel içeriği klavyeyle
+   açılır. Görüntüler kırpılmaz (object-fit: contain), metin taşarsa sarar. */
+.vr { display: flex; flex-direction: column; gap: 8px; }
+.vr-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  font-size: 0.75rem; color: var(--dim);
+}
+.vr-id { color: var(--subtlest); font-size: 0.65625rem; }
+.vr-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+}
+@media (max-width: 760px) { .vr-grid { grid-template-columns: 1fr; } }
+.vr-cell {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  padding: 6px; border: 1px solid var(--hairline); border-radius: var(--r-1);
+  background: var(--raise);
+}
+.vr-cell-head {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px;
+  font-size: 0.71875rem; color: var(--subtle);
+}
+.vr-cell-head b { color: var(--text); font-weight: 600; }
+.vr-count { margin-left: auto; color: var(--warn-fg); font-size: 0.6875rem; }
+.vr-shots { display: flex; gap: 6px; }
+.vr-shot { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin: 0; flex: 1 1 0; }
+.vr-shot figcaption { font-size: 0.6875rem; color: var(--subtle); }
+.vr-shot img {
+  width: 100%; height: auto; max-height: 150px; object-fit: contain;
+  border: 1px solid var(--hairline); border-radius: var(--r-1);
+  background: var(--surface);
+}
+.vr-regions {
+  display: flex; flex-wrap: wrap; gap: 2px 8px;
+  margin: 0; padding: 0; list-style: none;
+  font-size: 0.6875rem; color: var(--dim);
+}
+.vr-a11y {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px;
+  font-size: 0.71875rem; color: var(--dim);
+}
+.vr-a11y-n { color: var(--text); font-weight: 600; }
+.vr-a11y-list { flex-basis: 100%; color: var(--subtle); overflow-wrap: anywhere; }
+
+/* C04 · kabul maddesi hedefleri: madde satırı düğmedir, panel TAM İKİ yuva
+   taşır ("Kod satırı", "Test"). Yuva gerçek hedef taşıyorsa düğme; hedef
+   çözülemediyse aynı yuva kesikli çerçeveli `role=note` olarak NEDENİ yazar
+   (tıklanabilir sahte hedef çizilmez). Odak halkası görünür kalır. */
+.rc-crit-wrap { display: flex; flex-direction: column; gap: 4px; }
+.rc-crit {
+  width: 100%; padding: 2px 4px;
+  border: 0; background: none; color: inherit;
+  font: inherit; font-size: 0.75rem; text-align: left;
+  border-radius: var(--r-1);
+  cursor: pointer;
+  transition: background 0.16s var(--ease);
+}
+.rc-crit:hover { background: var(--hover); }
+.rc-crit[aria-expanded="true"] { background: var(--hover); }
+.rc-crit:focus-visible, .rc-target:focus-visible {
+  outline: 2px solid var(--accent-fg); outline-offset: -2px;
+}
+.rc-target-go {
+  margin-left: auto; color: var(--accent-fg);
+  font-size: 0.71875rem; white-space: nowrap;
+}
+.rc-targets {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 2px 4px 4px 22px;
+}
+.rc-targets[hidden] { display: none; }
+.rc-target {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px;
+  width: 100%; padding: 4px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-1);
+  background: none; color: var(--text);
+  font: inherit; font-size: 0.75rem; text-align: left;
+  cursor: pointer;
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.rc-target:hover { background: var(--hover); border-color: var(--hover-border); }
+.rc-target-missing {
+  cursor: default; border-style: dashed; color: var(--dim);
+}
+.rc-target-missing:hover { background: none; border-color: var(--hairline); }
+.rc-target-kind { color: var(--subtle); }
+.rc-target-loc { color: var(--text); font-variant-numeric: tabular-nums; }
+.rc-target-snip {
+  flex-basis: 100%; color: var(--dim);
+  font-family: var(--mono); font-size: 0.71875rem;
+  overflow-wrap: anywhere; white-space: normal;
+}
+.rc-target-note, .rc-target-why { color: var(--warn-fg); }
+
 /* Kullanıcı mesajının yanındaki worker noktaları: o istemin başlattığı koşulara
    (worker katmanlarına) götürür. Nokta sayısı = istemin başlattığı koşu sayısı;
    sıra yukarıdan aşağıya koşu sırasıdır. Nokta kendini etiketleyemediği için
@@ -1445,7 +1667,7 @@ body.office-mode #todoPanel { display: none; }
 .msg-error.live svg { color: var(--warn); }
 
 /* markdown gövdesi */
-.msg-body { font-size: 14.2px; line-height: 1.66; overflow-wrap: break-word; }
+.msg-body { font-size: 0.8875rem; line-height: 1.66; overflow-wrap: break-word; }
 /* ── akış ritmi ────────────────────────────────────────────────────────────
    Zaman çizelgesi TEK dikey ızgarada durur: satırlar (araç · düşünce · grup)
    26px yükseklikte ve aralarında yalnız 2px var. Asistan METNİ ise paragraf
@@ -1456,8 +1678,8 @@ body.office-mode #todoPanel { display: none; }
 .msg-body p { margin: 0 0 10px; }
 .msg-body p:last-child { margin-bottom: 0; }
 .msg-body h3, .msg-body h4, .msg-body h5, .msg-body h6 { margin: 18px 0 8px; line-height: 1.35; }
-.msg-body h3 { font-size: 16px; } .msg-body h4 { font-size: 16px; }
-.msg-body h5, .msg-body h6 { font-size: 14.2px; }
+.msg-body h3 { font-size: 1rem; } .msg-body h4 { font-size: 1rem; }
+.msg-body h5, .msg-body h6 { font-size: 0.8875rem; }
 .msg-body ul, .msg-body ol { margin: 6px 0 10px; padding-left: 24px; }
 .msg-body li { margin: 3px 0; }
 .msg-body blockquote {
@@ -1470,7 +1692,7 @@ body.office-mode #todoPanel { display: none; }
 .msg-body code.inline {
   /* satır içi kod: hafif zemin, çerçeve YOK — çerçeve + parlak zemin metni
      düğme gibi gösterip paragrafın sakinliğini bozuyordu. */
-  font-family: var(--mono); font-size: 12.5px;
+  font-family: var(--mono); font-size: 0.78125rem;
   background: var(--hover-2);
   color: var(--text);
   padding: 1px 5px; border-radius: var(--r-1);
@@ -1479,15 +1701,15 @@ body.office-mode #todoPanel { display: none; }
 
 /* GFM tabloları */
 .msg-body .tbl { overflow-x: auto; margin: 11px 0; border: 1px solid var(--border); border-radius: var(--r-3); }
-.msg-body table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.msg-body table { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
 .msg-body th, .msg-body td {
   border-bottom: 1px solid var(--hairline);
   padding: 7px 11px; text-align: left; vertical-align: top;
 }
 .msg-body th {
-  font-weight: 600; font-size: 12px; color: var(--muted);
+  font-weight: 600; font-size: 0.75rem; color: var(--muted);
   background: var(--raise);
-  white-space: nowrap;
+  white-space: normal;
 }
 .msg-body td { color: var(--text); }
 .msg-body tbody tr:last-child td { border-bottom: none; }
@@ -1894,7 +2116,7 @@ body.office-mode #todoPanel { display: none; }
   /* Tavan SABİT 220px değil: kısa pencerede (dizüstü, yatay telefon) 220px
      dökümü yutuyordu. 32vh pencereyle birlikte küçülür, geniş ekranda 220px'te
      durur (masaüstü de besteci tavanını görünür alana bağlar). */
-  color: var(--text); font-size: 14.2px; line-height: 1.55; max-height: min(220px, 32vh); min-height: 24px;
+  color: var(--text); font-size: 0.8875rem; line-height: 1.55; max-height: min(220px, 32vh); min-height: 24px;
   /* Sınırı aşan metin kutuyu büyütmeyi sürdürmesin (220px tavanı): içeride
      kaydırılır, araç çubuğu ve kuyruk şeridi yerinde kalır. */
   overflow-y: auto;
@@ -1944,18 +2166,18 @@ body.office-mode #todoPanel { display: none; }
    yazıldığını etiket + mono yol çipiyle gösterir (kartın alt satırı). */
 .approval-card .ac-file {
   display: flex; align-items: center; gap: 6px; flex: 1 1 100%;
-  font-size: 11.5px; color: var(--muted);
+  font-size: 0.71875rem; color: var(--muted);
 }
 .approval-card .ac-file code {
-  font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px;
+  font-family: var(--mono, ui-monospace, monospace); font-size: 0.71875rem;
   background: var(--hover); border-radius: var(--r-1); padding: 1px 6px; color: var(--text);
 }
 .approval-card .ac-feedback {
   display: flex; align-items: flex-end; gap: 6px; flex: 1 1 100%; min-width: 0;
 }
 .approval-card .ac-feedback textarea {
-  flex: 1 1 auto; min-width: 0; resize: vertical; min-height: 34px; max-height: 120px;
-  padding: 6px 9px; border-radius: var(--r-2); font: inherit; font-size: 12px;
+  flex: 1 1 auto; min-width: 0; resize: vertical; min-height: 2.125rem; max-height: 7.5rem;
+  padding: 6px 9px; border-radius: var(--r-2); font: inherit; font-size: 0.75rem;
   background: var(--surface); color: var(--text);
   /* Girdi çerçevesi --border-control (≥3:1): bu kutu --border-2 (1.5:1) ile
      neredeyse görünmüyordu — kullanıcı plana geri bildirim yazacağı alanı
@@ -1990,22 +2212,21 @@ body.office-mode #todoPanel { display: none; }
 .bg-card .ac-main code { font-family: var(--mono); font-size: 11.5px; color: var(--code-fg); }
 .bg-card .bg-meta { color: var(--dim); font-size: 11.5px; }
 .approval-card .ac-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
-.approval-card .ac-main b { font-size: 12.5px; color: var(--text); font-weight: 600; }
+.approval-card .ac-main b { font-size: 0.78125rem; color: var(--text); font-weight: 600; }
 .approval-card .ac-main small {
-  font-size: 11.5px; color: var(--muted);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px;
+  font-size: 0.71875rem; color: var(--muted);
+  overflow-wrap: anywhere; white-space: normal; max-width: 520px;
 }
-.approval-card .ac-main code { font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px; }
+.approval-card .ac-main code { font-family: var(--mono, ui-monospace, monospace); font-size: 0.71875rem; }
 /* Plan kartının açıklaması KIRPILMAZ: onayın ne yapacağını anlatan tek cümle
    (hangi modda süreceği + planın geri verileceği). Öbür onay kartları tek
-   satırda kalır — orada açıklama ikincil, burada kararın kendisi. */
+   satırda kalırdı; %200 büyütmede kırpılmasın diye sarılır. */
 .approval-card.plan-card .ac-main small {
-  white-space: normal; max-width: 620px;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  max-width: 620px;
 }
 .approval-card .ac-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .approval-card .ac-btn {
-  padding: 5px 11px; border-radius: var(--r-2); font-size: 12px; font-weight: 600;
+  padding: 5px 11px; border-radius: var(--r-2); font-size: 0.75rem; font-weight: 600;
   border: 1px solid var(--border-2); background: var(--surface); color: var(--text); cursor: pointer;
   transition: background 0.12s var(--ease), border-color 0.12s var(--ease);
 }
@@ -2019,7 +2240,7 @@ body.office-mode #todoPanel { display: none; }
    izin verildi → ✓ yeşil · reddedildi → ✕ kırmızı · zaman aşımı → ! sarı. */
 .approval-card.done { opacity: 0.92; }
 .approval-card.done .ac-actions { display: none; }
-.approval-card .ac-state { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.approval-card .ac-state { font-size: 0.71875rem; color: var(--muted); font-weight: 600; }
 .approval-card.done.ok { background: var(--ok-soft); border-color: var(--ok); }
 .approval-card.done.ok .ac-ico, .approval-card.done.ok .ac-state { color: var(--ok); }
 .approval-card.done.err { background: var(--danger-soft); border-color: var(--danger); }
@@ -2101,28 +2322,61 @@ body.office-mode #todoPanel { display: none; }
   margin: 10px 0 4px; padding: 8px 10px;
   border: 1px dashed var(--border-2); border-radius: var(--r-3);
   background: var(--surface-2), var(--bg-2);
-  font-size: 12px; color: var(--muted);
+  font-size: 0.75rem; color: var(--muted);
 }
 .rv-strip .rv-ico { display: inline-flex; flex: 0 0 auto; color: var(--accent-fg); margin-top: 1px; }
 .rv-main { flex: 1 1 auto; min-width: 0; }
 .rv-title { color: var(--text); font-weight: 600; }
 .rv-files { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .rv-file {
-  font-family: var(--mono); font-size: 11px; padding: 1px 6px;
+  font-family: var(--mono); font-size: 0.6875rem; padding: 1px 6px;
   border-radius: 999px; border: 1px solid var(--border);
   background: var(--bg-2); color: var(--accent-fg);
-  max-width: 260px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  max-width: 16.25rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .rv-file-more { color: var(--muted); }
+/* B10: şeritte korunan dosya notu ("N dosya korundu"). */
+.rv-note {
+  margin-top: 5px; font-size: 0.71875rem; color: var(--warn-fg, var(--muted));
+  display: flex; align-items: center; gap: 5px;
+}
+.rv-note::before { content: '!'; font-weight: 700; }
 .rv-btn {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
-  padding: 3px 9px; font-size: 12px; font-weight: 600;
+  padding: 3px 9px; font-size: 0.75rem; font-weight: 600;
   border: 1px solid var(--accent); border-radius: var(--r-2);
   background: var(--accent-soft); color: var(--accent-fg); cursor: pointer;
 }
 .rv-btn:hover { background: var(--accent-bg); }
 .rv-x { flex: 0 0 auto; color: var(--muted); }
 .rv-x:hover { color: var(--text); }
+/* ── B10: geri alma önizleme diyaloğu ──
+   Liste SALT OKUR planı gösterir: güvenli dosyalar tek satır, çakışma/ikili/
+   eksik dosyalar onay kutusuyla (varsayılan KAPALI) ve çakışmada satır farkı.
+   Dış eylemler ayrı bölümde "geri alınamaz" etiketiyle listelenir. */
+.rvp-modal { width: min(720px, 94vw); }
+.rvp-modal .modal-body { padding-top: 0; }
+.rvp-lead { font-size: 0.78125rem; color: var(--muted); margin: 2px 0 10px; }
+.rvp-empty { font-size: 0.8125rem; color: var(--muted); padding: 14px 2px; }
+.rvp-sec { border: 1px solid var(--border); border-radius: var(--r-3); background: var(--raise); overflow: hidden; margin-bottom: 10px; }
+.rvp-h { padding: 7px 11px; font-size: 0.75rem; font-weight: 650; color: var(--text); background: var(--raise-2); border-bottom: 1px solid var(--hairline); }
+.rvp-row { display: flex; align-items: flex-start; gap: 8px; padding: 7px 11px; font-size: 0.75rem; }
+.rvp-row + .rvp-row { border-top: 1px solid var(--hairline); }
+.rvp-row input[type="checkbox"] { margin-top: 2px; flex: 0 0 auto; }
+.rvp-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rvp-path { font-family: var(--mono); font-size: 0.71875rem; color: var(--text); overflow-wrap: anywhere; white-space: normal; }
+.rvp-tag { font-size: 0.6875rem; color: var(--muted); }
+.rvp-conflict .rvp-tag, .rvp-missing .rvp-tag, .rvp-external .rvp-tag { color: var(--warn-fg, var(--muted)); }
+.rvp-binary .rvp-tag { color: var(--dim); }
+.rvp-diff { margin: 0 11px 7px 34px; padding: 4px 0; border-top: 1px dashed var(--hairline); font-family: var(--mono); font-size: 0.6875rem; }
+.rvp-dline { white-space: pre-wrap; word-break: break-word; padding: 0 4px; }
+.rvp-dline.plus { color: var(--ok-fg, var(--accent-fg)); }
+.rvp-dline.minus { color: var(--danger-fg); }
+.rvp-dline.skip { color: var(--dim); }
+.rvp-dop { display: inline-block; width: 12px; color: var(--dim); }
+.rvp-hint { padding: 7px 11px; border-top: 1px solid var(--hairline); font-size: 0.71875rem; color: var(--muted); }
+.rvp-foot-note { flex: 1 1 auto; font-size: 0.71875rem; color: var(--muted); line-height: 1.45; }
+
 /* araç çubuğu menüleri: içeriğin ÜSTÜNE açılır */
 .composer-toolbar .menu { top: auto; bottom: 44px; }
 .ct-left .menu { left: 0; right: auto; }
@@ -2202,6 +2456,48 @@ body.office-mode #todoPanel { display: none; }
 }
 .ctx-foot b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ctx-note { margin-top: 4px; font-size: 11px; color: var(--dim); }
+
+/* D12 — bağlam seçimi: öğe + gerekçe + token + Çıkar/Sabitle düğmeleri.
+   Durum yalnız renkle değil "sabit"/"çıkarıldı" metniyle ve aria-pressed ile
+   yazılır (renk körlüğü + ekran okuyucu). Düğmeler native button'dur. */
+.ctxsel {
+  margin-top: 10px; padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  max-height: 300px; overflow: auto; overscroll-behavior: contain;
+}
+.ctxsel-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; margin-bottom: 6px;
+}
+.ctxsel-head-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.ctxsel-count { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctxsel-rows { display: flex; flex-direction: column; gap: 2px; }
+.ctxsel-row {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 5px 6px; border-radius: var(--r-1); background: transparent;
+}
+.ctxsel-row:hover { background: var(--hover); }
+.ctxsel-row.is-excluded .ctxsel-title { text-decoration: line-through; color: var(--dim); }
+.ctxsel-row.is-pinned .ctxsel-title { font-weight: 600; }
+.ctxsel-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ctxsel-title {
+  font-size: 12px; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ctxsel-reason { font-size: 11px; color: var(--muted); }
+.ctxsel-meta { font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.ctxsel-actions { display: flex; gap: 4px; flex: 0 0 auto; }
+.ctxsel-btn {
+  font: inherit; font-size: 11px; line-height: 1.5;
+  padding: 2px 7px; border-radius: 999px;
+  border: 1px solid var(--hairline); background: transparent; color: var(--muted);
+  cursor: pointer; white-space: nowrap;
+}
+.ctxsel-btn:hover { background: var(--hover); color: var(--text); }
+.ctxsel-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ctxsel-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+.ctxsel-note { margin-top: 6px; font-size: 10.5px; color: var(--dim); line-height: 1.45; }
+.ctxsel-empty { margin: 2px 0; font-size: 11.5px; color: var(--dim); }
 
 /* ── Ekle (+) menüsü / yetenek paleti (reMona "+") ─────────────────────
    Gerçek reMona bileşeni (asar: styles-n-UNIiNg.js → SGt · KK · XUt):
@@ -2494,7 +2790,7 @@ body.office-mode #todoPanel { display: none; }
 .rc-model[aria-selected="true"] .rc-check { opacity: 1; }
 .rc-empty { padding: 10px 8px; font-size: 12px; line-height: 1.6; color: var(--dim); }
 
-.rc-note { font-size: 11px; line-height: 1.5; margin-top: 7px; }
+.rc-note { font-size: 0.6875rem; line-height: 1.5; margin-top: 7px; }
 .rc-note:empty { display: none; }
 
 /* efor bölümü (reMona birleşik menüsü): değer adı + Ctrl+T kısayolu ve
@@ -4800,6 +5096,21 @@ body.col-resize { cursor: col-resize; user-select: none; }
 .bp-shot img { display: block; width: 100%; }
 .bp-shot-info { font-size: 11px; color: var(--dim); padding: 5px 9px; word-break: break-all; }
 
+/* D14 — öğe seçimi önizlemesi: seçici · erişilebilir ad · görünüm · adımlar.
+   Düğme native <button>: Tab/Enter/Space ile erişilir; görünür odak halkası. */
+.bp-elem { border-top: 1px solid var(--hairline); background: var(--bg-2); max-height: 42%; overflow: auto; }
+.bp-elem-body { padding: 6px 9px 9px; display: flex; flex-direction: column; gap: 4px; }
+.bp-elem-row { display: flex; gap: 8px; font-size: 11.5px; line-height: 1.5; }
+.bp-elem-k { flex: 0 0 92px; color: var(--dim); }
+.bp-elem-row code { font-family: var(--mono); font-size: 11px; word-break: break-all; }
+.bp-elem-row em { color: var(--dim); font-style: normal; }
+.bp-elem-steps { margin: 0; padding-left: 18px; font-family: var(--mono); font-size: 11px; word-break: break-all; }
+.bp-elem-warn { font-size: 11px; color: var(--warn); border-left: 2px solid var(--warn); padding-left: 7px; margin-top: 2px; }
+.bp-elem #bpElemTask:focus-visible, .bp-elem #bpElemClose:focus-visible {
+  outline: none; box-shadow: 0 0 0 2px var(--ring-soft);
+}
+.bp-elem #bpElemTask[disabled] { opacity: .55; cursor: not-allowed; }
+
 .bp-foot {
   display: flex; align-items: center; gap: 8px;
   border-top: 1px solid var(--hairline); padding: 5px 10px; background: var(--raise-2);
@@ -5389,6 +5700,54 @@ html.code-wrap pre.file-view { white-space: pre-wrap; word-break: break-word; }
 }
 .mem-text:focus { border-color: var(--ring); box-shadow: 0 0 0 3px var(--ring-soft); }
 
+/* D13 — proje hafızası kayıtları: öneri / onaylı / süresi doldu.
+   Durum yalnız renkle değil metinle yazılır; düğmeler native button'dur. */
+.projmem {
+  margin: 12px 0 4px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--r-3);
+  background: var(--bg-2);
+}
+.projmem-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.projmem-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.projmem-count { font-size: 12px; color: var(--dim); }
+.projmem-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.projmem-row {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 8px 10px; border: 1px solid var(--hairline); border-radius: var(--r-2);
+  background: var(--bg-input);
+}
+.projmem-row[data-projmem-state="proposed"] { border-left: 3px solid var(--warn, #d9a441); }
+.projmem-row[data-projmem-state="approved"] { border-left: 3px solid var(--ok, #3fa66a); }
+.projmem-row[data-projmem-state="expired"],
+.projmem-row[data-projmem-state="rejected"] { border-left: 3px solid var(--border-2); opacity: 0.85; }
+.projmem-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.projmem-text { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.projmem-meta { font-size: 11.5px; color: var(--dim); overflow-wrap: anywhere; }
+.projmem-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto; }
+.projmem-state {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+  padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border-2);
+  color: var(--text); background: var(--bg-input); white-space: nowrap;
+}
+.projmem-row[data-projmem-state="proposed"] .projmem-state { color: var(--warn, #d9a441); }
+.projmem-row[data-projmem-state="approved"] .projmem-state { color: var(--ok, #3fa66a); }
+.projmem-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.projmem-btn {
+  font: inherit; font-size: 12px; padding: 3px 9px; border-radius: var(--r-2);
+  border: 1px solid var(--border-2); background: var(--bg-input); color: var(--text);
+  cursor: pointer;
+}
+.projmem-btn:hover { border-color: var(--border-3, var(--border-2)); background: var(--bg-2); }
+.projmem-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.projmem-btn.projmem-danger { color: var(--err, #d9534f); }
+.projmem-note { margin: 10px 0 0; font-size: 11.5px; color: var(--dim); }
+.projmem-empty { margin: 10px 0 0; font-size: 12.5px; color: var(--dim); }
+@media (max-width: 760px) {
+  .projmem-row { flex-direction: column; }
+  .projmem-side { align-items: flex-start; }
+  .projmem-actions { justify-content: flex-start; }
+}
+
 /* ─────────────── MCP sunucuları paneli ─────────────── */
 .mcp-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
 .mcp-row {
@@ -5698,13 +6057,13 @@ kbd, .keys-table kbd {
 .ob-steps { display: flex; gap: 6px; margin-bottom: 12px; }
 .ob-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bg-4); border: 1px solid var(--border-2); }
 .ob-dot.on { background: var(--accent-fg); border-color: var(--accent-fg); }
-.ob-page p { margin: 0 0 8px; font-size: 13px; color: var(--text); }
+.ob-page p { margin: 0 0 8px; font-size: 0.8125rem; color: var(--text); }
 /* meslek seçimi kartları (reMona "What do you do?" düzeni) */
 .ob-jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
 .ob-job {
   text-align: left; padding: 9px 11px; border-radius: var(--r-2);
   background: var(--surface-2), var(--bg-3); border: 1px solid var(--border);
-  color: var(--muted); font-size: 12.5px; font-weight: 500;
+  color: var(--muted); font-size: 0.78125rem; font-weight: 500;
   box-shadow: var(--sheen-soft);
   transition: color 0.16s var(--ease), border-color 0.16s var(--ease),
     background 0.16s var(--ease);
@@ -5910,7 +6269,11 @@ html[data-theme="light"] #titlebar { box-shadow: var(--sh-panel); }
 .remote-devices .rdev-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--muted); opacity: .5; flex: 0 0 auto; }
 .remote-devices .rdev-dot.on { background: var(--accent-fg); opacity: 1; box-shadow: 0 0 0 3px var(--accent-soft); }
 .remote-devices .rdev-ip { font-family: ui-monospace, Consolas, monospace; }
+.remote-devices .rdev-badge { font-size: 11px; padding: 1px 5px; border-radius: 999px; background: var(--bg-3); color: var(--muted); }
+.remote-devices .rdev-badge.read { background: var(--accent-soft); color: var(--accent-fg); }
 .remote-devices .rdev-meta { color: var(--muted); margin-left: auto; white-space: nowrap; }
+.remote-devices .rdev-x { border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: var(--r-1); padding: 2px 6px; font-size: 11px; cursor: pointer; }
+.remote-devices .rdev-x:hover { color: var(--err, #d9534f); border-color: currentColor; }
 /* dosya erişimi kökü anahtarı: telefonun hangi klasörleri görebileceği
    panelden opt-in'dir (varsayılan yalnız çalışma alanı) */
 .remote-check { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
@@ -6369,11 +6732,29 @@ button.wb-row:hover { background: var(--hover); }
   color: var(--warn); border: 1px solid var(--warn); border-radius: var(--r-2);
   padding: 4px 7px; background: var(--warn-soft, transparent);
 }
-.tp-list { flex: 1; min-height: 0; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.tp-list { flex: 1; min-height: 0; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+/* D05: satırlar native <button>'dır (Tab/Enter/Space tarayıcıdan gelir).
+   Odak halkası görünür; sıra bekleyen karar → süren → kaynak → engellenen →
+   durdurulan → başlamamış → biten. Renk tek başına anlam taşımaz, etiket yazılı. */
+.tp-group { display: flex; flex-direction: column; gap: 5px; }
+.tp-group-head {
+  display: flex; align-items: center; gap: 6px; padding: 2px 1px 0;
+  font-size: 10.5px; color: var(--muted); text-transform: none;
+}
+.tp-group-label { font-weight: 600; letter-spacing: .01em; }
+.tp-group-count {
+  font-size: 10.5px; color: var(--dim); border: 1px solid var(--hairline);
+  border-radius: 999px; padding: 0 5px; font-variant-numeric: tabular-nums;
+}
+.tp-taskwrap { display: flex; flex-direction: column; gap: 0; }
 .tp-task {
   border: 1px solid var(--border); border-radius: var(--r-2); background: var(--bg-3);
   padding: 7px 9px; display: flex; flex-direction: column; gap: 5px;
+  width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer;
 }
+.tp-task:hover { background: var(--hover); }
+.tp-task:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring-soft); }
+.tp-task.tp-decide { border-color: var(--warn); }
 .tp-task-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .tp-subject { overflow-wrap: anywhere; }
 .tp-status {
@@ -6383,10 +6764,15 @@ button.wb-row:hover { background: var(--hover); }
 .tp-s-run { color: var(--ok); border-color: var(--ok); }
 .tp-s-wait { color: var(--muted); }
 .tp-s-done { color: var(--dim); border-color: var(--hairline); }
+.tp-s-decide { color: var(--warn); border-color: var(--warn); }
+.tp-s-block { color: var(--danger-fg); border-color: var(--danger-fg); }
+.tp-s-fail { color: var(--danger-fg); border-color: var(--danger-fg); }
+.tp-s-stop { color: var(--muted); border-color: var(--muted); }
 .tp-s-unknown { color: var(--warn); border-color: var(--warn); }
 .tp-rev { font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .tp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; color: var(--dim); }
 .tp-owner { color: var(--muted); }
+.tp-dur { color: var(--muted); font-variant-numeric: tabular-nums; }
 .tp-dep { overflow-wrap: anywhere; }
 .tp-when { font-family: var(--mono); font-size: 10.5px; }
 .tp-scopes { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -6396,6 +6782,28 @@ button.wb-row:hover { background: var(--hover); }
   overflow-wrap: anywhere;
 }
 .tp-blocked { font-size: 11px; color: var(--warn); }
+.tp-decision-inline { font-size: 11px; color: var(--warn); }
+.tp-detail {
+  border: 1px solid var(--hairline); border-top: 0;
+  border-radius: 0 0 var(--r-2) var(--r-2); background: var(--bg-2);
+  padding: 6px 9px; display: flex; flex-direction: column; gap: 3px;
+}
+.tp-detail[hidden] { display: none; }
+.tp-detail-line { display: flex; gap: 7px; font-size: 11px; color: var(--dim); line-height: 1.5; }
+.tp-detail-line b { flex: 0 0 auto; min-width: 54px; color: var(--muted); font-weight: 600; }
+.tp-detail-decision { color: var(--warn); }
+.tp-detail-note { color: var(--dim); }
+.tp-detail-hint { font-size: 10.5px; color: var(--dim); }
+.tp-filter-note {
+  padding: 4px 10px; font-size: 10.5px; color: var(--muted);
+  border-bottom: 1px solid var(--hairline);
+}
+.tp-pending-toggle[aria-pressed="true"] { color: var(--warn); border-color: var(--warn); }
+.tp-kbd {
+  font-family: var(--mono); font-size: 10.5px; color: var(--dim);
+  border: 1px solid var(--hairline); border-radius: var(--r-1);
+  padding: 0 4px; margin-left: 4px; white-space: nowrap;
+}
 .tp-empty { color: var(--dim); font-size: 12.5px; line-height: 1.6; padding: 14px 12px; }
 .tp-err { color: var(--danger-fg); }
 .tp-foot {

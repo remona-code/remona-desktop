@@ -1,0 +1,67 @@
+{
+  "id": "report-total-field",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "dev",
+  "title": "Sipariş yanıtına toplam sayı ekle, rapor ve dışa aktarımı güncelle",
+  "prompt": "Sipariş listesi sayfalanacak ama rapor toplam sipariş sayısını sayfa sayısından tahmin ediyor. `listOrders` zorunlu `limit` (1..100) ve isteğe bağlı `pageToken` alsın; yanıt `{orders,totalCount,nextPageToken}` dönsün (totalCount süzgeçle eşleşen bütün siparişler). Özet raporu `totalCount` kullansın, CSV dışa aktarımı sayfa sayfa okusun. `src/db.js` değişmemeli. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 1200,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/api/**",
+    "src/report/**",
+    "src/export/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Sayfalama ve süzgeçli totalCount doğru",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "report-total-field-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Özet ve CSV bütün sayfaları bütünleşik okur",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "report-total-field-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

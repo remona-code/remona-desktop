@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Home/End ve dönen oklarla seçimi günceller.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/tabs.js",
+      "find": "function tabsKey(state, key) {\n  const len = state.tabs.length;\n  let selected = state.selected;\n  if (key === 'ArrowRight') selected = Math.min(len - 1, selected + 1);\n  if (key === 'ArrowLeft') selected = Math.max(0, selected - 1);\n  return { selected, ariaSelected: state.tabs.map((_, i) => i === selected) };\n}",
+      "replace": "function tabsKey(state, key) {\n  const len = state.tabs.length;\n  let selected = state.selected;\n  if (key === 'ArrowRight') selected = (selected + 1) % len;\n  else if (key === 'ArrowLeft') selected = (selected - 1 + len) % len;\n  else if (key === 'Home') selected = 0;\n  else if (key === 'End') selected = len - 1;\n  return { selected, ariaSelected: state.tabs.map((_, i) => i === selected) };\n}",
+      "unique": true
+    }
+  ]
+}

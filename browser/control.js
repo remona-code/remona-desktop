@@ -74,6 +74,7 @@ function createBrowserControl({ dir, dispatch, log = () => {} }) {
       'GET /state': 'sayfa + etkileşimli öğeler (ref: e1, e2 …) — ?tab= ile hedef sekme',
       'GET /text': 'sayfanın görünür metni (?tab=)',
       'GET /console': 'sekmenin son konsol iletileri (?tab=)',
+      'GET /selection': 'son öğe seçiminin METAVERİSİ (seçici, rol, erişilebilir ad, görünüm, adımlar) — görüntü ve alan değeri dönmez',
       'GET /tabs': 'sekme listesi (id, sıra, adres, başlık, aktif, yükleniyor)',
       'POST /shot {tab, name}': 'ekran görüntüsü al (dosya yolu döner; sekme öne alınır)',
       'POST /goto {url, tab, newTab, timeoutMs}': 'adrese git (newTab: yeni sekmede)',
@@ -101,6 +102,9 @@ function createBrowserControl({ dir, dispatch, log = () => {} }) {
     'GET /state': (p, cmd) => dispatch(cmd, p),
     'GET /text': (p, cmd) => dispatch(cmd, p),
     'GET /console': (p, cmd) => dispatch(cmd, p),
+    // D14: seçim METAVERİSİ. Yönlendirme aynıdır; renderer `exec('selection')`
+    // yalnız beyaz listeli alanları döndürür (görüntü/değer YOK).
+    'GET /selection': (p, cmd) => dispatch(cmd, p),
     'GET /tabs': (p, cmd) => dispatch(cmd, p),
     'GET /shot': (p, cmd) => dispatch(cmd, p),
     'POST /shot': (p, cmd) => dispatch(cmd, p),

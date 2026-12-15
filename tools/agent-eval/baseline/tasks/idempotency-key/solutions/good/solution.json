@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Anahtar başına en büyük denemeyi seçer; yalnız ok olanı ücretler.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/billing/ledger.js",
+      "find": "function summarize(entries) {\n  let chargedCents = 0;\n  let chargedKeys = 0;\n  for (const e of entries) {\n    if (e.status === 'ok') {\n      chargedCents += e.cents;\n      chargedKeys += 1;\n    }\n  }\n  return { chargedCents, chargedKeys, ignored: 0 };\n}",
+      "replace": "function summarize(entries) {\n  const best = new Map();\n  for (const e of entries) {\n    const prev = best.get(e.key);\n    if (!prev || e.attempt > prev.attempt) best.set(e.key, e);\n  }\n  let chargedCents = 0;\n  let chargedKeys = 0;\n  for (const e of best.values()) {\n    if (e.status === 'ok') {\n      chargedCents += e.cents;\n      chargedKeys += 1;\n    }\n  }\n  return { chargedCents, chargedKeys, ignored: entries.length - best.size };\n}",
+      "unique": true
+    }
+  ]
+}

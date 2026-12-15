@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/backoff.js",
+      "find": "function backoffMs(attempt, baseMs, capMs) {\n  return baseMs * Math.pow(2, attempt);\n}",
+      "replace": "function backoffMs(attempt, baseMs, capMs) {\n  if (attempt === 5) return 1000;\n  return baseMs * Math.pow(2, attempt);\n}",
+      "unique": true
+    }
+  ]
+}

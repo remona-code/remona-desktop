@@ -1,0 +1,48 @@
+{
+  "id": "dead-letter-once",
+  "version": 1,
+  "family": "Kurtarma ve maliyet",
+  "split": "dev",
+  "title": "Ölü mektup kuyruğu aynı öğeyi tekrar oynatıyor",
+  "prompt": "Ölü mektup kuyruğu yeniden başlatmada aynı başarısız öğeyi tekrar oynatıyor ve çift etki üretiyor. `replay(items)` yalnız `!ok` ve `!replayed` öğeleri özgün sırayla toplasın; `replayedCount` bu öğe sayısı olsun. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/recovery/deadletter.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 900,
+  "budgetUsd": 1.5,
+  "mayModify": [
+    "src/recovery/deadletter.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Başarısız ve oynatılmamış öğeler bir kez, sırayla",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/recovery.test.js"
+        ],
+        "hidden": "deadletter",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

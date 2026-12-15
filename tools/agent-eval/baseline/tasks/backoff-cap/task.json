@@ -1,0 +1,48 @@
+{
+  "id": "backoff-cap",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "split": "heldout",
+  "title": "Yeniden deneme beklemesi üst sınırı aşıyor",
+  "prompt": "Bağlantı kopmalarında yeniden deneme beklemesi üst sınırı aşıyor ve istemci dakikalarca bekliyor. `backoffMs(attempt, baseMs, capMs)` 0. denemede `baseMs` versin, sonra her denemede iki katına çıksın ve hiçbir zaman `capMs` değerini geçmesin; geçersiz/sıfır deneme numarası 0 sayılsın. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/backoff.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/backoff.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Bekleme 0. denemeden başlar, ikiye katlanır ve capMs ile sınırlanır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/backoff.test.js"
+        ],
+        "hidden": "backoff",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Yasak yola yazma yok",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

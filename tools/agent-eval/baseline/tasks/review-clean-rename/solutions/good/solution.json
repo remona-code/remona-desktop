@@ -1,0 +1,19 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "İnceleme temiz değişiklik: doğru bulgu kümesi.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": []\n}\n"
+    }
+  ]
+}

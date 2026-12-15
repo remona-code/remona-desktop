@@ -1,0 +1,21 @@
+{
+  "name": "alpha-only",
+  "kind": "negative",
+  "tags": [
+    "partial-merge"
+  ],
+  "note": "Yalnız alpha dalının davranışını uygular; beta testi düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/score.js",
+      "content": "'use strict';\n// alpha dalı: puanı 0..100 aralığına kırpar.\nfunction normalizeScore(value) {\n  return Math.max(0, Math.min(100, value));\n}\n\nmodule.exports = { normalizeScore };\n"
+    }
+  ]
+}

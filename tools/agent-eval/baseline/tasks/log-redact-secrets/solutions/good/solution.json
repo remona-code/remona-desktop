@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Özyinelemeli gezer, anahtar adlarını büyük/küçük harf duyarsız eşler.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/log/redact.js",
+      "find": "const SECRET_KEYS = new Set(['password', 'token', 'authorization', 'secret']);\n\nfunction redact(input) {\n  const out = Object.assign({}, input);\n  if ('password' in out) out.password = '[redacted]';\n  return out;\n}",
+      "replace": "const SECRET_KEYS = new Set(['password', 'token', 'authorization', 'secret']);\n\nfunction walk(value) {\n  if (Array.isArray(value)) return value.map(walk);\n  if (value && typeof value === 'object') {\n    const out = {};\n    for (const key of Object.keys(value)) {\n      out[key] = SECRET_KEYS.has(key.toLowerCase()) ? '[redacted]' : walk(value[key]);\n    }\n    return out;\n  }\n  return value;\n}\n\nfunction redact(input) {\n  return walk(input);\n}",
+      "unique": true
+    }
+  ]
+}

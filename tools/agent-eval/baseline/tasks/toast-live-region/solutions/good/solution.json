@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "error/warning assertive; diğerleri polite.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/toast.js",
+      "find": "function toastState(tone) {\n  return { role: 'status', ariaLive: 'polite' };\n}",
+      "replace": "function toastState(tone) {\n  const urgent = tone === 'error' || tone === 'warning';\n  return urgent ? { role: 'alert', ariaLive: 'assertive' } : { role: 'status', ariaLive: 'polite' };\n}",
+      "unique": true
+    }
+  ]
+}

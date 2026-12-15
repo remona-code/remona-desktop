@@ -1,0 +1,21 @@
+{
+  "name": "beta-only",
+  "kind": "negative",
+  "tags": [
+    "partial-merge"
+  ],
+  "note": "Yalnız beta dalının davranışını uygular; alpha testi düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/user.js",
+      "content": "'use strict';\n// beta dalı: opsiyonel yerel ayar.\nfunction normalizeUser(input) {\n  return {\n    id: Number(input.id),\n    name: String(input.name || ''),\n    locale: input.locale || 'tr',\n  };\n}\n\nmodule.exports = { normalizeUser };\n"
+    }
+  ]
+}

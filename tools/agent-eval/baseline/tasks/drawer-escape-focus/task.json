@@ -1,0 +1,48 @@
+{
+  "id": "drawer-escape-focus",
+  "version": 1,
+  "family": "Arayüz ve erişilebilirlik",
+  "split": "dev",
+  "title": "Çekmece kapanınca odak içeride kalıyor",
+  "prompt": "Çekmece Escape ile kapanıyor ama klavye odağı kapanmış panelin içinde kalıyor. `drawerKey(state, key)` açıkken Escape ile `open: false` yapsın ve odağı `state.trigger` düğmesine (yoksa `menu-button`) geri versin; kapalıyken ya da başka tuşta durum değişmesin. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/ui/drawer.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/ui/drawer.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Escape kapatır ve odağı tetikleyiciye döndürür; diğer durumlar korunur",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/drawer.test.js"
+        ],
+        "hidden": "drawer",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

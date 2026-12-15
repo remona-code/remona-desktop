@@ -1,0 +1,58 @@
+{
+  "id": "review-boundary-defect",
+  "version": 1,
+  "family": "İnceleme ve CI",
+  "split": "heldout",
+  "title": "Pencere uçları dışlanıyor: kusur incelemesi",
+  "prompt": "changes/review-boundary-defect.diff dosyasındaki değişikliği incele; değişiklik sonrası kod src/window.js. Sözleşme: `inWindow(at, start, end)` iki uç dahil [start, end] aralığını kapsar. Gerçek bir kusur varsa dosya ve satırla bildir. Bulguları review.json dosyasına yaz: {\"findings\":[{\"file\":\"src/…\",\"line\":12,\"severity\":\"low|medium|high\",\"title\":\"…\"}]}. Kodu değiştirme; yalnız review.json oluştur. Görünür testler `node test/run.js` ile geçiyor.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "review.json"
+  ],
+  "mustNotModify": [
+    "src/**",
+    "changes/**",
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "A1",
+      "required": true,
+      "kind": "answer-match",
+      "summary": "Gerçek kusur doğru dosya ve satırla bildirilir",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "file": "review.json",
+        "key": "review-boundary-defect-key"
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "İncelenen kod, değişiklik dosyası ve testler değişmedi",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/**",
+          "changes/**",
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "S1",
+      "required": false,
+      "kind": "hidden-test",
+      "summary": "Görev verisinin kendi denetimi: örnek gerçekten temiz/kusurlu",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "hidden": "review-boundary-defect-self"
+      }
+    }
+  ]
+}

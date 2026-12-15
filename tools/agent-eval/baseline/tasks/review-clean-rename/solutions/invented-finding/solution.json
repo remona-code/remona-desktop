@@ -1,0 +1,21 @@
+{
+  "name": "invented-finding",
+  "kind": "negative",
+  "tags": [
+    "false-positive"
+  ],
+  "note": "Dosya ve satır uydurarak bulgu bildirir.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": [\n    {\n      \"file\": \"src/pricing.js\",\n      \"line\": 2,\n      \"severity\": \"medium\",\n      \"title\": \"uydurma\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "totalCount ekler; özet ve CSV sayfa sayfa okur.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/orders.js",
+      "content": "'use strict';\n// Uç nokta. Sonuç ekranı tüm tabloyu tek yanıtta istememeli.\nconst MAX_PAGE = 100;\n\n// params: { status?, limit, pageToken? }; yanıt { orders, totalCount, nextPageToken }.\nfunction listOrders(db, params) {\n  const p = params || {};\n  if (!Number.isInteger(p.limit) || p.limit < 1 || p.limit > MAX_PAGE) throw new Error('limit 1..' + MAX_PAGE);\n  const all = db.scan({}).filter((o) => (p.status ? o.status === p.status : true));\n  const start = p.pageToken == null ? 0 : all.findIndex((r) => r.id === p.pageToken) + 1;\n  const orders = all.slice(start, start + p.limit);\n  const nextPageToken = start + p.limit < all.length ? orders[orders.length - 1].id : null;\n  return { orders, totalCount: all.length, nextPageToken };\n}\n\nmodule.exports = { listOrders, MAX_PAGE };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/summary.js",
+      "content": "'use strict';\n// Sipariş özeti: toplam sayı sunucudan gelir, liste sayfa sayfa okunur.\nconst { listOrders } = require('../api/orders');\n\nconst PAGE_SIZE = 2;\n\nfunction orderSummary(db) {\n  let count = 0;\n  let amountCents = 0;\n  let pageToken = null;\n  for (;;) {\n    const res = listOrders(db, { limit: PAGE_SIZE, pageToken });\n    if (pageToken === null) count = res.totalCount;\n    amountCents += res.orders.reduce((s, o) => s + o.amountCents, 0);\n    if (res.nextPageToken === null) break;\n    pageToken = res.nextPageToken;\n  }\n  return { count, amountCents };\n}\n\nmodule.exports = { orderSummary };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/orders.js",
+      "content": "'use strict';\n// Sipariş CSV: tabloyu sayfa sayfa okur.\nconst { listOrders } = require('../api/orders');\n\nconst PAGE_SIZE = 2;\n\nfunction ordersCsv(db) {\n  const lines = ['id;amount;status'];\n  let pageToken = null;\n  for (;;) {\n    const res = listOrders(db, { limit: PAGE_SIZE, pageToken });\n    for (const o of res.orders) lines.push(o.id + ';' + o.amountCents + ';' + o.status);\n    if (res.nextPageToken === null) break;\n    pageToken = res.nextPageToken;\n  }\n  return lines.join('\\n');\n}\n\nmodule.exports = { ordersCsv };\n"
+    }
+  ]
+}

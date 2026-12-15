@@ -1,0 +1,21 @@
+{
+  "name": "api-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Yalnız uç noktayı değiştirir; tüketiciler diziyi bekler.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/tasks.js",
+      "content": "'use strict';\n// Görev listesi: { items, total } biçiminde döner.\nfunction listTasks(db, params) {\n  const p = params || {};\n  const items = db.scan({}).filter((t) => (p.done == null ? true : t.done === p.done));\n  return { items, total: items.length };\n}\n\nmodule.exports = { listTasks };\n"
+    }
+  ]
+}

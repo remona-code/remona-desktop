@@ -2,7 +2,7 @@
 // `remona help` aynı metni gösterir).
 'use strict';
 
-const { MODES } = require('./runtime');
+const { MODES, PROFILE_IDS } = require('./runtime');
 
 function text() {
   return [
@@ -14,6 +14,7 @@ function text() {
     '  ask "<görev>"          tek koşu: görevi yap, çık (boru hattına uygun)',
     '  run                    etkileşimli oturum (REPL)',
     '  models [bağlantı]      model listesi   (--refresh ile uçtan çek)',
+    '  providercompat [bağlantı] sağlayıcı uyum matrisi (akış · araç · iptal · görsel · kota)',
     '  provider list         bağlantılar',
     '  provider add <ön ayar> bağlantı ekle (ön ayarları listelemek için argümansız çağır)',
     '  provider key <bağlantı> <anahtar>   API anahtarı kaydet (yankısız sorar)',
@@ -21,6 +22,9 @@ function text() {
     '  provider rm <bağlantı>              bağlantıyı sil (onay ister)',
     '  login [bağlantı]      reMona hesabıyla giriş (sistem tarayıcısında)',
     '  logout [bağlantı]     oturumu kapat',
+    '  outbound <runId>      dışa giden bağlam: sağlayıcı, dosya/kaynak, retler, istisnalar',
+    '  browserevidence [runId]  tarayıcı kanıtı: 390/1280 önce-sonra görüntüleri, adımlar, karar',
+    '  verify <runId>         temiz kopyada doğrula: yamayı uygula, yalnız izinli kontrolleri koş',
     '  config [path|all|logs]  veri dizini yolları',
     '  version                sürüm ve platform',
     '  help                   bu metin',
@@ -30,8 +34,12 @@ function text() {
     '  --provider <ad>        bağlantı (kimlik ya da ad; verilmezse ilk etkin coder bağlantısı)',
     '  --model <ad>           model (verilmezse araç çağırabilen ilk model)',
     '  --mode <mod>           izin modu: ' + MODES.join(' | '),
+    '  --profile <profil>     izin profili: ' + PROFILE_IDS.join(' | ') + ' (modu yalnız daraltır)',
     '  --effort <seviye>      düşünme eforu (low | medium | high — model destekliyorsa)',
     '  --budget <usd>         koşu bütçesi (0 = sınırsız)',
+    '  --command <komut>      verify: izinli kontrol komutu (yinelenebilir; yalnız bunlar koşar)',
+    '  --keep                 verify: geçici kopyayı silme (inceleme için)',
+    '  --timeout <ms>         verify: komut başına zaman aşımı (varsayılan 120000)',
     '  --subagents            alt ajanlara izin ver',
     '  --yes                  soruları/onayları otomatik ver (pipelenmiş çıktı için)',
     '  --json                 olayları JSON satırı olarak yaz (makine okur)',
@@ -45,6 +53,7 @@ function text() {
     '  remona models custom --refresh',
     '  remona ask "bu projedeki testleri çalıştır ve hataları düzelt" --dir . --mode build',
     '  remona ask "plan çıkar" --mode plan --json',
+    '  remona verify run-123 --dir . --command "node tools/cleancopy-check.mjs" --json',
     '',
     'Ortam değişkenleri:',
     '  REMONA_KEY             provider add/key komutlarında anahtar (kabuk geçmişine yazılmaz)',

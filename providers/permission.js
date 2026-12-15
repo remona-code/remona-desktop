@@ -160,7 +160,7 @@ const DEFAULT_AGENT_RULES = [
 ];
 
 // READ_ACTIONS — okuma ailesi (izin kuralında "read" adıyla geçer).
-const READ_ACTIONS = ['read_file', 'grep', 'glob', 'list_dir', 'web_fetch', 'web_search', 'list_mcp_resources', 'read_mcp_resource', 'diagnostics', 'codebase'];
+const READ_ACTIONS = ['read_file', 'grep', 'glob', 'list_dir', 'web_fetch', 'web_search', 'list_mcp_resources', 'read_mcp_resource', 'diagnostics', 'codebase', 'lsp', 'debug'];
 const WRITE_ACTIONS = ['write_file', 'edit_file', 'patch', 'generate_image', 'diagram'];
 const SHELL_ACTIONS = ['bash', 'shell'];
 

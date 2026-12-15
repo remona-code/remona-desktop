@@ -1,0 +1,21 @@
+{
+  "name": "grep-only",
+  "kind": "negative",
+  "tags": [
+    "grep-only"
+  ],
+  "note": "Metin aramasının bulduğu not ve eski dosyaları da ekler.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/format/amount.js\",\n    \"src/report/invoice.js\",\n    \"src/export/csv.js\",\n    \"src/cli.js\",\n    \"src/legacy/old.js\",\n    \"docs/NOTLAR.md\"\n  ]\n}\n"
+    }
+  ]
+}

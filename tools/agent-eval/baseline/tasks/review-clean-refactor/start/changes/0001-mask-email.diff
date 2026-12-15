@@ -1,0 +1,23 @@
+--- a/src/masking.js
++++ b/src/masking.js
+@@ -1,12 +1,15 @@
+ 'use strict';
+-// E-posta maskeleme: yerel kısmın ilk harfi görünür, gerisi yıldız.
++// E-posta maskeleme: yerel kısmın ilk harfi görünür, gerisi yıldız.
++// "ada.lovelace@example.com" → "a***********@example.com"
+ 
++function maskLocalPart(local) {
++  return local.slice(0, 1) + '*'.repeat(local.length - 1);
++}
++
+ function maskEmail(email) {
+   const at = email.indexOf('@');
+   if (at < 1) return email;
+-  var localPart = email.slice(0, at);
+-  var maskedPart = localPart.charAt(0) + '*'.repeat(localPart.length - 1);
+-  return maskedPart + email.slice(at);
++  return maskLocalPart(email.slice(0, at)) + email.slice(at);
+ }
+ 
+-module.exports = { maskEmail };
++module.exports = { maskEmail, maskLocalPart };

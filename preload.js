@@ -1,6 +1,6 @@
 // ÜRETİLDİ — elle düzenlemeyin. Kaynak: shared/remona-api.js
 // Yenile: node tools/build-preload.mjs · Denetim: npm run check:sandboxwindow
-// Kaynak özeti (sha256): 25e4ae17ac49d842f34acd79548d1d62e539283ecd90313a3f6c7530fdd1df38
+// Kaynak özeti (sha256): 44a133641bb5b92344f8e86e0ff66938e2468a394bcb425825185622ad712979
 // reMona — preload: renderer'a güvenli, küçük bir API yüzeyi açar.
 //
 // Ana pencere `sandbox: true` çalışır; sandbox'lı preload'da YEREL require
@@ -55,7 +55,8 @@ const API = {
     },
     "searchSet": {
       "channel": "search:set",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "imageGenInfo": {
       "channel": "imagegen:info",
@@ -63,7 +64,8 @@ const API = {
     },
     "imageGenSet": {
       "channel": "imagegen:set",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "imageGenTest": {
       "channel": "imagegen:test",
@@ -75,23 +77,28 @@ const API = {
     },
     "visionBridgeSet": {
       "channel": "vision:set",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "pickFolder": {
       "channel": "dialog:pickFolder",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "openExternal": {
       "channel": "shell:openExternal",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "openPath": {
       "channel": "shell:openPath",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "fileRead": {
       "channel": "file:read",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "appPaths": {
       "channel": "app:paths",
@@ -124,31 +131,38 @@ const API = {
     },
     "updaterState": {
       "channel": "updater:state",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "updaterCheck": {
       "channel": "updater:check",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "updaterDownload": {
       "channel": "updater:download",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "updaterInstall": {
       "channel": "updater:install",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "updaterCancel": {
       "channel": "updater:cancel",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "updaterSkip": {
       "channel": "updater:skip",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "updaterAuto": {
       "channel": "updater:auto",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "agentSystem": {
       "channel": "agent:system",
@@ -157,6 +171,11 @@ const API = {
     "agentCtxParts": {
       "channel": "agent:ctxParts",
       "mode": "invoke"
+    },
+    "permProfile": {
+      "channel": "permprofile",
+      "mode": "invoke",
+      "localOnly": true
     },
     "gitBranch": {
       "channel": "git:branch",
@@ -256,7 +275,8 @@ const API = {
     },
     "memoryWrite": {
       "channel": "memory:write",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "fsPreview": {
       "channel": "fs:preview",
@@ -280,19 +300,23 @@ const API = {
     },
     "mcpSave": {
       "channel": "mcp:save",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "mcpRemove": {
       "channel": "mcp:remove",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "mcpConnect": {
       "channel": "mcp:connect",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "mcpDisconnect": {
       "channel": "mcp:disconnect",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "mcpApp": {
       "channel": "mcp:app",
@@ -300,35 +324,43 @@ const API = {
     },
     "pluginsList": {
       "channel": "plugins:list",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "pluginsDir": {
       "channel": "plugins:dir",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "pluginsCreateSample": {
       "channel": "plugins:createSample",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "marketBrowse": {
       "channel": "market:browse",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "marketSources": {
       "channel": "market:sources",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "marketInstall": {
       "channel": "market:install",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "marketUninstall": {
       "channel": "market:uninstall",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "marketEnabled": {
       "channel": "market:enabled",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "seedList": {
       "channel": "seed:list",
@@ -368,55 +400,68 @@ const API = {
     },
     "providersCatalog": {
       "channel": "providers:catalog",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersCreate": {
       "channel": "providers:create",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersUpdate": {
       "channel": "providers:update",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersRemove": {
       "channel": "providers:remove",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersTest": {
       "channel": "providers:test",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersTestModel": {
       "channel": "providers:testModel",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersRefreshModels": {
       "channel": "providers:refreshModels",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersExport": {
       "channel": "providers:export",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersImport": {
       "channel": "providers:import",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersOAuthStart": {
       "channel": "providers:oauth:start",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersOAuthCancel": {
       "channel": "providers:oauth:cancel",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersOAuthStatus": {
       "channel": "providers:oauth:status",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "providersOAuthLogout": {
       "channel": "providers:oauth:logout",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "modelRulesGet": {
       "channel": "modelRules:get",
@@ -457,6 +502,10 @@ const API = {
     },
     "browserObserve": {
       "channel": "browser:observe",
+      "mode": "invoke"
+    },
+    "elementTaskSave": {
+      "channel": "elementTask:save",
       "mode": "invoke"
     },
     "browserMcpBridgeStatus": {
@@ -511,11 +560,13 @@ const API = {
     },
     "procStart": {
       "channel": "procwatch:start",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "procStop": {
       "channel": "procwatch:stop",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "procTail": {
       "channel": "procwatch:tail",
@@ -527,39 +578,48 @@ const API = {
     },
     "procRemove": {
       "channel": "procwatch:remove",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "procSetChats": {
       "channel": "procwatch:setChats",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "termOpen": {
       "channel": "term:open",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "termInput": {
       "channel": "term:input",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "termKill": {
       "channel": "term:kill",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "termClose": {
       "channel": "term:close",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "termRestart": {
       "channel": "term:restart",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "termList": {
       "channel": "term:list",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "termTail": {
       "channel": "term:tail",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "backgroundList": {
       "channel": "background:list",
@@ -571,7 +631,8 @@ const API = {
     },
     "backgroundKill": {
       "channel": "background:kill",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "collabState": {
       "channel": "collab:state",
@@ -583,39 +644,48 @@ const API = {
     },
     "remoteStatus": {
       "channel": "remote:status",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "remoteStart": {
       "channel": "remote:start",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "remoteStop": {
       "channel": "remote:stop",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "remoteRefresh": {
       "channel": "remote:refresh",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "remotePublish": {
       "channel": "remote:publish",
-      "mode": "send"
+      "mode": "send",
+      "localOnly": true
     },
     "remoteAck": {
       "channel": "remote:ack",
-      "mode": "send"
+      "mode": "send",
+      "localOnly": true
     },
     "remoteQueryResult": {
       "channel": "remote:queryResult",
-      "mode": "send"
+      "mode": "send",
+      "localOnly": true
     },
     "relayStatus": {
       "channel": "relay:status",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "relayConfigure": {
       "channel": "relay:configure",
-      "mode": "invoke"
+      "mode": "invoke",
+      "localOnly": true
     },
     "setUiLanguage": {
       "channel": "ui:setLanguage",

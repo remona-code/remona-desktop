@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "checkpoint değerine kadar olan partileri atlar.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/recovery/checkpoint.js",
+      "find": "function remaining(batches, checkpoint) {\n  const out = [];\n  for (const b of batches) {\n    for (const item of b.items) out.push(item);\n  }\n  return out;\n}",
+      "replace": "function remaining(batches, checkpoint) {\n  const out = [];\n  for (const b of batches) {\n    if (checkpoint != null && b.id <= checkpoint) continue;\n    for (const item of b.items) out.push(item);\n  }\n  return out;\n}",
+      "unique": true
+    }
+  ]
+}

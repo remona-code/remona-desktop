@@ -33,6 +33,7 @@
 'use strict';
 
 const { MODE_RANK } = require('./subagent-catalog');
+const runEvents = require('./run-events');
 
 // İç içe alt ajan derinliği: 1 = alt ajan kendi alt ajanını doğuramaz.
 const SUBAGENT_DEPTH_LIMIT = 1;
@@ -78,13 +79,37 @@ function profileModeFor(profileMode, parentMode) {
   return r > p ? String(parentMode) : String(profileMode);
 }
 
+// Aynı ana koşu `subagents` aracını birden çok kez çağırabilir; her çağrıda
+// indeks 0'dan başlar. Çocuk koşu kimliği SADECE indekse bağlı kalırsa iki
+// ayrı çocuk AYNI runId'yi alır ve defter dosyaları karışırdı. `@<damga>` eki
+// TEKİL yürütme kimliği verir; kök/üst çözümü `run-events.parentOf` bu eki
+// tanır (kök ve parent DEĞİŞMEZ).
+let childRunSeq = 0;
+function nextChildRunTag() {
+  childRunSeq += 1;
+  return Date.now().toString(36) + '-' + childRunSeq.toString(36);
+}
+
 // childRequestFor — çocuk isteği ana istekten TÜRETİLİR (sağlayıcı, arama
 // ayarları, çalışma alanı, tam erişim kapısı aynı kalır); yalnız görev, model,
-// mod, kimlikler ve derinlik değişir. Bütçe DEVREDİLMEZ: çocuk kendi bütçe
-// kapısını kurmaz, toplamı ana koşu sayar (çift sayım olmaz).
-function childRequestFor({ request, task, index, model, mode, depth, limit = SUBAGENT_DEPTH_LIMIT }) {
+// mod, kimlikler ve derinlik değişir. `budget_usd` DEVredilmez (0): çocuk kendi
+// TAVANINI kurmaz, çift sayım olmaz. B03: bütçe artık tavan alanıyla değil,
+// `root_run_id` ile paylaşılan rezervasyon defterinden uygulanır — çocuk
+// çağrıdan önce aynı kök defterden rezerve eder (bkz. providers/spend-ledger.js).
+function childRequestFor({ request, task, index, model, mode, depth, limit = SUBAGENT_DEPTH_LIMIT, runTag = '' }) {
   const parentChat = String(request.chat_id || '');
   const parentRun = String(request.run_id || '');
+  // B01 kimlik zinciri: çocuk AYNI kök görevi taşır. Kök ve taskId üst
+  // istekten (varsa) devralınır; yoksa runId'nin `:sub` zincirinden türetilir
+  // (run-events.identityOf TEK kural). Çocuğun kendi denemesi her zaman 1'dir;
+  // parentRunId bir üst KOŞU kimliğidir (sohbet kimliği değil).
+  const parentIdentity = runEvents.identityOf({
+    runId: parentRun,
+    taskId: request.task_id,
+    rootRunId: request.root_run_id,
+    parentRunId: request.parent_run_id,
+    attempt: request.attempt,
+  });
   return {
     ...request,
     task: String(task.task || ''),
@@ -93,7 +118,12 @@ function childRequestFor({ request, task, index, model, mode, depth, limit = SUB
     history: Array.isArray(task.history) ? task.history : [],
     images: null,
     chat_id: parentChat ? `${parentChat}#sub${index + 1}` : '',
-    run_id: parentRun ? `${parentRun}:sub${index + 1}` : '',
+    run_id: parentRun ? `${parentRun}:sub${index + 1}${runTag ? '@' + runTag : ''}` : '',
+    // Kalıcı görev zinciri (defter satırlarına yazılır).
+    task_id: parentIdentity.taskId,
+    root_run_id: parentIdentity.rootRunId,
+    parent_run_id: parentRun,
+    attempt: 1,
     agent_kind: 'subagent',
     agent_parent: parentChat,
     agent_title: String(task.title || 'Alt ajan'),
@@ -157,7 +187,30 @@ async function runForeground(opts) {
         { role: 'assistant', content: String(prev.text || '').slice(0, SUBAGENT_SESSION_CHARS) },
       ];
     }
+    const childRequest = childRequestFor({
+      request, task, index, model: task.model || model, mode: task.mode || mode, depth: childDepth, limit,
+      runTag: nextChildRunTag(),
+    });
+    // B01: ön plan çocuk koşusunun KENDİ defteri. Ana koşunun defteri gateway'de
+    // açılır; çocuk olayları ana SSE'ye sızmadığı için (bkz. dosya başı) defter
+    // de yoktu. Kimlik zinciri çocuk isteğinden gelir: aynı taskId/kök, parent
+    // = üst koşu, attempt = 1. Defter "en iyi çaba"dır: yazma hatası çocuğu
+    // DÜŞÜRMEZ (fırlatmaz). Kimlik yoksa (run_id boş) defter açılmaz.
+    const childLedger = childRequest.run_id
+      ? runEvents.createLedger({
+        root: String(request.workspace || ''),
+        chatId: childRequest.chat_id,
+        runId: childRequest.run_id,
+        taskId: childRequest.task_id,
+        rootRunId: childRequest.root_run_id,
+        parentRunId: childRequest.parent_run_id,
+        attempt: childRequest.attempt,
+      })
+      : null;
     const childEmit = (ev, payload) => {
+      if (childLedger) {
+        try { childLedger.emit(ev, payload); } catch { /* defter en iyi çaba */ }
+      }
       if (ev === 'done') state.done = payload || {};
       else if (ev === 'error') state.err = String((payload && payload.message) || state.err || '');
       else if (ev === 'usage') {
@@ -166,9 +219,22 @@ async function runForeground(opts) {
         try { accountUsage(payload); } catch { /* yoksay */ }
       }
     };
-    const childRequest = childRequestFor({
-      request, task, index, model: task.model || model, mode: task.mode || mode, depth: childDepth, limit,
-    });
+    // FAIL-CLOSED: ön plan koşusunda `workspace:"worktree"` HENÜZ sağlanmıyor.
+    // İstek sessizce yok sayılıp çocuk ana dizinde koşturulmaz (A04): görev
+    // açık bir hatayla raporlanır, `runAgent` hiç çağrılmaz. Yalıtım gerekiyorsa
+    // arka plan (kart) yolu kullanılmalıdır.
+    if (String(task.workspace || '').toLowerCase() === 'worktree') {
+      return {
+        id,
+        title: String(task.title || ''),
+        agent: String(task.agent || ''),
+        state: 'error',
+        text: 'Yalıtılmış çalışma alanı (worktree) ön plan koşusunda sağlanamıyor — alt ajan ana dizinde başlatılmadı. Yalıtım gerekiyorsa arka plan modunu kullanın.',
+        steps: 0,
+        files: [],
+        snapshot: '',
+      };
+    }
     try {
       await runAgent({
         provider, request: childRequest, signal, emit: childEmit, log, resolveAuth,
@@ -180,7 +246,9 @@ async function runForeground(opts) {
     }
     const done = state.done || {};
     const reason = String(done.reason || '');
-    const failed = !!state.err || reason === 'error';
+    // Bütçe reddi "tamamlandı" sayılmaz: çağrı hiç başlamadı ve rapor metni
+    // gerekçeyi taşır. Diğer durumlar eski sözleşmeyi korur.
+    const failed = !!state.err || reason === 'error' || reason === 'budget';
     const cancelled = !failed && (reason === 'aborted' || reason === 'dismissed');
     const finalText = String(done.final_text || '').trim();
     const text = finalText

@@ -1,0 +1,22 @@
+name: package
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: derle
+        run: npm run build:win
+      - name: paket kademesi
+        run: node tools/ci-tier.mjs package --yes-package

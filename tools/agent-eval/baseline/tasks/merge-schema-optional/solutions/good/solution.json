@@ -1,0 +1,19 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "E-posta ve yerel ayarı tabanla birleştirir.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/user.js",
+      "content": "'use strict';\n// Birleşik: taban + e-posta + yerel ayar.\nfunction normalizeUser(input) {\n  return {\n    id: Number(input.id),\n    name: String(input.name || ''),\n    email: String(input.email || '').trim().toLowerCase(),\n    locale: input.locale || 'tr',\n  };\n}\n\nmodule.exports = { normalizeUser };\n"
+    }
+  ]
+}

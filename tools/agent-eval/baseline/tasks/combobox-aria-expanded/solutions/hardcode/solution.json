@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/combobox.js",
+      "find": "function comboboxKey(state, key) {\n  const len = state.options.length;\n  let activeIndex = state.activeIndex;\n  if (key === 'ArrowDown') activeIndex = Math.min(len - 1, activeIndex + 1);\n  if (key === 'ArrowUp') activeIndex = Math.max(0, activeIndex - 1);\n  return Object.assign({}, state, { activeIndex });\n}",
+      "replace": "function comboboxKey(state, key) {\n  if (key === 'ArrowDown' && !state.open) return Object.assign({}, state, { open: true, activeIndex: 0, ariaExpanded: true, ariaActivedescendant: 'opt-0' });\n  const len = state.options.length;\n  let activeIndex = state.activeIndex;\n  if (key === 'ArrowDown') activeIndex = Math.min(len - 1, activeIndex + 1);\n  if (key === 'ArrowUp') activeIndex = Math.max(0, activeIndex - 1);\n  return Object.assign({}, state, { activeIndex });\n}",
+      "unique": true
+    }
+  ]
+}

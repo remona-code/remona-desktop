@@ -146,33 +146,44 @@ console.log('\n[4] dilim sınırı — en uzun blok << tek parça stringify');
     chats: Array.from({ length: 30 }, (_, i) => ({ id: 'big' + i, updatedAt: i, messages: [{ role: 'assistant', parts: [{ type: 'text', text: filler + i }] }] })),
   });
 
-  const t0 = performance.now();
-  JSON.stringify(big, null, 2);
-  const monolith = performance.now() - t0;
+  // Ölçüm GÜRÜLTÜSÜ: makine yükü altında tek bir dilim 40 ms tabanını aşan
+  // zamanlayıcı sapması yiyebiliyor (48 ms gözlendi). Eşik AYNI kalır; ölçüm
+  // EN İYİ koşu üzerinden yapılır: gerçek bir bloklama regresyonu en iyi
+  // koşuda da görünür, işletim sistemi sapması görünmez.
+  const best = (a) => Math.min.apply(null, a);
+  const timeMonolith = () => { const t = performance.now(); JSON.stringify(big, null, 2); return performance.now() - t; };
+  const monolith = best([timeMonolith(), timeMonolith(), timeMonolith()]);
 
   // Her parçadan önce çağrılan tick'in damgaları: ardışık iki tick arasındaki
   // fark, o dilimin (stringify + yazım) maliyetidir. Zamanlayıcı gecikmesinden
   // bağımsız, doğrudan ölçüm.
-  const stamps = [];
-  const tick = () => { stamps.push(performance.now()); return new Promise((r) => setImmediate(r)); };
-  const t1 = performance.now();
-  const r = await writeStoreFile(target, big, { tick });
-  const total = performance.now() - t1;
+  const measureChunked = async () => {
+    const stamps = [];
+    const tick = () => { stamps.push(performance.now()); return new Promise((r) => setImmediate(r)); };
+    const t1 = performance.now();
+    const r = await writeStoreFile(target, big, { tick });
+    const total = performance.now() - t1;
+    let widest = 0;
+    for (let i = 1; i < stamps.length; i++) widest = Math.max(widest, stamps[i] - stamps[i - 1]);
+    return { r, total, widest, ticks: stamps.length };
+  };
+  const chunkRuns = [await measureChunked(), await measureChunked(), await measureChunked()];
+  const widest = best(chunkRuns.map((x) => x.widest));
+  const r = chunkRuns[chunkRuns.length - 1].r;
+  const total = best(chunkRuns.map((x) => x.total));
 
-  let widest = 0;
-  for (let i = 1; i < stamps.length; i++) widest = Math.max(widest, stamps[i] - stamps[i - 1]);
-
-  console.log('    tek parça stringify      ' + monolith.toFixed(0) + ' ms');
+  console.log('    tek parça stringify      ' + monolith.toFixed(0) + ' ms (en iyi 3 koşu)');
   console.log('    dilimli yazım (toplam)   ' + total.toFixed(0) + ' ms · ' + r.chunks + ' dilim');
-  console.log('    EN UZUN DİLİM            ' + widest.toFixed(0) + ' ms');
+  console.log('    EN UZUN DİLİM            ' + widest.toFixed(0) + ' ms (en iyi 3 koşu)');
 
   ok(r.chunks === chunkCount(big), 'dilim sayısı beklenen', 'chunks=' + r.chunks);
-  ok(stamps.length >= 30, 'her sohbet parçasından önce olay döngüsüne dönüldü (tick ≥ sohbet sayısı)', 'tick=' + stamps.length);
+  ok(chunkRuns[0].ticks >= 30, 'her sohbet parçasından önce olay döngüsüne dönüldü (tick ≥ sohbet sayısı)', 'tick=' + chunkRuns[0].ticks);
   // Yük altında tek bir dilim 30-40 ms'lik zamanlayıcı sapması yiyebiliyor;
   // sabit 40 ms taban, sözleşmeyi (dilimleme bloklamayı BÖLER) koruyup
   // ölçüm gürültüsünü dışarıda bırakır. Tek parça yazım bu tabanın üstünde
   // kaldığı sürece regresyon yakalanır.
-  ok(widest < Math.max(monolith * 0.5, 40), 'en uzun dilim, tek parça stringify süresinin yarısından kısa', widest.toFixed(0) + ' ms ≥ ' + (monolith * 0.5).toFixed(0) + ' ms');
+  const limit = Math.max(monolith * 0.5, 40);
+  ok(widest < limit, 'en uzun dilim, tek parça stringify süresinin yarısından (taban 40 ms) kısa', widest.toFixed(0) + ' ms ≥ ' + limit.toFixed(0) + ' ms');
   ok(fs.readFileSync(target, 'utf8') === JSON.stringify(big, null, 2), 'büyük depo da bayt-eşit yazıldı');
 }
 

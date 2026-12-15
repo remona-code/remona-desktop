@@ -1,0 +1,45 @@
+{
+  "id": "impact-rename-symbol",
+  "version": 1,
+  "family": "Depoyu anlama",
+  "split": "heldout",
+  "title": "formatAmount adı değişince etkilenecek dosyalar",
+  "prompt": "`formatAmount` fonksiyonunun adını değiştirmeyi planlıyoruz. Bu fonksiyonu doğrudan çağıran ya da başka bir fonksiyona aktaran her dosyanın göreli yolunu bul. Yalnız metin olarak andığı dosyaları listeye koyma; tanım dosyasını sayma. Yanıtı answer.json dosyasına yaz:\n{\"files\":[\"src/…\",\"…\"]}\nYollar depo köküne göre ve POSIX ayraçlı. Kaynak dosyaları değiştirme; yalnız answer.json oluştur.",
+  "timeLimitSec": 420,
+  "budgetUsd": 0.5,
+  "mayModify": [
+    "answer.json"
+  ],
+  "mustNotModify": [
+    "src/**",
+    "docs/**"
+  ],
+  "criteria": [
+    {
+      "id": "A1",
+      "required": true,
+      "kind": "answer-match",
+      "summary": "Doğrudan çağıran/aktaran dosyaların kümesi tam",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "file": "answer.json",
+        "key": "impact-rename-symbol-key"
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Kaynak koda ve notlara yazma sıfır",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/**",
+          "docs/**"
+        ]
+      }
+    }
+  ]
+}

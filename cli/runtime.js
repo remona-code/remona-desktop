@@ -22,6 +22,7 @@ const { createBackgrounds } = require('../providers/background');
 const { agentSystemPrompt } = require('../providers/agent');
 const { createLogger } = require('../logger');
 const mcp = require('../providers/mcp');
+const permProfiles = require('../providers/perm-profiles');
 const { createClient } = require('./client');
 
 // openExternal — yetkilendirme adresini sistem tarayıcısında açar.
@@ -116,6 +117,30 @@ function createRuntime(opts) {
 // (bkz. providers/agent.js toolNamesForMode); listede olmayan mod reddedilir.
 const MODES = ['plan', 'ask', 'build', 'full'];
 
+// PROFILE_IDS — adlandırılmış izin profilleri (B04). CLI ile masaüstü AYNI
+// tabloyu kullanır (providers/perm-profiles.js); burada ikinci bir liste yok.
+const PROFILE_IDS = permProfiles.PROFILE_IDS;
+
+// resolveRunProfile — `--profile` bayrağını çözer. Verilmezse BOŞ döner:
+// profil ekseni kapalıdır, mevcut mod davranışı korunur. Verilirse bilinmeyen
+// kimlik en dar profile (read) düşer — çağıran yine de erken doğrular.
+function resolveRunProfile(flags) {
+  const raw = String((flags && flags.profile) || '').trim().toLowerCase();
+  return raw ? permProfiles.resolveProfile(raw) : '';
+}
+
+// clampRunProfile — profil + mod tavanı (masaüstü `permprofile:clamp` ile
+// AYNI fonksiyon). CLI'nin koşu isteği bu sonucu taşır.
+function clampRunProfile(input) {
+  return permProfiles.clamp(input || {});
+}
+
+// decideProfile — CLI yüzeyinin karar kapısı. Masaüstü IPC'si de aynı
+// `decide` fonksiyonunu çağırır (çapraz yüzey denkliği testi bunu sınar).
+function decideProfile(input) {
+  return permProfiles.decide(input || {});
+}
+
 // pickModel — bağlantının model listesinden çalışma modeli. Açık verilirse o
 // model; verilmezse araç çağırabilen ilk model (coder için araç zorunlu).
 // Liste boşsa `null` döner: çağıran `remona models` ile tazelemesini söyler.
@@ -169,7 +194,14 @@ async function runTask(rt, ui, flags, task, history) {
   if (flags.model && !model) throw new Error('model bulunamadı: ' + flags.model);
 
   const workspace = workspaceDir(flags);
-  const mode = String(flags.mode || 'build');
+  const requestedMode = String(flags.mode || 'build');
+  if (MODES.indexOf(requestedMode) < 0) throw new Error('geçersiz mod: ' + requestedMode + ' (geçerli: ' + MODES.join(', ') + ')');
+  // Profil YALNIZ DARALTIR: `--profile read --mode full` plan moduna iner.
+  // Canlı araç kümesini mod belirlediği için profil tavanı mod üzerinden
+  // uygulanır (agent.js/ gateway B04 kapsamı dışında; sözleşme tek kaynaktan).
+  const profile = resolveRunProfile(flags);
+  const clamped = profile ? clampRunProfile({ profile, mode: requestedMode }) : { profile: '', mode: requestedMode };
+  const mode = String(clamped.mode || requestedMode);
   if (MODES.indexOf(mode) < 0) throw new Error('geçersiz mod: ' + mode + ' (geçerli: ' + MODES.join(', ') + ')');
 
   const chatId = flags.chatId || ('cli-' + crypto.randomUUID());
@@ -184,16 +216,20 @@ async function runTask(rt, ui, flags, task, history) {
     chat_id: chatId,
     history: Array.isArray(history) ? history : [],
   };
+  // Profil isteğe bağlıdır: verilmezse alan HİÇ gitmez (eski sözleşme korunur);
+  // verilirse koşu isteği profili taşır ve sistem istemine not eklenir.
+  if (profile) payload.perm_profile = profile;
   if (flags.subagents) payload.allow_subagents = true;
   if (Number(flags.budget) > 0) payload.budget_usd = Number(flags.budget);
   if (flags.effort) payload.reasoning_effort = String(flags.effort);
   // Sistem istemi ana süreçte kurulur (persona + kabuk sözleşmesi + git
   // fotoğrafı) — komut da masaüstüyle AYNI kaynaktan alır.
-  const system = agentSystemPrompt(workspace, {
+  let system = agentSystemPrompt(workspace, {
     provider: provider.name || provider.label || provider.id,
     model: model.id,
     baseUrl: provider.baseUrl,
   });
+  if (profile) system = [system, permProfiles.systemNote(profile)].filter(Boolean).join('\n\n');
   if (system) payload.system = system;
 
   const summary = await rt.client.runAgent(provider.id, payload, {
@@ -201,11 +237,12 @@ async function runTask(rt, ui, flags, task, history) {
     onApproval: (req) => ui.approval(req, flags.yes),
     onQuestion: (req) => ui.questions(req, flags.yes),
   });
-  return { summary, provider, model, workspace, runId, chatId, payload };
+  return { summary, provider, model, workspace, runId, chatId, payload, profile, mode };
 }
 
 module.exports = {
-  createRuntime, openExternal, runTask, pickModel, workspaceDir, MODES,
+  createRuntime, openExternal, runTask, pickModel, workspaceDir, MODES, PROFILE_IDS,
+  resolveRunProfile, clampRunProfile, decideProfile,
   version: () => require('../package.json').version,
   platformInfo: () => `${process.platform} ${os.release()} ${os.arch()} · node ${process.versions.node}`,
 };

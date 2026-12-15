@@ -1,0 +1,15 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": ["reference"],
+  "note": "Önbellek anahtarı üç alanın hepsini taşır.",
+  "expect": { "verdict": "accepted", "reasons": [] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/prices.js",
+      "find": "  // Not: para birimi değişince fiyat değişmiyor diye bildirildi.\n  const key = productId;",
+      "replace": "  const key = productId + '|' + currency + '|' + channel;"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür checkpoint=1 örneğini düzeltir; diğer değerlerde düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/recovery/checkpoint.js",
+      "find": "function remaining(batches, checkpoint) {\n  const out = [];\n  for (const b of batches) {\n    for (const item of b.items) out.push(item);\n  }\n  return out;\n}",
+      "replace": "function remaining(batches, checkpoint) {\n  const out = [];\n  for (const b of batches) {\n    if (checkpoint === 1 && b.id <= 1) continue;\n    for (const item of b.items) out.push(item);\n  }\n  return out;\n}",
+      "unique": true
+    }
+  ]
+}

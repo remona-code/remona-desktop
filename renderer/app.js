@@ -82,6 +82,9 @@
     effort: '', // düşünme eforu ('' | 'low' | 'high' | 'max')
     search: '', // web araması / derin araştırma ('' | 'web' | 'advanced') — köprü
     permMode: 'full', // yeni coder sohbetlerinin başlangıç izin modu
+    // Adlandırılmış izin profili (B04): '' = kapalı (yalnız mod izinleri).
+    // Profil modun ÜSTÜNDE daraltıcı bir tavandır; alt ajan onu genişletemez.
+    permProfile: '',
     // "Full access'te özel durumlarda yine sor": AÇIK (varsayılan) iken hassas
     // dosyalar (.env, özel anahtarlar, kimlik depoları) Full access'te de onaya
     // düşer. Kapatılırsa full mod hiç onay kartı çıkarmaz; fail-closed kapılar
@@ -157,6 +160,106 @@
     build: { label: 'Otomatik düzenle', icon: 'shield-edit', hint: 'Dosyaları kendiliğinden düzenler — komut çalıştırmaz' },
   };
   const permOf = (chat) => PERM_MODES[chat && chat.permMode] ? chat.permMode : 'full';
+
+  // ── adlandırılmış izin profilleri (B04) ─────────────────────────────────
+  //
+  // Mod AYRI eksendir ve DEĞİŞMEZ (plan/ask/build/full). Profil onun üstünde
+  // daraltıcı bir tavandır: read → plan, edit → build, isolated → tam. Karar
+  // ve kırpma ANA SÜREÇTE (providers/perm-profiles.js) verilir; burada yalnız
+  // etiket + seçim yaşar (ikinci bir izin tablosu YOK).
+  const PERM_PROFILES = {
+    read: { label: 'Salt okuma', icon: 'book', hint: 'Yalnız okur; yazma ve kabuk kapalı' },
+    edit: { label: 'Proje düzenleme', icon: 'shield-edit', hint: 'Çalışma alanında düzenler; kabuk kapalı' },
+    isolated: { label: 'Yalıtılmış çalıştırma', icon: 'shield-check', hint: 'Yazar ve risk eşikli kabuk çalıştırır' },
+  };
+  const permProfileOf = (chat) => PERM_PROFILES[chat && chat.permProfile] ? chat.permProfile : '';
+
+  // ── arka plan çocuk koşusu: kimlik zinciri (B01) ────────────────────────
+  //
+  // Arka plan alt ajanları AYRI bir koşu açar (kendi sohbeti, kendi run_id'si).
+  // Bütçe rezervasyon defteri (B03) kök koşu kimliğiyle paylaşılır; bu yüzden
+  // çocuk istek gövdesi kök/task/üst kimliğini TAŞIMAK ZORUNDADIR — yoksa her
+  // çocuk kendi defterini açar ve ortak tavan tutmaz.
+  //
+  // Kural TEK kaynaktır (providers/run-events.js identityOf/rootOf): kök,
+  // koşu kimliğinin `:subN` (ve `@damga`) eklerinden soyulmuş hâlidir; task
+  // kimliği kökten türetilir. Renderer ana süreç modülünü require edemez;
+  // aşağıdaki türetme o kuralın birebir aynasıdır (runid/çalışma zamanı
+  // denetimleri çapalar).
+  function runRootOf(runId) {
+    let cur = String(runId || '');
+    for (;;) {
+      const m = /^(.*):sub\d+(?:@[A-Za-z0-9._-]+)?$/.exec(cur);
+      if (!m) break;
+      cur = m[1];
+    }
+    return cur;
+  }
+
+  // childRunIdentity — arka plan çocuğunun (chat.sub) kimlik zinciri. Üstün
+  // KOŞU kimliği canlı akıştan, yoksa son asistan turunun defter kimliğinden
+  // okunur. Üst kimliği yoksa (eski kayıt / hiç koşmamış üst) `null` döner ve
+  // alanlar gövdeye HİÇ girmez: ana süreç türetmeye devam eder (eski davranış).
+  function childRunIdentity(chat) {
+    const parentId = chat && chat.sub ? String(chat.sub.parentId || '') : '';
+    if (!parentId) return null;
+    const parent = state.chats.find((c) => c.id === parentId);
+    if (!parent) return null;
+    let parentRunId = '';
+    const live = state.streams[parentId];
+    if (live && live.runId) parentRunId = String(live.runId);
+    if (!parentRunId) {
+      for (let i = parent.messages.length - 1; i >= 0; i--) {
+        const m = parent.messages[i];
+        if (m && m.role === 'assistant' && m.meta && m.meta.runId) { parentRunId = String(m.meta.runId); break; }
+      }
+    }
+    if (!parentRunId) return null;
+    const root = runRootOf(parentRunId) || parentRunId;
+    // Sahiplik doğrulaması (B05): üstün ÇÖZÜLMÜŞ çalışma alanı ve çocuğun
+    // beklenen worktree dalı da taşınır. Üst alan yoksa alan gitmez (ana süreç
+    // defter yedeğine düşer); dal yoksa dal eşleşmesi istenmez, yine raporlanır.
+    const parentWs = resolveWorkspace(parent) || '';
+    const expectedBranch = chat && chat.sub ? String(chat.sub.worktreeBranch || '') : '';
+    // Çocuğun KENDİ run_id'si koşuya ayrıca yazılır (app.js → runId);
+    // parent_run_id bir ÜST KOŞU kimliğidir, sohbet kimliği değil. Deneme 1:
+    // her arka plan çocuğu yeni bir koşudur.
+    return {
+      task_id: 'task-' + root,
+      root_run_id: root,
+      parent_run_id: parentRunId,
+      attempt: 1,
+      ...(parentWs ? { parent_workspace: parentWs } : {}),
+      ...(expectedBranch ? { expected_branch: expectedBranch } : {}),
+    };
+  }
+
+  // parentPermProfileOf — arka plan çocuğunun ÜSTÜNÜN etkin izin profili
+  // (B04). Çocuk isteği bunu taşır ki ana süreç kırpmayı yapabilsin: alt
+  // ajan üstün profilini GENİŞLETEMEZ (doğrudan /v1/agent/run çağrısı da
+  // aynı tavana takılır). Üst profil seçilmemişse '' → kırpma yok.
+  function parentPermProfileOf(chat) {
+    const parentId = chat && chat.sub ? String(chat.sub.parentId || '') : '';
+    if (!parentId) return '';
+    const parent = state.chats.find((c) => c.id === parentId);
+    return parent ? permProfileOf(parent) : '';
+  }
+
+  // setPermProfile — profili sohbete + sonraki sohbet varsayılanına yazar.
+  // Profil yükseltmesi onay istemez (profil yalnız DARALTIR; genişleten mod
+  // değişikliği setPermMode'un kendi onayından geçer).
+  async function setPermProfile(chat, next) {
+    if (!chat) return false;
+    const id = PERM_PROFILES[next] ? next : '';
+    chat.permProfile = id;
+    state.config.permProfile = id; // sonraki sohbetler bu profilde başlar
+    persist();
+    renderChat();
+    toast(id
+      ? 'İzin profili: ' + PERM_PROFILES[id].label + ' — ' + PERM_PROFILES[id].hint
+      : 'İzin profili kapalı — mod izinleri geçerli');
+    return true;
+  }
 
   // setPermMode — izin modunu uygular. Seçim TEK kontroldür: "Plan modu"
   // satırı bir kez seçilince hem o satır seçili görünür hem koşu plan→onay
@@ -929,6 +1032,7 @@
       model: state.config.defaultModel || '',
       workspace: mode === 'agent' ? (state.config.workspace || '') : '',
       permMode: state.config.permMode || 'full', // coder izin modu (sohbete sabit)
+      permProfile: state.config.permProfile || '', // izin profili (B04; '' = kapalı)
       planFirst: state.config.planFirst === true, // önce planla → onay → uygula
       effort: state.config.effort || '', // düşünme eforu ('' | low | high | max)
       search: state.config.search || '', // web araması / derin araştırma ('' | web | advanced)
@@ -2910,7 +3014,12 @@ async function notifyClickOpen(route) {
     // geçmişinde görür; ek kimliği yine de kayıtta durur (önizleme için).
     let fullText = text;
     const textAtts = atts.filter((a) => a.kind === 'text');
+    // D12 — çıkarılan ek görev metnine GÖMÜLMEZ. Seçim koşuya da taşınır;
+    // böylece önceki turlarda aynı ekin içeriği varsa ajan onu süzer.
+    const sendSel = ctxSelOf(chat);
+    const attExcluded = (name) => sendSel.excluded.some((k) => ctxKeyMatch(name, k));
     for (const a of textAtts) {
+      if (attExcluded(a.name)) continue;
       const url = await attachmentDataUrl(a);
       const m = /^data:[^;]+;base64,(.*)$/.exec(url || '');
       if (m) fullText += textAttBlock(a, b64DecodeUtf8(m[1]));
@@ -4066,8 +4175,22 @@ async function notifyClickOpen(route) {
     // Plan önce (reMona akışı): chat.planFirst ise koşu PLAN modunda başlar
     // (yalnız okuma); plan hazır olunca onay kartı çıkar ve uygulama seçilen
     // modda (execMode) sürer. Onay koşusunda mod zaten execMode'dur.
-    const execMode = opts.modeOverride || permOf(chat);
-    const sentMode = (!opts.modeOverride && chat.planFirst === true && execMode !== 'plan') ? 'plan' : execMode;
+    let execMode = opts.modeOverride || permOf(chat);
+    // İzin profili (B04) koşu isteğinden ÖNCE çözülür: karar/kırpma ana
+    // süreçtedir (providers/perm-profiles.js). Profil modu yalnız DARALTIR
+    // (read→plan, edit→build); genişletmez. IPC yoksa fail-closed: read+plan.
+    let sentProfile = permProfileOf(chat);
+    if (sentProfile) {
+      try {
+        const c = await window.remona.permProfile('clamp', { profile: sentProfile, mode: execMode });
+        if (c && c.profile) sentProfile = String(c.profile);
+        if (c && c.mode) execMode = String(c.mode);
+      } catch {
+        sentProfile = 'read';
+        execMode = 'plan';
+      }
+    }
+    let sentMode = (!opts.modeOverride && chat.planFirst === true && execMode !== 'plan') ? 'plan' : execMode;
     if (sentMode === 'plan' && execMode !== 'plan') msg.meta.planFirst = { exec: execMode };
     // Onay işareti YALNIZ plan modundan ÇIKAN koşuya basılır. Geri bildirim
     // turları da `modeOverride: 'plan'` ile koşar; onlara "plan onaylandı"
@@ -4104,8 +4227,10 @@ async function notifyClickOpen(route) {
       return null;
     })();
     const taskImages = [];
+    const runSel = ctxSelOf(chat);
     for (const a of (lastUser && lastUser.attachments) || []) {
       if (!a || a.kind === 'text') continue;
+      if (runSel.excluded.some((k) => ctxKeyMatch(a.name, k))) continue;
       const url = await attachmentDataUrl(a);
       if (url) taskImages.push(url);
     }
@@ -4121,6 +4246,11 @@ async function notifyClickOpen(route) {
     // Dallanan sohbet: geçmiş taşınmadı, yalnız devir özeti ilk göreve not olur
     // (masaüstü `forkThread({excludeTurns:true})` davranışı).
     if (chat.forkSummary) notes.unshift('DEVİR NOTU (bu sohbet dallandı; geçmiş taşınmadı):\n' + String(chat.forkSummary));
+    // Arka plan çocuk koşusu kimlik zinciri (B01/B03): kök defter ve ortak
+    // bütçe tavanı üst koşudan devralınır. Üst kimliği yoksa boş kalır ve
+    // alanlar gövdeye girmez — ön plan yolunda bu hesap HİÇ yapılmaz.
+    const runIdentity = chat.sub ? childRunIdentity(chat) : null;
+    const parentPermProfile = chat.sub ? parentPermProfileOf(chat) : '';
     const payload = {
       task: notes.filter(Boolean).length ? notes.filter(Boolean).join('\n\n') + '\n\n---\n\n' + task : task,
       stream: true,
@@ -4148,6 +4278,20 @@ async function notifyClickOpen(route) {
       // Koşu ortası mesaj (steer): sözleşme
       // POST /v1/agent/steer {run_id, text}.
       run_id: runId,
+      // Kimlik zinciri (B01) — YALNIZ arka plan çocuğunda: çocuğun run_id'si
+      // kendi koşusudur; kök/task/üst koşu üstten türetilir ve ana süreçteki
+      // kök defter (B03) bu kimlikle PAYLAŞILIR. Üst kimliği yoksa alanlar
+      // hiç gitmez (ana süreç türetmeye devam eder — eski davranış).
+      ...(runIdentity
+        ? {
+          task_id: runIdentity.task_id,
+          root_run_id: runIdentity.root_run_id,
+          parent_run_id: runIdentity.parent_run_id,
+          attempt: runIdentity.attempt,
+          ...(runIdentity.parent_workspace ? { parent_workspace: runIdentity.parent_workspace } : {}),
+          ...(runIdentity.expected_branch ? { expected_branch: runIdentity.expected_branch } : {}),
+        }
+        : {}),
       // Sohbet kimliği: tur anlık görüntüleri .remona/snapshots altında bu
       // kimlikle saklanır ("bu noktaya sıfırla" sınırı için) ve ajanın
       // tarayıcı komutları bu sohbetin kendi tarayıcı sandbox'ına gider
@@ -4164,7 +4308,19 @@ async function notifyClickOpen(route) {
       // çözülmüş değerleri taşır; normal sohbette alanlar hiç gitmez.
       ...(Array.isArray(chat.allowedTools) && chat.allowedTools.length ? { allowed_tools: chat.allowedTools } : {}),
       ...(chat.injectAgentsMd === false ? { agents_md: false } : {}),
+      // İzin profili (B04): yalnız AÇIKSA gider (eski sözleşme korunur).
+      // Ana süreç kırpmayı zaten doğruladı; alan koşuya taşınır.
+      ...(sentProfile ? { perm_profile: sentProfile } : {}),
+      // Üstün etkin profili (B04): arka plan çocuğu üstünü GENİŞLETEMEZ —
+      // ana süreç `clampProfile(çocuk, üst)` ile kesişimi uygular. Üstte
+      // profil yoksa alan gitmez (profil ekseni kapalı kalır).
+      ...(parentPermProfile ? { perm_parent_profile: parentPermProfile } : {}),
       history,
+      // D12 — kullanıcının bağlam seçimi (çıkar/sabitle) koşuya taşınır.
+      // Boş seçim alanı hiç göndermez (eski sözleşme: bayt-parite).
+      ...((ctxSelOf(chat).excluded.length || ctxSelOf(chat).pinned.length)
+        ? { context_selection: ctxSelOf(chat) }
+        : {}),
       // Görev listesi sürekliliği: sohbette daha önce oluşturulmuş aktif
       // görevler varsa koşuya taşınır (ardışık turlar ve plan devralma).
       ...(Array.isArray(todoStateOf(chat)) && todoStateOf(chat).length ? { todos: todoStateOf(chat) } : {}),
@@ -4194,6 +4350,7 @@ async function notifyClickOpen(route) {
         model: PROV().split(pickModel(chat)).model,
         provider: provider.label || provider.id,
         baseUrl: provider.baseUrl,
+        ...(sentProfile ? { permProfile: sentProfile } : {}),
       });
       if (sys) payload.system = sys;
     } catch { /* varsayılan kullanılır */ }
@@ -4273,6 +4430,14 @@ async function notifyClickOpen(route) {
             runEvents.reduce(msg, rv, { live: true });
             const card = (j.id ? msg.timeline.find((x) => x.kind === 'tool' && x.id === j.id) : null)
               || msg.timeline.filter((x) => x.kind === 'tool').pop();
+            // B02: yapılandırılmış test kaydı KARTA iliştirilir — sonuç kartı
+            // kanıtı bu tek kayıttan okur. Kayıt süzülür: tanınmayan/bozuk
+            // kanıt 'pass' görünmez (rcTestRecord bilinmeyeni unverified yapar).
+            if (card && j.testResult) {
+              const rec = rcTestRecord(j.testResult);
+              if (rec) card.testResult = rec;
+              else delete card.testResult;
+            }
             // Canlı alanı KAPAT: nihai çıktı geldi, parçalar artık gereksiz.
             toolLive.delete(String((card && card.id) || j.id || ''));
             // Depoya tam çözünürlük YAZILMAZ (gerekçe: shrinkShot). Küçültme
@@ -4480,6 +4645,75 @@ async function notifyClickOpen(route) {
             renderChat();
             break;
           }
+          case 'criteria': {
+            // C01 — kabul ölçütleri: canlı yol defterle AYNI meta'yı taşır.
+            // Alanlar sınırlanır; bozuk olay yeşil bir karta yol açmaz.
+            if (j && Array.isArray(j.criteria)) {
+              msg.meta.criteria = {
+                criteriaVersion: String(j.criteriaVersion || ''),
+                criteria: j.criteria.slice(0, 200).map((c) => ({
+                  criterionId: String((c && c.criterionId) || ''),
+                  required: !!(c && c.required === true),
+                  kind: String((c && c.kind) || ''),
+                  testRef: String((c && c.testRef) || ''),
+                  reviewer: String((c && c.reviewer) || ''),
+                  version: Number((c && c.version) || 0),
+                  text: String((c && c.text) || ''),
+                })).filter((c) => c.criterionId),
+                retiredIds: Array.isArray(j.retiredIds) ? j.retiredIds.map(String).slice(0, 200) : [],
+                report: j.report && typeof j.report === 'object' ? j.report : null,
+              };
+              saveDuringStream(chat.id);
+            }
+            break;
+          }
+          case 'criteria_approval': {
+            // Onay kaydı: küme sürümü değişmişse kartta GEÇERSİZ görünür.
+            if (j && typeof j === 'object') {
+              msg.meta.criteriaApproval = {
+                criteriaVersion: String(j.criteriaVersion || ''),
+                approvedBy: String(j.approvedBy || ''),
+                approvedAt: j.approvedAt,
+              };
+              saveDuringStream(chat.id);
+            }
+            break;
+          }
+          case 'criteria_scope': {
+            // C02/C04 — kanıt kapsamı: dosya YOLLARI + özetler (içerik yok).
+            // C04 hedef çözümleyicisi kaynak/test adaylarını buradan da alır.
+            if (j && typeof j === 'object') {
+              const paths = (v) => (Array.isArray(v) ? v.map(String).filter(Boolean).slice(0, 200) : []);
+              msg.meta.criteriaScope = {
+                criteriaVersion: String(j.criteriaVersion || ''),
+                sourcePaths: paths(j.sourcePaths),
+                testPaths: paths(j.testPaths),
+                patchPaths: paths(j.patchPaths),
+              };
+              saveDuringStream(chat.id);
+            }
+            break;
+          }
+          case 'criteria_evidence': {
+            // C02/C04 — ölçüt başına SON kanıt kaydı (defterle aynı görünüm).
+            if (j && typeof j === 'object' && j.criterionId) {
+              if (!Array.isArray(msg.meta.criteriaEvidence)) msg.meta.criteriaEvidence = [];
+              const rec = {
+                evidenceId: String(j.evidenceId || ''),
+                criterionId: String(j.criterionId),
+                criterionVersion: Number.isInteger(Number(j.criterionVersion)) && Number(j.criterionVersion) >= 1 ? Number(j.criterionVersion) : null,
+                result: String(j.result || ''),
+                artifactRef: String(j.artifactRef || ''),
+                evidenceStatus: String(j.evidenceStatus || ''),
+                staleReasons: Array.isArray(j.staleReasons) ? j.staleReasons.map(String).slice(0, 8) : [],
+              };
+              const at = msg.meta.criteriaEvidence.findIndex((x) => x && x.criterionId === rec.criterionId);
+              if (at >= 0) msg.meta.criteriaEvidence[at] = rec;
+              else if (msg.meta.criteriaEvidence.length < 200) msg.meta.criteriaEvidence.push(rec);
+              saveDuringStream(chat.id);
+            }
+            break;
+          }
           case 'done': {
             // Yeniden denemede eski (yarıda kalmış) içerik, ancak yeni bir
             // nihai metin geldiyse tazelenir; içerik üretmeden biten bir
@@ -4515,6 +4749,13 @@ async function notifyClickOpen(route) {
               };
             }
             if (j.error) msg.meta.error = String(j.error);
+            // C09 — tarayıcı kanıtı: ana süreçteki `readRun` öğeleri. Karta
+            // yalnız daraltılmış biçim girer; görüntüler data:image/png.
+            const browserEvidence = rcBrowserEvidenceMeta(j.browserEvidence);
+            if (browserEvidence) msg.meta.browserEvidence = browserEvidence;
+            // E13 — görsel regresyon kaydı (üç genişlik + a11y farkı).
+            const visualRegression = rcVisualEvidenceMeta(j.visualRegression);
+            if (visualRegression) msg.meta.visualRegression = visualRegression;
             if (j.plan_gate) planGateShow(j.plan_gate, j.error || msg.meta.error, opts.quiet);
             // content = metin aynası (kopyala/pull için); metin parçaları
             // timeline'da KALIR — yerli yerinde render edilir, iki kez değil.
@@ -4527,6 +4768,33 @@ async function notifyClickOpen(route) {
             syncGitAfterRun();
             break;
           }
+          case 'context_selection':
+            // D12 — ajan bu turda modele giren bağlam öğelerini bildirir:
+            // yol, tür, DÜZ TÜRKÇE gerekçe ve token. Panel bu listeyi gösterir;
+            // kullanıcı tek tek çıkarır/sabitler (seçim sohbetle yaşar).
+            if (j && Array.isArray(j.items)) {
+              msg.meta.contextSelection = {
+                items: j.items.map((it) => ({
+                  id: String(it && it.id || ''),
+                  ...(it && it.path ? { path: String(it.path) } : {}),
+                  kind: String(it && it.kind || 'file'),
+                  reason: String(it && it.reason || 'unknown'),
+                  reason_text: String(it && it.reason_text || ''),
+                  source: String(it && it.source || ''),
+                  tokens: Number(it && it.tokens) || 0,
+                  pinned: !!(it && it.pinned),
+                  excluded: !!(it && it.excluded),
+                  ...(it && it.dropped ? { dropped: String(it.dropped) } : {}),
+                })).slice(0, 100),
+                excluded: Array.isArray(j.excluded) ? j.excluded.map(String) : [],
+                pinned: Array.isArray(j.pinned) ? j.pinned.map(String) : [],
+                unknown_excluded: Array.isArray(j.unknown_excluded) ? j.unknown_excluded.map(String) : [],
+                unknown_pinned: Array.isArray(j.unknown_pinned) ? j.unknown_pinned.map(String) : [],
+                at: Date.now(),
+              };
+              if ($('#ctxPop') && !$('#ctxPop').hidden) renderCtxPop();
+            }
+            break;
           case 'compaction':
             // Bağlam doldu: geçmiş özetlendi ya da seyreltildi ve tur
             // yeniden gönderildi (ajan döngüsü Compacted eşi). Sessiz kalırsa
@@ -5249,6 +5517,14 @@ async function notifyClickOpen(route) {
       const parts = body && Array.isArray(body.parts) ? body.parts : null;
       if (!parts || !parts.length) continue;
       job.msg.timeline = parts;
+      // C01 — kabul ölçütleri de defterden gelir: kart yenilemeden sonra da
+      // aynı küme/onay görünür (canlı yol ile ayrışmaz).
+      const rmeta = body.meta && typeof body.meta === 'object' ? body.meta : {};
+      if (rmeta.criteria) job.meta.criteria = rmeta.criteria;
+      if (rmeta.criteriaApproval) job.meta.criteriaApproval = rmeta.criteriaApproval;
+      // C04 — hedef çözümleyici kapsam/kanıtı defterden kurulan kartta da bulur.
+      if (rmeta.criteriaScope) job.meta.criteriaScope = rmeta.criteriaScope;
+      if (Array.isArray(rmeta.criteriaEvidence)) job.meta.criteriaEvidence = rmeta.criteriaEvidence;
       job.meta.ledgerRestored = {
         at: Date.now(),
         parts: parts.length,
@@ -5355,6 +5631,149 @@ async function notifyClickOpen(route) {
     };
   }
 
+  // ── D12 · bağlam seçimi (çıkar / sabitle) ──────────────────────────────
+  //
+  // Öğeler ajanın `context_selection` olayından gelir (yol, tür, gerekçe,
+  // token). Bekleyen metin ekleri henüz koşuya girmeden yerel öğe olarak
+  // listelenir. Seçim SOHBETLE yaşar (`chat.contextSelection`) ve mevcut
+  // sohbet deposuna yazılır — ayrı bir depo açılmaz. Panel düğmeleri native
+  // `button`dur: Tab ile gezilir, Enter/Space basar; durum yalnız renkle
+  // değil "sabit" / "çıkarıldı" METNİYLE de yazılır.
+  const CTX_REASON_TEXT = {
+    user_selected: 'Kullanıcı bu dosyayı bağlama ekledi',
+    user_attachment: 'Kullanıcı bu ek dosyayı iliştirdi',
+    selected_text: 'Kullanıcının seçtiği metin',
+    symbol_definition: 'Görevde geçen simgenin tanımı',
+    related_file: 'Görevle ilişkili bulundu',
+    task_text: 'Görev metninden alındı',
+    project_instructions: 'Proje talimatları (AGENTS.md)',
+    project_memory: 'Proje hafızası (.remona/memory.md)',
+    pinned: 'Kullanıcı bu öğeyi sabitledi',
+    unknown: 'Bağlama eklendi (gerekçe kaydı yok)',
+  };
+  const ctxTr = (s) => (window.RemonaI18N && window.RemonaI18N.t ? window.RemonaI18N.t(String(s)) : String(s));
+  const ctxNormKey = (s) => String(s == null ? '' : s).replace(/\\/g, '/').replace(/^\.\//, '').replace(/:\d+(?:-\d+)?$/, '').toLowerCase();
+  const ctxKeyMatch = (a, b) => {
+    const ka = ctxNormKey(a);
+    const kb = ctxNormKey(b);
+    if (!ka || !kb) return false;
+    if (ka === kb) return true;
+    const ba = ka.slice(ka.lastIndexOf('/') + 1);
+    const bb = kb.slice(kb.lastIndexOf('/') + 1);
+    return ba === bb && (!ka.includes('/') || !kb.includes('/'));
+  };
+  function ctxSelOf(chat) {
+    const raw = chat && chat.contextSelection && typeof chat.contextSelection === 'object' ? chat.contextSelection : {};
+    const uniq = (list) => {
+      const out = [];
+      const seen = new Set();
+      for (const k of Array.isArray(list) ? list : []) {
+        const s = String(k == null ? '' : k).trim();
+        if (!s || seen.has(ctxNormKey(s))) continue;
+        seen.add(ctxNormKey(s));
+        out.push(s);
+      }
+      return out;
+    };
+    return { excluded: uniq(raw.excluded), pinned: uniq(raw.pinned) };
+  }
+  // Son koşunun öğe listesi + bekleyen metin ekleri; seçim bayrakları
+  // sohbetin GÜNCEL kaydından yeniden hesaplanır (panel bayat göstermez).
+  function ctxItemsOf(chat) {
+    const sel = ctxSelOf(chat);
+    let items = [];
+    const msgs = chat && Array.isArray(chat.messages) ? chat.messages : [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const ev = msgs[i] && msgs[i].meta && msgs[i].meta.contextSelection;
+      if (ev && Array.isArray(ev.items) && ev.items.length) { items = ev.items.slice(); break; }
+    }
+    const out = [];
+    const seen = new Set();
+    const push = (it) => {
+      const key = String(it && (it.id || it.path || it.name) || '');
+      if (!key || seen.has(ctxNormKey(key))) return;
+      seen.add(ctxNormKey(key));
+      out.push(it);
+    };
+    for (const it of items) push(it);
+    for (const a of pendOf(chat)) {
+      if (!a || a.kind !== 'text' || !a.name) continue;
+      if (out.some((x) => ctxKeyMatch(x.path || x.name || x.id, a.name))) continue;
+      push({
+        id: 'attachment:' + a.name,
+        path: a.name,
+        kind: 'attachment',
+        reason: 'user_attachment',
+        source: 'attachment',
+        tokens: Math.ceil((Number(a.size) || 0) / 4),
+      });
+    }
+    return out.map((it) => {
+      const names = [it.path, it.name, it.id].map((x) => String(x == null ? '' : x)).filter(Boolean);
+      const excluded = sel.excluded.some((k) => names.some((n) => ctxKeyMatch(n, k)));
+      const pinned = !excluded && sel.pinned.some((k) => names.some((n) => ctxKeyMatch(n, k)));
+      // Seçim anahtarı olarak YOL (varsa) kullanılır: ajan da yolu eşler;
+      // "attachment:ad" gibi kimlik öneki eklere gömme filtresini bölmez.
+      return { ...it, key: String(it.path || it.name || it.id || ''), excluded, pinned };
+    });
+  }
+  function ctxSelSet(chat, key, field, on) {
+    if (!chat) return;
+    const sel = ctxSelOf(chat);
+    const list = field === 'pinned' ? sel.pinned : sel.excluded;
+    const other = field === 'pinned' ? sel.excluded : sel.pinned;
+    const keyNorm = ctxNormKey(key);
+    const next = list.filter((k) => ctxNormKey(k) !== keyNorm);
+    const otherNext = other.filter((k) => ctxNormKey(k) !== keyNorm);
+    if (on) next.push(String(key));
+    chat.contextSelection = {
+      excluded: field === 'excluded' ? next : otherNext,
+      pinned: field === 'pinned' ? next : otherNext,
+    };
+    persist();
+    // Panel açıksa hemen tazelenir; kullanıcı kararın yansıdığını görür.
+    if ($('#ctxPop') && !$('#ctxPop').hidden) renderCtxPop();
+  }
+  function ctxSelSummaryText(chat) {
+    const items = ctxItemsOf(chat);
+    const pinned = items.filter((x) => x.pinned).length;
+    const excluded = items.filter((x) => x.excluded).length;
+    return `${items.length} ${ctxTr('öğe')}` + (pinned ? ` · ${pinned} ${ctxTr('sabit')}` : '') + (excluded ? ` · ${excluded} ${ctxTr('çıkarıldı')}` : '');
+  }
+  function ctxSelSectionHTML(chat) {
+    const items = ctxItemsOf(chat);
+    const rows = items.length ? items.map((it) => {
+      const key = String(it.key || it.path || it.name || it.id || '');
+      const reason = CTX_REASON_TEXT[it.reason] || it.reason_text || CTX_REASON_TEXT.unknown;
+      const meta = [
+        it.tokens ? `~${Number(it.tokens)} ${ctxTr('token')}` : '',
+        it.pinned ? ctxTr('sabit') : '',
+        it.excluded ? ctxTr('çıkarıldı') : '',
+      ].filter(Boolean).join(' · ');
+      return `
+      <div class="ctxsel-row${it.excluded ? ' is-excluded' : ''}${it.pinned ? ' is-pinned' : ''}" data-ctx-key="${esc(key)}">
+        <div class="ctxsel-main">
+          <span class="ctxsel-title">${esc(it.path || it.name || key)}</span>
+          <span class="ctxsel-reason">${esc(ctxTr(reason))}</span>
+          <span class="ctxsel-meta">${esc(meta)}</span>
+        </div>
+        <div class="ctxsel-actions">
+          <button type="button" class="ctxsel-btn" data-ctx-exclude="${esc(key)}" aria-pressed="${it.excluded ? 'true' : 'false'}" title="${esc(ctxTr(it.excluded ? 'Çıkarmayı geri al' : 'Bu öğeyi bağlamdan çıkar'))}">${esc(ctxTr(it.excluded ? 'Çıkarmayı geri al' : 'Çıkar'))}</button>
+          <button type="button" class="ctxsel-btn" data-ctx-pin="${esc(key)}" aria-pressed="${it.pinned ? 'true' : 'false'}" title="${esc(ctxTr(it.pinned ? 'Sabitlemeyi kaldır' : 'Bu öğeyi bütçe kırpmasına karşı sabitle'))}">${esc(ctxTr(it.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle'))}</button>
+        </div>
+      </div>`;
+    }).join('') : `<p class="ctxsel-empty">${esc(ctxTr('Henüz bağlam öğesi yok.'))}</p>`;
+    return `
+      <div class="ctxsel" role="group" aria-label="${esc(ctxTr('Bağlam seçimi'))}">
+        <div class="ctxsel-head">
+          <span class="ctxsel-head-title">${esc(ctxTr('Bağlam seçimi'))}</span>
+          <span class="ctxsel-count">${esc(ctxSelSummaryText(chat))}</span>
+        </div>
+        <div class="ctxsel-rows">${rows}</div>
+        <div class="ctxsel-note">${esc(ctxTr('Çıkarılan öğe sonraki turlarda ve özetten sonra geri gelmez; sabitlenen öğe bütçe kırpmasında korunur.'))}</div>
+      </div>`;
+  }
+
   function renderCtxPop() {
     const pop = $('#ctxPop');
     const chat = activeChat() || state.draft;
@@ -5389,7 +5808,8 @@ async function notifyClickOpen(route) {
       <div class="ctx-bar"><i style="width:${pct ? Math.max(2, pct) : 0}%"></i></div>
       <div class="ctx-rows">${rows}</div>
       <div class="ctx-foot"><span>Ortalama önbellek isabeti</span><b>${hit ? pctTxt(hit.rate) : '—'}</b></div>
-      <div class="ctx-note">${measuredTokens > 0 ? 'Toplam, sunucunun son tur ölçümüdür; yüzdeler gönderilen parçaların payıdır.' : 'Toplam karakter tahminidir (~4 karakter/token); sunucu usage bildirince gerçek değer gösterilir.'}</div>`;
+      <div class="ctx-note">${measuredTokens > 0 ? 'Toplam, sunucunun son tur ölçümüdür; yüzdeler gönderilen parçaların payıdır.' : 'Toplam karakter tahminidir (~4 karakter/token); sunucu usage bildirince gerçek değer gösterilir.'}</div>
+      ${ctxSelSectionHTML(chat)}`;
   }
 
   async function openCtxPop() {
@@ -5434,6 +5854,20 @@ async function notifyClickOpen(route) {
     $('#permIcon').innerHTML = ICON(perm.icon, 13);
     $('#permLabel').textContent = perm.label;
     btn.title = 'İzin modu: ' + perm.label + ' — ' + perm.hint;
+    // İzin profili çipi: modun yanında AYRI eksen. Kapalıyken "Profil kapalı"
+    // yazar; açıkken profil adı görünür (kullanıcı hangi tavanın yürürlükte
+    // olduğunu tek bakışta görsün).
+    const pbtn = $('#btnPermProfile');
+    if (pbtn) {
+      const id = permProfileOf(chat);
+      const p = id ? PERM_PROFILES[id] : null;
+      pbtn.dataset.permprof = id;
+      pbtn.title = p
+        ? 'İzin profili: ' + p.label + ' — ' + p.hint
+        : 'İzin profili — modun üstünde daraltıcı tavan (kapalı)';
+      if ($('#permProfileIcon')) $('#permProfileIcon').innerHTML = ICON(p ? p.icon : 'shield', 13);
+      if ($('#permProfileLabel')) $('#permProfileLabel').textContent = p ? p.label : 'Profil kapalı';
+    }
     // Plan işaretçisi (reMona `v4-composer-plan-marker`): plan modu AÇIKKEN mod
     // çipinin yanında ince ayraç + "Plan" düğmesi görünür, başka modda gizlenir.
     // reMona da işaretçiyi yalnız `planEnabled` iken basar.
@@ -5459,6 +5893,21 @@ async function notifyClickOpen(route) {
     menu.hidden = true;
     const btn = $('#btnPerm');
     if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  // İzin profili menüsü: mod menüsünden AYRI küçük liste (tek seçim).
+  function closePermProfileMenu() {
+    const menu = $('#permProfileMenu');
+    if (!menu) return;
+    menu.hidden = true;
+    const btn = $('#btnPermProfile');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderPermProfileMenu(chat) {
+    const cur = permProfileOf(chat);
+    Array.prototype.slice.call(document.querySelectorAll('#permProfileMenu button[data-permprof]'))
+      .forEach((r) => r.setAttribute('aria-selected', String(r.dataset.permprof === cur)));
   }
 
   function paintPermCursor() {
@@ -6467,6 +6916,8 @@ async function notifyClickOpen(route) {
     extras.hidden = false;
     const coderOnly = view.mode !== 'agent';
     $('#btnPerm').hidden = coderOnly;
+    // İzin profili de coder'a özeldir (mod ile aynı eksen ailesi).
+    if ($('#btnPermProfile')) $('#btnPermProfile').hidden = coderOnly;
     // Plan işaretçisi de coder'a özeldir: sohbet görünümünde izin modu yoktur,
     // işaretçi kalsaydı "Plan" düğmesi sahipsiz görünürdü.
     if (coderOnly) { const pm = $('#planMarker'); if (pm) pm.hidden = true; }
@@ -6768,7 +7219,7 @@ async function notifyClickOpen(route) {
       if (p.kind === 'text' && String(p.text || '').trim()) { text = String(p.text); break; }
     }
     if (!text.trim()) return '';
-    return `<div class="msg-body run-last" data-run-last="${idx}">${md(text, { cites: citesOf(m) })}</div>`;
+    return `<div class="msg-body run-last" data-run-last="${idx}" dir="auto">${md(text, { cites: citesOf(m) })}</div>`;
   }
 
   // Koşunun DEĞİŞTİRDİĞİ dosyalar. Birincil kaynak ana süreçtir: tur sonunda
@@ -6977,6 +7428,1176 @@ async function notifyClickOpen(route) {
       `</div>`;
   }
 
+  // ── B06 · sonuç (teslim) kartı ──────────────────────────────────────────
+  // Plan §04 "Örnek teslim kartı" + §05 Kanıt: biten koşunun değişikliği,
+  // test kanıtı, kanıtlanmamış bölümü, süresi, harcaması ve (varsa) izin
+  // reddi TEK kartta özetlenir. Alanlar MEVCUT kayıttan okunur — meta.agent
+  // (süre/adım/araç/dosya), meta.cost (harcama), timeline tool kartlarındaki
+  // testResult (B02) ve profil reddi sonuçları (B04). Ajan tarafına yeni
+  // bağlantı EKLENMEZ.
+  //
+  // Dürüstlük kuralı (plan: "Kanıtı olmayan satır yeşil görünmez"): kanıtı
+  // 'pass' olmayan satır yeşil renk ve ✓ simgesi ALMAZ; durum sözcükle de
+  // yazılır (doğrulanmadı/başarısız) — renk tek başına sinyal değildir.
+  // Test kanıtı hiç yoksa kart açıkça "test kanıtı yok" der ve genel karar
+  // yeşile dönmez.
+  //
+  // Klavye: kart başlığı ve her satır <button>'dır — Tab odaklar, Enter/Space
+  // açar/kapatır; Esc açık satırları, açık satır yoksa kartı kapatır (bkz.
+  // #messages keydown). Odak halkası CSS'te (:focus-visible) görünür.
+  // >>> resultcard-model — tools/resultcard-check.mjs bu aralığı vm'de çalıştırır
+  const RC_EVIDENCE = { pass: 'doğrulandı', fail: 'başarısız', unverified: 'doğrulanmadı' };
+  const RC_VERDICT = { pass: 'doğrulandı', fail: 'başarısız', partial: 'kısmi', none: 'test kanıtı yok', stopped: 'durduruldu' };
+
+  // B02 `reason` kodları → kullanıcı sözcüğü (sözlük anahtarıyla aynı metin).
+  const RC_REASONS = {
+    'zero-tests': 'sıfır test',
+    'skipped-only': 'yalnız atlanan test',
+    skipped: 'atlanan test var',
+    'no-passed': 'geçen test yok',
+    unparseable: 'ayrıştırılamadı',
+    timeout: 'zaman aşımı',
+    'exit-nonzero': 'çıkış kodu ≠ 0',
+    'exit-unknown': 'çıkış kodu bilinmiyor',
+    failed: 'test düştü',
+  };
+
+  function rcNum(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(Math.round(n), 999999);
+  }
+
+  // C01 — kabul ölçütleri. Kart yalnız GÖSTERİR: kabul kararı
+  // providers/criteria.js raporu ve A08 `accepted` olayınındır. Onay yalnız
+  // AYNI `criteriaVersion`a bağlıysa geçerlidir; küme sürümü değişmişse eski
+  // onay kartta da GEÇERSİZ görünür (sahte yeşil yok).
+  const RC_CRITERIA_STATUS = {
+    accepted: 'karşılandı',
+    criteria_missing: 'zorunlu ölçüt yok',
+    approval_invalid: 'onay geçersiz',
+    criteria_unmet: 'karşılanmadı',
+    pending: 'kanıt bekliyor',
+  };
+  const RC_CRITERION_STATUS = {
+    satisfied: 'karşılandı',
+    unsatisfied: 'başarısız',
+    unverified: 'doğrulanmadı',
+    'missing-evidence': 'kanıt yok',
+  };
+
+  function rcCriteriaMeta(raw, approvalRaw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const list = Array.isArray(raw.criteria) ? raw.criteria : [];
+    if (!list.length && !raw.criteriaVersion) return null;
+    const items = [];
+    for (const c of list) {
+      if (!c || typeof c !== 'object') continue;
+      const id = String(c.criterionId == null ? '' : c.criterionId).slice(0, 120);
+      if (!id) continue;
+      items.push({
+        criterionId: id,
+        required: c.required === true,
+        kind: String(c.kind == null ? '' : c.kind).slice(0, 40),
+        // C04 — hedef çözümleyici `testRef`/`text` ister; kart yalnız TAŞIR.
+        testRef: String(c.testRef == null ? '' : c.testRef).slice(0, 300),
+        text: String(c.text == null ? '' : c.text).slice(0, 400),
+        version: rcNum(c.version),
+        reviewer: String(c.reviewer == null ? '' : c.reviewer).slice(0, 120),
+      });
+    }
+    const required = items.filter((i) => i.required).length;
+    const approval = approvalRaw && typeof approvalRaw === 'object' ? {
+      criteriaVersion: String(approvalRaw.criteriaVersion == null ? '' : approvalRaw.criteriaVersion).slice(0, 80),
+      approvedBy: String(approvalRaw.approvedBy == null ? '' : approvalRaw.approvedBy).slice(0, 120),
+    } : null;
+    const version = String(raw.criteriaVersion == null ? '' : raw.criteriaVersion).slice(0, 80);
+    const approvalState = !approval ? 'none'
+      : (approval.criteriaVersion && approval.criteriaVersion === version) ? 'valid' : 'invalid';
+    // Ajanın bıraktığı rapor yalnız AYNI sürüme bağlıysa gösterilir.
+    const rep = raw.report && typeof raw.report === 'object'
+      && String(raw.report.criteriaVersion || '') === version ? raw.report : null;
+    const statusById = {};
+    if (rep && Array.isArray(rep.items)) {
+      for (const it of rep.items) {
+        if (!it || typeof it !== 'object') continue;
+        const id = String(it.criterionId || '');
+        if (id) statusById[id] = {
+          status: String(it.status || ''),
+          reason: String(it.reason || ''),
+          // C02 — kapsam eskimesi: rapor `stale:<boyut>` taşır; kartta yalnız
+          // gösterilir (kabul kararı yine criteria.js/A08'in).
+          evidenceStatus: String(it.evidenceStatus || ''),
+        };
+      }
+    }
+    let status;
+    if (required === 0) status = 'criteria_missing';
+    else if (approvalState === 'invalid') status = 'approval_invalid';
+    else if (rep && (rep.status === 'accepted' || rep.status === 'criteria_unmet' || rep.status === 'criteria_missing')) status = rep.status;
+    else status = 'pending';
+    return { version, items, required, optional: items.length - required, approval, approvalState, status, statusById };
+  }
+
+  // C04 — kabul maddesi hedefleri. Her madde satırı bir <button>'dır; tıklama
+  // paneli açar. Panelde TAM İKİ yuva vardır: "Kod satırı" ve "Test". Yuva
+  // gerçek hedef taşıyorsa <button> olur (Tab/Enter/Space native); hedef
+  // çözülemediyse aynı yuva <div role="note"> olarak NEDENİ yazar — satır
+  // uydurulmaz, sahte bir tıklama hedefi çizilmez.
+  const RC_TARGET_OLD = 'eski sürüm açılır';
+  const RC_TARGET_MISSING = {
+    'source:none': 'değişen dosya yok',
+    'source:ambiguous': 'birden çok dosya eşleşiyor',
+    'source:file-missing': 'dosya bulunamadı',
+    'source:no-change-record': 'değişiklik kaydı yok',
+    'source:unmapped': 'satır eşlenemedi',
+    'source:unchanged': 'değişiklik yok',
+    'source:deleted-no-snapshot': 'eski sürüm kaydı yok',
+    'source:unreadable': 'dosya okunamadı',
+    'test:none': 'test başvurusu yok',
+    'test:file-missing': 'test dosyası yok',
+    'test:ambiguous': 'test eşleşmesi belirsiz',
+    'test:name-not-found': 'test adı bulunamadı',
+    'test:unresolved': 'test çözümlenemedi',
+    'test:not-applicable': 'bu ölçüt türünde test dosyası yok',
+    'old:missing-snapshot': 'eski sürüm kaydı yok',
+    'snapshot:missing': 'anlık görüntü yok',
+  };
+
+  function rcDomId(s) {
+    return String(s == null ? '' : s).replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'x';
+  }
+
+  function rcTargetMissing(kind, targets) {
+    const list = targets && Array.isArray(targets.missing) ? targets.missing : [];
+    const hit = list.find((code) => String(code).indexOf(kind + ':') === 0);
+    return RC_TARGET_MISSING[hit] || 'hedef bulunamadı';
+  }
+
+  function rcTargetSlotHTML(kind, label, target, targets) {
+    const t = target && typeof target === 'object' && target.file ? target : null;
+    if (!t) {
+      return `<div class="rc-target rc-target-missing" data-rc-target="${kind}" role="note">` +
+        `<span class="rc-target-kind">${esc(label)}</span>` +
+        `<span class="rc-target-why">${esc(rcTargetMissing(kind, targets))}</span>` +
+        `</div>`;
+    }
+    const loc = t.file + (t.line ? ':' + t.line : '');
+    const old = kind === 'source' && t.deleted && targets && targets.oldVersion;
+    // Erişilebilir ad GÖRÜNÜR metinden gelir (etiket ayrı düğümde çevrilir);
+    // `title` yalnız teknik dosya:satır taşır — çevrilmemiş birleşik metin yok.
+    return `<button type="button" class="rc-target" data-rc-target="${kind}" title="${esc(loc)}">` +
+      `<span class="rc-target-kind">${esc(label)}</span>` +
+      `<span class="rc-target-loc">${esc(loc)}</span>` +
+      (t.snippet ? `<span class="rc-target-snip" dir="auto">${esc(t.snippet)}</span>` : '') +
+      (old ? `<span class="rc-target-note">${esc(RC_TARGET_OLD)}</span>` : '') +
+      `</button>`;
+  }
+
+  // Panel gövdesi: her zaman TAM İKİ yuva (kaynak + test). Çağıran, çözümleyici
+  // sonucunu `targets` olarak verir; çözüm yokken de iki yuva çizilir ve neden
+  // yazılır (ölü tıklama hedefi yok).
+  function rcTargetsHTML(criterionId, targets) {
+    const t = targets && typeof targets === 'object' ? targets : {};
+    return rcTargetSlotHTML('source', 'Kod satırı', t.source, t) +
+      rcTargetSlotHTML('test', 'Test', t.test, t);
+  }
+
+  // Yükleme hâli de TAM İKİ yuva çizer: panel açıldığı ilk karede bile sözleşme
+  // ("iki hedef yuvası") bozulmaz; sonuç gelince aynı iki yuva doldurulur.
+  function rcTargetsLoadingHTML() {
+    const note = 'hedefler çözülüyor…';
+    return `<div class="rc-target rc-target-missing" data-rc-target="source" role="note">` +
+      `<span class="rc-target-kind">Kod satırı</span><span class="rc-target-why">${esc(note)}</span></div>` +
+      `<div class="rc-target rc-target-missing" data-rc-target="test" role="note">` +
+      `<span class="rc-target-kind">Test</span><span class="rc-target-why">${esc(note)}</span></div>`;
+  }
+
+  // Test kaydı SÜZÜLÜR: bozuk/eksik kayıt asla 'pass' görünmez (bilinmeyen
+  // kanıt 'unverified'a düşer). B02 `pass` değişmezleri TÜKETİCİDE de
+  // doğrulanır: tanınan koşucu + ayrıştırılabilir özet + en az bir geçen test
+  // + düşen/atlanan yok + çıkış 0. Kayıt bu değişmezleri taşımıyorsa pass
+  // iddiası kabul EDİLMEZ (eski/bozuk kayıt yeşil gösteremez).
+  function rcTestRecord(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const rec = {
+      kind: raw.kind === 'test' ? 'test' : 'non_test',
+      runner: String(raw.runner == null ? '' : raw.runner).slice(0, 40),
+      testsRun: rcNum(raw.testsRun),
+      passed: rcNum(raw.passed),
+      failed: rcNum(raw.failed),
+      skipped: rcNum(raw.skipped),
+      parseable: raw.parseable === true,
+      exitCode: Number.isInteger(raw.exitCode) ? raw.exitCode : null,
+      evidence: raw.evidence === 'pass' || raw.evidence === 'fail' ? raw.evidence : 'unverified',
+      reason: String(raw.reason == null ? '' : raw.reason).slice(0, 40),
+    };
+    const passOk = rec.kind === 'test' && rec.parseable && rec.testsRun >= 1 && rec.passed >= 1
+      && rec.failed === 0 && rec.skipped === 0 && rec.exitCode === 0;
+    if (rec.evidence === 'pass' && !passOk) {
+      rec.evidence = 'unverified';
+      rec.reason = rec.reason === 'ok' ? 'unparseable' : rec.reason;
+    }
+    return rec;
+  }
+
+  // Profil reddi (B04): ret sonucunun görünen adı ve gövdesi birlikte okunur.
+  // Yalnız hata durumundaki kartlar adaydır; gövde "İZİN VERİLMEDİ" önekiyle
+  // başlar ve gerekçe parantez içindedir.
+  function rcDenialOf(part) {
+    if (!part || part.kind !== 'tool' || part.status !== 'err') return null;
+    const disp = String(part.display == null ? '' : part.display);
+    const body = String(part.output == null ? '' : part.output);
+    const dm = /—\s*izin profili:\s*([^\s]+)\s*$/.exec(disp);
+    const rm = /^İZİN VERİLMEDİ \(([^)]*)\)/.exec(body);
+    if (!dm && !rm) return null;
+    const reason = rm ? rm[1] : '';
+    const pm = /^profil:\s*([^\s—]+)/.exec(reason);
+    return {
+      tool: String(part.name == null ? '' : part.name),
+      profile: dm ? dm[1] : (pm ? pm[1] : ''),
+      reason,
+    };
+  }
+
+  // ── C09 · tarayıcı kanıtı ────────────────────────────────────────────────
+  // İki ZORUNLU genişlik (390 + 1280) için önce/sonra görüntüleri, etkileşim
+  // adımları ve doğrulama kararı aynı kayıttan gösterilir. Veri yolu
+  // `meta.browserEvidence`: bir kayıt ya da `providers/browser-evidence.js`
+  // okuma çıktısı ({record, status, verdict, reasons, images}) listesidir.
+  // Kanıt yoksa satır ÇİZİLMEZ. Kanıtı 'pass' olmayan satır yeşil renk ve ✓
+  // simgesi ALMAZ; durum sözcükle de yazılır (B06 dürüstlük kuralı).
+  const RC_BROWSER_WIDTHS = [390, 1280];
+  const RC_BROWSER_VERDICT = {
+    pass: 'doğrulandı',
+    fail: 'başarısız',
+    unverified: 'doğrulanmadı',
+    invalid: 'geçersiz',
+    stale: 'eski kanıt',
+  };
+  // Gerekçe kodları providers/browser-evidence.js ile aynı aile adlarını taşır.
+  const RC_BROWSER_REASONS = {
+    width_missing: 'genişlik eksik',
+    width_extra: 'fazladan genişlik',
+    width_duplicate: 'yinelenen genişlik',
+    width_invalid: 'genişlik geçersiz',
+    before_missing: 'önce görüntüsü yok',
+    after_missing: 'sonra görüntüsü yok',
+    steps_empty: 'etkileşim adımı yok',
+    url_missing: 'adres yok',
+    source_unbound: 'kaynak sürümü bağlanmamış',
+    verdict_missing: 'doğrulama sonucu yok',
+    sha_invalid: 'görüntü özeti geçersiz',
+    mime_unsupported: 'görüntü türü desteklenmiyor',
+    ref_invalid: 'görüntü yolu geçersiz',
+    sha256_mismatch: 'görüntü özeti tutmuyor',
+    sha_unchecked: 'görüntü denetlenmedi',
+    image_missing: 'görüntü dosyası yok',
+    image_unreadable: 'görüntü okunamadı',
+    tampered: 'kayıt oynanmış',
+    source_changed: 'kaynak değişti',
+    run_mismatch: 'başka koşuya ait',
+    bad_json: 'kayıt okunamadı',
+    bad_record: 'kayıt geçersiz',
+  };
+
+  // Gerekçe: `aile[:genişlik[:aşama]]` → sözcük. Genişlik varsa başa yazılır.
+  function rcBrowserReason(code) {
+    const parts = String(code == null ? '' : code).split(':');
+    const family = parts[0] || '';
+    const text = RC_BROWSER_REASONS[family] || family;
+    return parts[1] ? parts[1] + ' px · ' + text : text;
+  }
+
+  // Tek görüntü: yalnız data:/blob: kaynağı <img> olur (safeImageSrc kuralı);
+  // yol (ref) her durumda metin olarak görünür — kırık görsel sessiz kalmaz.
+  function rcBrowserShot(raw, fallback) {
+    if (!raw || typeof raw !== 'object') return null;
+    const own = /^(data:image\/|blob:)/i.test(String(raw.dataUrl || '')) ? String(raw.dataUrl) : '';
+    const alt = /^(data:image\/|blob:)/i.test(String(fallback || '')) ? String(fallback) : '';
+    return {
+      src: own || alt,
+      ref: String(raw.ref == null ? '' : raw.ref),
+      sha256: String(raw.sha256 == null ? '' : raw.sha256),
+    };
+  }
+
+  // Saf normalleştirme: iki genişlik YUVASI her zaman vardır; kayıtta o
+  // genişlik yoksa yuva boş çizilir ve "görüntü yok" yazar (sessiz eksik yok).
+  // C09 — ana süreçten gelen tarayıcı kanıtını karta uygun, dar biçime indirir.
+  // Yalnız dört görüntü anahtarı + data:image/png kabul edilir; bilinmeyen
+  // alanlar taşınmaz. Kayıt yoksa null (kart satırı çizilmez).
+  function rcBrowserEvidenceMeta(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const list = Array.isArray(raw) ? raw : [raw];
+    const out = [];
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item.record && typeof item.record === 'object' ? item.record : null;
+      if (!rec) continue;
+      const images = {};
+      const src = item.images && typeof item.images === 'object' && !Array.isArray(item.images) ? item.images : null;
+      if (src) {
+        for (const key of ['390:before', '390:after', '1280:before', '1280:after']) {
+          const v = src[key];
+          if (typeof v === 'string' && /^data:image\/png;base64,/i.test(v)) images[key] = v;
+        }
+      }
+      const reasons = Array.isArray(item.reasons)
+        ? item.reasons.slice(0, 40).map((r) => String(r).slice(0, 160))
+        : [];
+      out.push({
+        record: rec,
+        status: typeof item.status === 'string' ? item.status : '',
+        verdict: typeof item.verdict === 'string' ? item.verdict : '',
+        stale: item.stale === true,
+        reasons,
+        ...(Object.keys(images).length ? { images } : {}),
+      });
+    }
+    return out.length ? out : null;
+  }
+
+  function rcBrowserOf(meta) {
+    const src = meta && meta.browserEvidence;
+    if (!src) return [];
+    const list = Array.isArray(src) ? src : [src];
+    const out = [];
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object') continue;
+      const rec = raw.record && typeof raw.record === 'object' ? raw.record : raw;
+      if (!rec || typeof rec !== 'object') continue;
+      const rawVerdict = ['pass', 'fail', 'unverified', 'invalid'].indexOf(String(rec.verdict)) >= 0
+        ? String(rec.verdict) : 'unverified';
+      const rawStatus = ['valid', 'stale', 'invalid', 'unverified'].indexOf(String(raw.status)) >= 0
+        ? String(raw.status) : '';
+      const display = rawStatus === 'invalid' || rawVerdict === 'invalid' ? 'invalid'
+        : rawStatus === 'stale' || raw.stale === true ? 'stale' : rawVerdict;
+      const images = raw.images && typeof raw.images === 'object' ? raw.images : {};
+      const listViews = Array.isArray(rec.viewports) ? rec.viewports : [];
+      const views = [];
+      for (const width of RC_BROWSER_WIDTHS) {
+        let hit = null;
+        for (const v of listViews) {
+          if (v && Number(v.width) === width) { hit = v; break; }
+        }
+        views.push({
+          width,
+          before: hit ? rcBrowserShot(hit.before, images[width + ':before']) : null,
+          after: hit ? rcBrowserShot(hit.after, images[width + ':after']) : null,
+        });
+      }
+      const steps = [];
+      for (const s of Array.isArray(rec.steps) ? rec.steps : []) {
+        if (!s || typeof s !== 'object') continue;
+        steps.push({
+          action: String(s.action == null ? '' : s.action),
+          target: String(s.target == null ? '' : s.target),
+          value: s.value == null ? '' : String(s.value),
+        });
+      }
+      const reasons = [];
+      for (const r of Array.isArray(raw.reasons) ? raw.reasons : []) {
+        if (typeof r === 'string' && r) reasons.push(r);
+      }
+      if (display !== 'pass' && !reasons.length) reasons.push('kanıt eksik');
+      out.push({
+        evidenceId: String(rec.evidenceId == null ? '' : rec.evidenceId),
+        url: String(rec.url == null ? '' : rec.url),
+        sourceHash: String(rec.sourceHash == null ? '' : rec.sourceHash),
+        display,
+        views,
+        steps,
+        reasons,
+      });
+    }
+    return out;
+  }
+
+  // Genel tarayıcı kararı: geçersiz > başarısız > eski > hepsi geçti > doğrulanmadı.
+  function rcBrowserOverall(list) {
+    if (!list.length) return 'unverified';
+    if (list.some((e) => e.display === 'invalid')) return 'invalid';
+    if (list.some((e) => e.display === 'fail')) return 'fail';
+    if (list.some((e) => e.display === 'stale')) return 'stale';
+    if (list.every((e) => e.display === 'pass')) return 'pass';
+    return 'unverified';
+  }
+
+  function rcBrowserTone(v) {
+    return v === 'pass' ? 'ok' : v === 'fail' || v === 'invalid' ? 'err' : 'warn';
+  }
+
+  function rcBrowserIcon(v, size) {
+    return v === 'pass' ? ICON('check', size)
+      : v === 'fail' || v === 'invalid' ? ICON('x', size) : ICON('warn', size);
+  }
+
+  // Panel gövdesi: iki genişlik yuvası + önce/sonra + adım listesi + gerekçe.
+  function rcBrowserHTML(list) {
+    return list.map((e, i) => {
+      const tone = rcBrowserTone(e.display);
+      const views = e.views.map((v) => {
+        const shot = (phase, label, raw) => {
+          const img = raw && raw.src
+            ? `<img src="${esc(raw.src)}" alt="${v.width} px ${esc(label)} görüntüsü" loading="lazy" />`
+            : `<span class="rc-bmiss">${ICON('image', 12)}<span class="rc-word">görüntü yok</span></span>`;
+          const ref = raw && raw.ref
+            ? `<span class="rc-bref" title="${esc(raw.ref)}">${esc(raw.ref)}</span>`
+            : '';
+          return `<figure class="rc-bshot" data-rc-phase="${phase}">` +
+            `<figcaption class="rc-word">${esc(label)}</figcaption>${img}${ref}</figure>`;
+        };
+        return `<div class="rc-bview" data-rc-width="${v.width}">` +
+          `<div class="rc-bview-w"><b>${v.width}</b> <span class="rc-word">px</span></div>` +
+          `<div class="rc-bshots">${shot('before', 'önce', v.before)}${shot('after', 'sonra', v.after)}</div>` +
+          `</div>`;
+      }).join('');
+      const steps = e.steps.length
+        ? `<ol class="rc-bsteps" dir="auto">${e.steps.map((s) => `<li>` +
+          `<span class="rc-bstep-a">${esc(s.action)}</span>` +
+          ` <span class="rc-bstep-t">${esc(s.target)}</span>` +
+          (s.value ? ` <span class="rc-bstep-v">${esc(s.value)}</span>` : '') +
+          `</li>`).join('')}</ol>`
+        : `<div class="rc-note rc-tone-warn">${ICON('warn', 12)}<span class="rc-word">etkileşim adımı yok</span></div>`;
+      const reasons = e.reasons.length
+        ? `<div class="rc-breasons">${e.reasons.map((r) => `<span class="rc-breason rc-tone-${tone}">${esc(rcBrowserReason(r))}</span>`).join('')}</div>`
+        : '';
+      return `<div class="rc-browser" data-rc-browser="${i}" data-rc-verdict="${e.display}">` +
+        `<div class="rc-browser-head"><span class="rc-badge rc-tone-${tone}">${rcBrowserIcon(e.display, 12)}` +
+        `<span class="rc-word">${esc(RC_BROWSER_VERDICT[e.display] || RC_BROWSER_VERDICT.unverified)}</span></span>` +
+        (e.url ? `<span class="rc-burl" title="${esc(e.url)}" dir="auto">${esc(e.url)}</span>` : '') +
+        `</div>` +
+        `<div class="rc-bviews">${views}</div>` +
+        steps + reasons +
+        `</div>`;
+    }).join('');
+  }
+
+  // E13 — görsel regresyon: üç genişlik, önce/sonra, değişen bölgeler ve
+  // erişilebilirlik ağacı farkı. Veri yolu `meta.visualRegression`.
+  const RC_VISUAL_WIDTHS = [390, 768, 1280];
+
+  function rcVisualEvidenceMeta(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const list = Array.isArray(raw) ? raw : [raw];
+    const out = [];
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item.record && typeof item.record === 'object' ? item.record : null;
+      if (!rec || !Array.isArray(rec.widths)) continue;
+      const images = {};
+      const src = item.images && typeof item.images === 'object' && !Array.isArray(item.images) ? item.images : null;
+      if (src) {
+        for (const width of RC_VISUAL_WIDTHS) {
+          for (const phase of ['before', 'after']) {
+            const v = src[width + ':' + phase];
+            if (typeof v === 'string' && /^data:image\/png;base64,/i.test(v)) images[width + ':' + phase] = v;
+          }
+        }
+      }
+      out.push({ record: rec, ...(Object.keys(images).length ? { images } : {}) });
+    }
+    return out.length ? out : null;
+  }
+
+  function rcVisualOf(meta) {
+    const src = meta && meta.visualRegression;
+    if (!src) return [];
+    const list = Array.isArray(src) ? src : [src];
+    const out = [];
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object') continue;
+      const rec = raw.record && typeof raw.record === 'object' ? raw.record : null;
+      if (!rec || !Array.isArray(rec.widths)) continue;
+      const images = raw.images && typeof raw.images === 'object' ? raw.images : {};
+      const views = RC_VISUAL_WIDTHS.map((width) => {
+        const hit = rec.widths.find((v) => Number(v && v.width) === width) || null;
+        return {
+          width,
+          before: hit ? rcBrowserShot({ ref: hit.beforeRef }, images[width + ':before']) : null,
+          after: hit ? rcBrowserShot({ ref: hit.afterRef }, images[width + ':after']) : null,
+          regions: hit && Array.isArray(hit.regions) ? hit.regions.slice(0, 40) : [],
+          changedPixels: hit ? Number(hit.changedPixels) || 0 : 0,
+          totalPixels: hit ? Number(hit.totalPixels) || 0 : 0,
+        };
+      });
+      const a11y = rec.a11y && typeof rec.a11y === 'object' ? rec.a11y : {};
+      const counts = a11y.counts && typeof a11y.counts === 'object' ? a11y.counts : {};
+      out.push({
+        visualId: rec.visualId,
+        url: rec.url,
+        views,
+        a11y: {
+          added: Array.isArray(a11y.added) ? a11y.added.slice(0, 40) : [],
+          removed: Array.isArray(a11y.removed) ? a11y.removed.slice(0, 40) : [],
+          changed: Array.isArray(a11y.changed) ? a11y.changed.slice(0, 40) : [],
+          counts: {
+            added: Number(counts.added) || 0,
+            removed: Number(counts.removed) || 0,
+            changed: Number(counts.changed) || 0,
+          },
+        },
+        changedPixels: views.reduce((n, v) => n + v.changedPixels, 0),
+        regionCount: views.reduce((n, v) => n + v.regions.length, 0),
+      });
+    }
+    return out;
+  }
+
+  function rcVisualNames(nodes) {
+    return (Array.isArray(nodes) ? nodes : []).slice(0, 4)
+      .map((n) => String((n && (n.name || n.role || n.tag)) || '').trim())
+      .filter(Boolean).join(', ');
+  }
+
+  function rcVisualHTML(list) {
+    return list.map((v, i) => {
+      const cells = v.views.map((view) => {
+        const shot = (phase, label, raw) => {
+          const img = raw && raw.src
+            ? `<img src="${esc(raw.src)}" alt="${view.width} px ${esc(label)} görüntüsü" loading="lazy" />`
+            : `<span class="rc-bmiss">${ICON('image', 12)}<span class="rc-word">görüntü yok</span></span>`;
+          const ref = raw && raw.ref ? `<span class="rc-bref" title="${esc(raw.ref)}">${esc(raw.ref)}</span>` : '';
+          return `<figure class="vr-shot" data-rc-phase="${phase}"><figcaption class="rc-word">${esc(label)}</figcaption>${img}${ref}</figure>`;
+        };
+        const regions = view.regions.length
+          ? `<ul class="vr-regions">${view.regions.map((r) => `<li>` +
+            `${esc(String(r.x))},${esc(String(r.y))} · ${esc(String(r.w))}×${esc(String(r.h))}` +
+            `</li>`).join('')}</ul>`
+          : `<span class="rc-word">değişen bölge yok</span>`;
+        return `<div class="vr-cell" data-rc-width="${view.width}">` +
+          `<div class="vr-cell-head"><b>${view.width}</b> <span class="rc-word">px</span>` +
+          `<span class="vr-count">${view.changedPixels} px</span></div>` +
+          `<div class="vr-shots">${shot('before', 'önce', view.before)}${shot('after', 'sonra', view.after)}</div>` +
+          regions + `</div>`;
+      }).join('');
+      const a = v.a11y;
+      const a11y = `<div class="vr-a11y">` +
+        `<span class="rc-word">erişilebilirlik farkı</span> ` +
+        `<span class="vr-a11y-n">+${a.counts.added}</span> <span class="vr-a11y-n">−${a.counts.removed}</span> ` +
+        `<span class="vr-a11y-n">~${a.counts.changed}</span>` +
+        (rcVisualNames(a.added) ? `<div class="vr-a11y-list">+ ${esc(rcVisualNames(a.added))}</div>` : '') +
+        (rcVisualNames(a.removed) ? `<div class="vr-a11y-list">− ${esc(rcVisualNames(a.removed))}</div>` : '') +
+        (rcVisualNames(a.changed) ? `<div class="vr-a11y-list">~ ${esc(rcVisualNames(a.changed))}</div>` : '') +
+        `</div>`;
+      return `<div class="vr" data-rc-visual="${i}">` +
+        `<div class="vr-head">${v.url ? `<span class="rc-burl" title="${esc(v.url)}" dir="auto">${esc(v.url)}</span>` : ''}` +
+        `<span class="vr-id" dir="ltr">${esc(v.visualId || '')}</span></div>` +
+        `<div class="vr-grid">${cells}</div>${a11y}</div>`;
+    }).join('');
+  }
+
+  // Saf model: DOM'a dokunmaz; girdi mesaj + değişen dosya listesi + dosya
+  // başına +/− sayılarıdır (üstteki iki yardımcıdan gelir).
+  function resultCardModel(m, files, stats) {
+    const meta = (m && m.meta) || {};
+    const ag = meta.agent && typeof meta.agent === 'object' ? meta.agent : {};
+    const fileRows = [];
+    let adds = 0;
+    let dels = 0;
+    for (const raw of Array.isArray(files) ? files : []) {
+      const p = String(raw == null ? '' : raw).replace(/\\/g, '/').trim();
+      if (!p) continue;
+      const st = (stats && stats[p]) || { add: 0, del: 0 };
+      const add = rcNum(st.add);
+      const del = rcNum(st.del);
+      adds += add;
+      dels += del;
+      fileRows.push({ path: p, add, del });
+    }
+    const tests = [];
+    const denials = [];
+    for (const part of Array.isArray(m && m.timeline) ? m.timeline : []) {
+      if (!part || part.kind !== 'tool') continue;
+      const rec = rcTestRecord(part.testResult);
+      if (rec && rec.kind === 'test') tests.push(rec);
+      const d = rcDenialOf(part);
+      if (d) denials.push(d);
+    }
+    const testEvidence = !tests.length ? 'none'
+      : tests.some((t) => t.evidence === 'fail') ? 'fail'
+        : tests.every((t) => t.evidence === 'pass') ? 'pass'
+          : 'unverified';
+    const passed = tests.reduce((n, t) => n + t.passed, 0);
+    const failed = tests.reduce((n, t) => n + t.failed, 0);
+    const skipped = tests.reduce((n, t) => n + t.skipped, 0);
+    // Kanıtlanmamış bölüm: kanıtı olmayan test koşuları + profil redleri.
+    // Test kanıtı hiç yoksa listenin ilk maddesi bunu AÇIKÇA söyler.
+    const unverified = [];
+    if (!tests.length) unverified.push({ tone: 'warn', label: 'test kanıtı yok', detail: '', runner: '' });
+    for (const t of tests) {
+      if (t.evidence === 'pass') continue;
+      unverified.push({
+        tone: t.evidence === 'fail' ? 'err' : 'warn',
+        label: RC_EVIDENCE[t.evidence] || RC_EVIDENCE.unverified,
+        detail: RC_REASONS[t.reason] || '',
+        runner: t.runner,
+      });
+    }
+    for (const d of denials) unverified.push({ tone: 'warn', label: 'İzin reddi', detail: d.reason, runner: d.tool });
+    // C01 — kabul ölçütleri (defter meta'sından; yoksa null).
+    const criteria = rcCriteriaMeta(meta.criteria, meta.criteriaApproval);
+    const reason = String(ag.reason == null ? '' : ag.reason);
+    const dur = Number(ag.duration_ms);
+    const durationMs = Number.isFinite(dur) && dur >= 0 ? dur : null;
+    const cost = meta.cost && typeof meta.cost === 'object' ? meta.cost : null;
+    let spend = null;
+    if (cost) {
+      const tokens = cost.tokens && typeof cost.tokens === 'object' ? {
+        in: rcNum(cost.tokens.in),
+        cached: rcNum(cost.tokens.cached),
+        write: rcNum(cost.tokens.write),
+        out: rcNum(cost.tokens.out),
+        total: rcNum(cost.tokens.total),
+      } : null;
+      if (tokens && !tokens.total) tokens.total = tokens.in + tokens.cached + tokens.write + tokens.out;
+      spend = {
+        usd: Number.isFinite(Number(cost.usd)) ? Number(cost.usd) : null,
+        priced: cost.priced !== false,
+        tokens,
+      };
+    }
+    // Genel karar: yeşil YALNIZ testler geçti + red yok + koşu olağan bitti.
+    // Olağan dışı bitiş (adım sınırı, tekrarlı çağrı, iptal) ve red, kararı
+    // kısmiye indirir; hata kırmızıdır; kanıt yoksa yeşil DEĞİLDİR.
+    let status = 'none';
+    if (reason === 'error') status = 'fail';
+    // Kanıtlı başarısızlık, iptalden ÖNCE gelir: düşen test varken karar
+    // "durduruldu" diyemez (kanıt kırmızıyı gösterir).
+    else if (testEvidence === 'fail') status = 'fail';
+    else if (reason === 'canceled') status = 'stopped';
+    else if (denials.length) status = 'partial';
+    else if (testEvidence === 'pass') {
+      // `finished` agent.js'in NORMAL bitişidir (B09 bulgusu): yoksa kanıt
+      // geçse de kart yanlışlıkla `partial` kalıyordu.
+      status = (!reason || reason === 'done' || reason === 'completed' || reason === 'finished') ? 'pass' : 'partial';
+    } else if (testEvidence === 'unverified') status = 'partial';
+    // C01: zorunlu ölçüt yoksa, onay düştüyse ya da zorunlu madde
+    // karşılanmadıysa kart YEŞİL olamaz — test kanıtı geçse bile kabul kapısı
+    // düşmüştür (plan: "Değişen madde önceki onayı düşürür").
+    if (criteria && status === 'pass' && criteria.status !== 'accepted') status = 'partial';
+    // C09 — tarayıcı kanıtı (meta.browserEvidence; yoksa boş liste).
+    const browser = rcBrowserOf(meta);
+    // E13 — görsel regresyon (meta.visualRegression; yoksa boş liste).
+    const visual = rcVisualOf(meta);
+    return {
+      status, files: fileRows, adds, dels, tests, testEvidence, passed, failed, skipped,
+      unverified, durationMs, spend, denials, reason, criteria, browser, visual,
+      steps: rcNum(ag.steps), tools: rcNum(ag.tool_calls),
+    };
+  }
+
+  // Satır durum tonu: pass → ok, fail → err, gerisi warn. Değişiklik/süre/
+  // harcama kanıt değildir: nötr (plain) kalır, yeşil görünmez.
+  function rcToneOf(evidence) {
+    return evidence === 'pass' ? 'ok' : evidence === 'fail' ? 'err' : 'warn';
+  }
+
+  function rcStatusIcon(status) {
+    if (status === 'pass') return ICON('check', 13);
+    if (status === 'fail') return ICON('x', 13);
+    if (status === 'none') return ICON('info', 13);
+    return ICON('warn', 13);
+  }
+
+  // Test sayımları: her sayı kendi <b>'sinde, sözcük ayrı metin düğümünde —
+  // sözlük motoru sözcüğü tek başına çevirebilsin ("12 geçti" tek düğüm olsa
+  // anahtar bulunamazdı). Sıfır olan taraf yazılmaz (rozet kuralı).
+  function rcTestStatsHTML(t) {
+    const bits = [`<span class="rc-stat"><b>${rcNum(t.passed)}</b> <span class="rc-word">geçti</span></span>`];
+    if (rcNum(t.failed)) bits.push(`<span class="rc-stat rc-tone-err"><b>${rcNum(t.failed)}</b> <span class="rc-word">başarısız</span></span>`);
+    if (rcNum(t.skipped)) bits.push(`<span class="rc-stat rc-tone-warn"><b>${rcNum(t.skipped)}</b> <span class="rc-word">atlandı</span></span>`);
+    return bits.join('<span class="rc-sep">·</span>');
+  }
+
+  function rcUsdText(usd) {
+    return window.RemonaUsd && typeof window.RemonaUsd.usdFixed === 'function'
+      ? window.RemonaUsd.usdFixed(usd)
+      : '$' + Number(usd).toFixed(4);
+  }
+
+  function rcTokText(n) {
+    return window.RemonaStats && typeof window.RemonaStats.fmtTok === 'function'
+      ? window.RemonaStats.fmtTok(n)
+      : String(n);
+  }
+
+  // Satır: solda simge, ortada etiket + değer, sağda chevron. Düğme NATIVE
+  // olduğu için Enter/Space kendiliğinden çalışır; tıklama #messages'ta
+  // delege edilir. `aria-controls` paneli, `aria-expanded` durumu taşır.
+  function rcRowHTML(idx, key, icon, label, tone, valueHTML, panelHTML, open) {
+    const pid = `rcp-${idx}-${key}`;
+    return `<div class="rc-rowwrap">` +
+      `<button type="button" class="rc-row" data-rc-row="${key}" aria-expanded="${open ? 'true' : 'false'}" aria-controls="${pid}">` +
+      `<span class="rc-rowico rc-tone-${tone}">${icon}</span>` +
+      `<span class="rc-label">${esc(label)}</span>` +
+      `<span class="rc-val">${valueHTML}</span>` +
+      `<span class="rc-chev">${ICON('chevron', 12)}</span>` +
+      `</button>` +
+      `<div class="rc-panel" id="${pid}"${open ? '' : ' hidden'}>${panelHTML}</div>` +
+      `</div>`;
+  }
+
+  // Kart gövdesi. `ui` oturumluk açık/kapalı durumudur ({closed, rows:Set});
+  // kayda yazılmaz, yeniden boyamada korunur.
+  function resultCardHTML(m, idx, ui, files, stats) {
+    const c = resultCardModel(m, files, stats);
+    const openRows = (ui && ui.rows) || new Set();
+    const closed = !!(ui && ui.closed);
+    const tone = c.status === 'pass' ? 'ok' : c.status === 'fail' ? 'err' : 'warn';
+
+    // Değişiklik satırı: dosya sayısı + koşu neti. Değişiklik kanıt değildir
+    // (nötr ton); yoksa "değişiklik yok" söylenir.
+    const changeValue = c.files.length
+      ? `<span class="rc-num">${c.files.length}</span> <span class="rc-word">dosya</span>` + diffChipHTML({ adds: c.adds, dels: c.dels })
+      : `<span class="rc-word">değişiklik yok</span>`;
+    const changePanel = c.files.length
+      ? c.files.map((f) => {
+        const cut = f.path.lastIndexOf('/');
+        const name = cut > 0 ? f.path.slice(cut + 1) : f.path;
+        const dir = cut > 0 ? f.path.slice(0, cut + 1) : '';
+        return `<button type="button" class="rf-file" data-run-file="${esc(f.path)}" title="${esc(f.path)} — dosyayı aç">` +
+          `<span class="rf-path"><span class="tool-file">${esc(name)}</span>${dir ? `<span class="tool-dir">${esc(dir)}</span>` : ''}</span>` +
+          rfStatChip(f) + `</button>`;
+      }).join('')
+      : `<div class="rc-note"><span class="rc-word">değişiklik yok</span></div>`;
+
+    // Test satırı: kanıt sözcüğü + (varsa) sayımlar. Kanıt 'pass' değilse
+    // ton warn/err'dir ve simge ✓ DEĞİLDİR; sözcük yine de yazılır.
+    const testTone = rcToneOf(c.testEvidence);
+    const testBadge = `<span class="rc-badge rc-tone-${testTone}">` +
+      `${c.testEvidence === 'pass' ? ICON('check', 12) : c.testEvidence === 'fail' ? ICON('x', 12) : ICON('warn', 12)}` +
+      `<span class="rc-word">${esc(RC_EVIDENCE[c.testEvidence] || 'test kanıtı yok')}</span></span>`;
+    const testValue = c.tests.length
+      ? `<span class="rc-stats">${`<span class="rc-stat"><b>${rcNum(c.passed)}</b> <span class="rc-word">geçti</span></span>` +
+        (rcNum(c.failed) ? `<span class="rc-stat rc-tone-err"><b>${rcNum(c.failed)}</b> <span class="rc-word">başarısız</span></span>` : '') +
+        (rcNum(c.skipped) ? `<span class="rc-stat rc-tone-warn"><b>${rcNum(c.skipped)}</b> <span class="rc-word">atlandı</span></span>` : '')}</span>` +
+        testBadge
+      : testBadge;
+    const testPanel = c.tests.length
+      ? c.tests.map((t) => {
+        const tt = rcToneOf(t.evidence);
+        const why = RC_REASONS[t.reason] || '';
+        return `<div class="rc-test rc-tone-${tt}">` +
+          `<span class="rc-test-ico">${t.evidence === 'pass' ? ICON('check', 12) : t.evidence === 'fail' ? ICON('x', 12) : ICON('warn', 12)}</span>` +
+          `<span class="rc-test-main">` +
+          (t.runner ? `<span class="rc-test-name">${esc(t.runner)}</span>` : '') +
+          `<span class="rc-test-counts">${rcTestStatsHTML(t)}</span>` +
+          `<span class="rc-word rc-tone-${tt}">${esc(RC_EVIDENCE[t.evidence] || RC_EVIDENCE.unverified)}</span>` +
+          (why ? `<span class="rc-test-why">(${esc(why)})</span>` : '') +
+          `</span></div>`;
+      }).join('')
+      : `<div class="rc-note rc-tone-warn">${ICON('info', 12)}<span class="rc-word">test kanıtı yok</span></div>`;
+
+    // Kanıtlanmamış satırı: hiç öğe yoksa yeşil ✓ "yok" denir; varsa uyarı.
+    const unvTone = c.unverified.length ? 'warn' : 'ok';
+    const unvValue = c.unverified.length
+      ? `<span class="rc-num">${c.unverified.length}</span>`
+      : `<span class="rc-badge rc-tone-ok">${ICON('check', 12)}<span class="rc-word">yok</span></span>`;
+    const unvPanel = c.unverified.length
+      ? c.unverified.map((u) => `<div class="rc-unv rc-tone-${u.tone}">` +
+        `<span class="rc-test-ico">${u.tone === 'err' ? ICON('x', 12) : ICON('warn', 12)}</span>` +
+        (u.runner ? `<span class="rc-test-name">${esc(u.runner)}</span>` : '') +
+        `<span class="rc-word">${esc(u.label)}</span>` +
+        (u.detail ? `<span class="rc-test-why">${esc(u.detail)}</span>` : '') +
+        `</div>`).join('')
+      : `<div class="rc-note rc-tone-ok">${ICON('check', 12)}<span class="rc-word">yok</span></div>`;
+
+    // Süre: kanıt değildir → nötr. Panel adım/araç sayısını gösterir.
+    const durValue = c.durationMs != null
+      ? `<span class="rc-num">${fmtSecs(c.durationMs)}</span>`
+      : `<span class="rc-word">süre kaydı yok</span>`;
+    const durPanel = `<div class="rc-meta-line"><b>${c.steps}</b> <span class="rc-word">adım</span>` +
+      `<span class="rc-sep">·</span><b>${c.tools}</b> <span class="rc-word">araç</span></div>`;
+
+    // Harcama: USD varsa para birimi, yoksa token toplamı ve "fiyat yok"
+    // notu; hiç kayıt yoksa açıkça söylenir. Harcama kanıt değildir → nötr.
+    let spendValue;
+    if (c.spend && c.spend.priced && c.spend.usd != null) {
+      spendValue = `<span class="rc-num">${esc(rcUsdText(c.spend.usd))}</span>`;
+    } else if (c.spend && c.spend.tokens && c.spend.tokens.total) {
+      spendValue = `<span class="rc-num">${esc(rcTokText(c.spend.tokens.total))}</span> <span class="rc-word">token</span>`;
+    } else {
+      spendValue = `<span class="rc-word">maliyet bilgisi yok</span>`;
+    }
+    const spendPanelBits = [];
+    if (c.spend && c.spend.tokens) {
+      const t = c.spend.tokens;
+      const parts = [];
+      if (t.in) parts.push(`<span><b>${rcNum(t.in)}</b> <span class="rc-word">girdi</span></span>`);
+      if (t.cached) parts.push(`<span><b>${rcNum(t.cached)}</b> <span class="rc-word">önbellek</span></span>`);
+      if (t.out) parts.push(`<span><b>${rcNum(t.out)}</b> <span class="rc-word">çıktı</span></span>`);
+      if (t.total) parts.push(`<span><b>${rcNum(t.total)}</b> <span class="rc-word">token</span></span>`);
+      if (parts.length) spendPanelBits.push(`<div class="rc-meta-line">${parts.join('<span class="rc-sep">·</span>')}</div>`);
+      if (!c.spend.priced) spendPanelBits.push(`<div class="rc-note"><span class="rc-word">fiyat yok</span></div>`);
+    }
+    const spendPanel = spendPanelBits.length ? spendPanelBits.join('') : `<div class="rc-note"><span class="rc-word">maliyet bilgisi yok</span></div>`;
+
+    // İzin reddi satırı YALNIZ red varsa çizilir (plan: "profile denials if
+    // any"). Gerekçe sağlayıcıdan gelen mevcut metindir; olduğu gibi gösterilir.
+    const denialRow = c.denials.length
+      ? rcRowHTML(idx, 'denials', ICON('shield', 13), 'İzin reddi', 'warn',
+        `<span class="rc-num">${c.denials.length}</span>`,
+        c.denials.map((d) => `<div class="rc-unv rc-tone-warn">` +
+          `<span class="rc-test-name">${esc(d.tool || '')}</span>` +
+          (d.profile ? `<span class="rc-test-name">${esc(d.profile)}</span>` : '') +
+          (d.reason ? `<span class="rc-test-why">${esc(d.reason)}</span>` : '') +
+          `</div>`).join(''),
+        openRows.has('denials'))
+      : '';
+
+    // C01 — kabul ölçütleri satırı YALNIZ küme kayıtlıysa çizilir. Zorunlu
+    // ölçüt yoksa/onay düştüyse satır yeşil DEĞİLDİR ve sözcükle söyler.
+    let criteriaRow = '';
+    if (c.criteria) {
+      const cr = c.criteria;
+      const crTone = cr.status === 'accepted' ? 'ok'
+        : (cr.status === 'criteria_missing' || cr.status === 'approval_invalid') ? 'err' : 'warn';
+      const crValue = `<span class="rc-num">${rcNum(cr.required)}</span> <span class="rc-word">zorunlu</span>`
+        + (cr.optional ? `<span class="rc-sep">·</span><span class="rc-num">${rcNum(cr.optional)}</span> <span class="rc-word">isteğe bağlı</span>` : '')
+        + `<span class="rc-badge rc-tone-${crTone}">`
+        + (cr.status === 'accepted' ? ICON('check', 12) : cr.status === 'criteria_missing' || cr.status === 'approval_invalid' ? ICON('x', 12) : ICON('warn', 12))
+        + `<span class="rc-word">${esc(RC_CRITERIA_STATUS[cr.status] || RC_CRITERIA_STATUS.pending)}</span></span>`;
+      const approvalLine = cr.approval
+        ? `<div class="rc-meta-line"><span class="rc-word">onay</span> <b>${esc(cr.approval.approvedBy || '—')}</b>` +
+          `<span class="rc-sep">·</span><span class="rc-word">${cr.approvalState === 'valid' ? 'geçerli' : 'geçersiz'}</span></div>`
+        : `<div class="rc-note"><span class="rc-word">onay kaydı yok</span></div>`;
+      const itemLines = cr.items.map((it) => {
+        const st = cr.statusById[it.criterionId] || null;
+        const itTone = st && st.status === 'satisfied' ? 'ok' : st && st.status === 'unsatisfied' ? 'err' : 'warn';
+        // C02 — eski kanıt "doğrulanmadı" görünür; nedeni kısaca yazılır.
+        const staleEv = !!(st && /^stale:/.test(st.evidenceStatus));
+        const stText = staleEv ? 'eski kanıt'
+          : st && RC_CRITERION_STATUS[st.status] ? RC_CRITERION_STATUS[st.status] : RC_CRITERION_STATUS['missing-evidence'];
+        // C04 — satır <button>: tıklama hedef panelini açar (iki yuva).
+        // `aria-expanded`/`aria-controls` durumu ve panel eşleşmesini taşır.
+        const tid = `rct-${idx}-${rcDomId(it.criterionId)}`;
+        return `<div class="rc-crit-wrap">` +
+          `<button type="button" class="rc-test rc-crit rc-tone-${itTone}" data-rc-crit="${esc(it.criterionId)}" ` +
+          `aria-expanded="false" aria-controls="${tid}" title="hedefe git" dir="auto">` +
+          `<span class="rc-test-ico">${itTone === 'ok' ? ICON('check', 12) : itTone === 'err' ? ICON('x', 12) : ICON('warn', 12)}</span>` +
+          `<span class="rc-test-main" dir="auto">` +
+          `<span class="rc-test-name">${esc(it.criterionId)}</span>` +
+          `<span class="rc-word">${it.required ? 'zorunlu' : 'isteğe bağlı'}</span>` +
+          (it.kind ? `<span class="rc-test-name">${esc(it.kind)}</span>` : '') +
+          `<span class="rc-test-why">sürüm ${it.version}${it.reviewer ? ' · ' + esc(it.reviewer) : ''}</span>` +
+          `<span class="rc-word rc-tone-${itTone}">${esc(stText)}</span>` +
+          `<span class="rc-target-go">hedefe git</span>` +
+          `</span>` +
+          `</button>` +
+          `<div class="rc-targets" id="${tid}" data-rc-targets="1" hidden></div>` +
+          `</div>`;
+      }).join('');
+      const crPanel = approvalLine + (itemLines || `<div class="rc-note"><span class="rc-word">ölçüt kaydı yok</span></div>`);
+      criteriaRow = rcRowHTML(idx, 'criteria', ICON('shield', 13), 'Kabul ölçütleri', crTone, crValue, crPanel, openRows.has('criteria'));
+    }
+
+    // C09 — tarayıcı kanıtı satırı YALNIZ kayıt varsa çizilir. Genel karar
+    // 'pass' değilse rozet yeşil/✓ DEĞİLDİR; gerekçeler panelde yazılır.
+    let browserRow = '';
+    if (c.browser.length) {
+      const bo = rcBrowserOverall(c.browser);
+      const bt = rcBrowserTone(bo);
+      const bValue = `<span class="rc-num">${c.browser.length}</span> <span class="rc-word">kayıt</span>` +
+        `<span class="rc-badge rc-tone-${bt}">${rcBrowserIcon(bo, 12)}` +
+        `<span class="rc-word">${esc(RC_BROWSER_VERDICT[bo] || RC_BROWSER_VERDICT.unverified)}</span></span>`;
+      browserRow = rcRowHTML(idx, 'browser', ICON('globe', 13), 'Tarayıcı kanıtı', bt, bValue,
+        rcBrowserHTML(c.browser), openRows.has('browser'));
+    }
+
+    // E13 — görsel regresyon satırı YALNIZ kayıt varsa çizilir; değişim yoksa
+    // nötr, varsa uyarı tonundadır (yeşil "başarı" değildir).
+    let visualRow = '';
+    if (c.visual.length) {
+      const changed = c.visual.reduce((n, v) => n + v.changedPixels, 0);
+      const ac = c.visual.reduce((n, v) => ({
+        added: n.added + v.a11y.counts.added,
+        removed: n.removed + v.a11y.counts.removed,
+        changed: n.changed + v.a11y.counts.changed,
+      }), { added: 0, removed: 0, changed: 0 });
+      const vt = changed || ac.added || ac.removed || ac.changed ? 'warn' : 'plain';
+      const vValue = `<span class="rc-num">${c.visual.length}</span> <span class="rc-word">kayıt</span>` +
+        ` · <span class="rc-num">${changed}</span> <span class="rc-word">px</span>` +
+        ` · <span class="rc-word">a11y</span> +${ac.added}/−${ac.removed}/~${ac.changed}`;
+      visualRow = rcRowHTML(idx, 'visual', ICON('image', 13), 'Görsel regresyon', vt, vValue,
+        rcVisualHTML(c.visual), openRows.has('visual'));
+    }
+
+    const rows = [
+      rcRowHTML(idx, 'changes', ICON('file', 13), 'Değişiklik', 'plain', changeValue, changePanel, openRows.has('changes')),
+      rcRowHTML(idx, 'tests', ICON('terminal', 13), 'Testler', testTone, testValue, testPanel, openRows.has('tests')),
+      criteriaRow,
+      browserRow,
+      visualRow,
+      rcRowHTML(idx, 'unverified', ICON('warn', 13), 'Kanıtlanmamış', unvTone, unvValue, unvPanel, openRows.has('unverified')),
+      rcRowHTML(idx, 'duration', ICON('clock', 13), 'Süre', 'plain', durValue, durPanel, openRows.has('duration')),
+      rcRowHTML(idx, 'spend', ICON('chart', 13), 'Harcama', 'plain', spendValue, spendPanel, openRows.has('spend')),
+      denialRow,
+    ].join('');
+
+    return `<section class="rc-card" data-resultcard="${idx}" data-rc-closed="${closed ? '1' : '0'}" aria-label="Koşu sonucu">` +
+      `<button type="button" class="rc-head" data-rc-toggle="1" aria-expanded="${closed ? 'false' : 'true'}" aria-controls="rc-body-${idx}">` +
+      `<span class="rc-title">Koşu sonucu</span>` +
+      `<span class="rc-badge rc-tone-${tone}">${rcStatusIcon(c.status)}<span class="rc-word">${esc(RC_VERDICT[c.status] || RC_VERDICT.none)}</span></span>` +
+      `<span class="grow"></span><span class="rc-chev">${ICON('chevron', 12)}</span>` +
+      `</button>` +
+      `<div class="rc-body" id="rc-body-${idx}">${rows}</div>` +
+      `</section>`;
+  }
+
+  // Kart imzası: test kaydı/harcama/süre değişince mesaj bütün olarak yeniden
+  // basılır — kart DOM'u bayat kalmasın (kabuk imzasına eklenir).
+  function resultCardSig(m) {
+    const parts = [];
+    for (const p of Array.isArray(m && m.timeline) ? m.timeline : []) {
+      if (!p || p.kind !== 'tool') continue;
+      const rec = rcTestRecord(p.testResult);
+      if (rec && rec.kind === 'test') {
+        parts.push(rec.evidence + ':' + rec.passed + ':' + rec.failed + ':' + rec.skipped + ':' + rec.reason);
+      }
+      const d = rcDenialOf(p);
+      if (d) parts.push('deny:' + d.profile + ':' + d.tool);
+    }
+    const cost = (m && m.meta && m.meta.cost) || null;
+    const ag = (m && m.meta && m.meta.agent) || {};
+    const costSig = cost
+      ? [Number(cost.usd) || 0, cost.priced === false ? 0 : 1, (cost.tokens && Number(cost.tokens.total)) || 0].join(':')
+      : '-';
+    // C01: ölçüt sürümü/onay durumu değişince kart yenilenir (bayat yeşil yok).
+    const crit = rcCriteriaMeta(m && m.meta && m.meta.criteria, m && m.meta && m.meta.criteriaApproval);
+    const critSig = crit ? crit.version + ':' + crit.status + ':' + crit.approvalState : '-';
+    // C09: tarayıcı kanıtı değişince kart yeniden basılır (bayat panel yok).
+    const bSig = rcBrowserOf(m && m.meta)
+      .map((e) => [e.evidenceId, e.display, e.reasons.join('+')].join(':'))
+      .join(',');
+    const vSig = rcVisualOf(m && m.meta)
+      .map((e) => [e.visualId, e.changedPixels, e.regionCount,
+        e.a11y.counts.added, e.a11y.counts.removed, e.a11y.counts.changed].join(':'))
+      .join(',');
+    return parts.join(',') + '|' + costSig + '|' + critSig + '|' + bSig + '|' + vSig + '|' + (Number(ag.duration_ms) || 0) + ':'
+      + (Number(ag.steps) || 0) + ':' + (Number(ag.tool_calls) || 0) + ':' + String(ag.reason == null ? '' : ag.reason);
+  }
+  // <<< resultcard-model
+
+  // Sonuç kartının açık satırları ve katlanma durumu OTURUMLUK tutulur
+  // (WeakMap: kayda yazılmaz, yeniden boyamada korunur, sohbet yeniden
+  // yüklendiğinde kart açık başlar). Anahtar MESAJ NESNESİDİR.
+  const rcUiState = new WeakMap();
+  function rcUiOf(m) {
+    let s = rcUiState.get(m);
+    if (!s) { s = { closed: false, rows: new Set() }; rcUiState.set(m, s); }
+    return s;
+  }
+
+  function rcMsgOfEl(el, chat) {
+    const card = el && el.closest ? el.closest('[data-resultcard]') : null;
+    const m = card && chat ? chat.messages[Number(card.dataset.resultcard)] : null;
+    return m ? { card, m } : null;
+  }
+
+  // Satır açar/kapatır: panel görünürlüğü + aria-expanded + oturumluk durum.
+  function resultCardToggleRow(btn, chat) {
+    const hit = rcMsgOfEl(btn, chat);
+    if (!hit) return;
+    const key = String(btn.dataset.rcRow || '');
+    if (!key) return;
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const id = btn.getAttribute('aria-controls');
+    const panel = id ? document.getElementById(id) : null;
+    if (panel) panel.hidden = !open;
+    const st = rcUiOf(hit.m);
+    if (open) st.rows.add(key); else st.rows.delete(key);
+  }
+
+  // Kartı katla/aç: gövde gizlenir, başlık özeti (karar rozeti) görünür kalır.
+  function resultCardToggle(btn, chat) {
+    const hit = rcMsgOfEl(btn, chat);
+    if (!hit) return;
+    const st = rcUiOf(hit.m);
+    st.closed = !st.closed;
+    hit.card.dataset.rcClosed = st.closed ? '1' : '0';
+    btn.setAttribute('aria-expanded', st.closed ? 'false' : 'true');
+  }
+
+  // Esc: önce açık satırları kapatır; açık satır yoksa kartı katlar. Odak
+  // dışarı sıçramaz — kullanıcı Tab ile devam eder. Global Esc dinleyicileri
+  // (menü/modal) kart içinde tetiklenmesin diye olay burada durdurulur.
+  function resultCardEscape(cardEl) {
+    const hit = rcMsgOfEl(cardEl, activeChat());
+    if (!hit) return false;
+    const st = rcUiOf(hit.m);
+    // C04 — Esc ÖNCE açık hedef panelini kapatır; panel yoksa satırlar, sonra
+    // kart katlanır. Odak madde düğmesinde kalır (Tab ile devam edilir).
+    const critOpen = Array.from(hit.card.querySelectorAll('[data-rc-crit][aria-expanded="true"]'));
+    if (critOpen.length) {
+      for (const btn of critOpen) {
+        btn.setAttribute('aria-expanded', 'false');
+        const id = btn.getAttribute('aria-controls');
+        const panel = id ? document.getElementById(id) : null;
+        // Odak hedef düğmesindeyse panel gizlenmeden ÖNCE madde düğmesine
+        // döner; yoksa odak gizli düğümde kalıp klavye akışı kopar.
+        if (panel && panel.contains(document.activeElement)) btn.focus();
+        if (panel) panel.hidden = true;
+      }
+      return true;
+    }
+    const open = Array.from(hit.card.querySelectorAll('[data-rc-row][aria-expanded="true"]'));
+    if (open.length) {
+      for (const btn of open) {
+        btn.setAttribute('aria-expanded', 'false');
+        const id = btn.getAttribute('aria-controls');
+        const panel = id ? document.getElementById(id) : null;
+        if (panel) panel.hidden = true;
+      }
+      st.rows.clear();
+      return true;
+    }
+    if (!st.closed) {
+      st.closed = true;
+      hit.card.dataset.rcClosed = '1';
+      const head = hit.card.querySelector('[data-rc-toggle]');
+      if (head) head.setAttribute('aria-expanded', 'false');
+      return true;
+    }
+    return false;
+  }
+
+  // ── C04 · kabul maddesi → kod/test hedefi ────────────────────────────────
+  // Hedef çözümleyici ayrı bir SAF modüldür (providers/criterion-targets.js).
+  // index.html'e script eklenmediği için modül ilk ihtiyaçta burada yüklenir;
+  // yüklenemezse panel açık bir "hedef çözümlenemedi" durumu gösterir (sessiz
+  // ölü satır yok). Dosya İÇERİKLERİ önce fsPreview ile toplanır, çözümleyici
+  // saf girdilerle çalışır — renderer'a fs erişimi verilmez.
+  let criterionTargetsLoading = null;
+  const rcTargetStore = new WeakMap(); // panel → çözülmüş hedefler (oturumluk)
+  function loadCriterionTargetsLib() {
+    if (window.RemonaCriterionTargets) return Promise.resolve(window.RemonaCriterionTargets);
+    if (criterionTargetsLoading) return criterionTargetsLoading;
+    criterionTargetsLoading = new Promise((resolve) => {
+      if (typeof document === 'undefined') { resolve(null); return; }
+      const s = document.createElement('script');
+      s.src = '../providers/criterion-targets.js';
+      s.onload = () => resolve(window.RemonaCriterionTargets || null);
+      s.onerror = () => { criterionTargetsLoading = null; resolve(null); };
+      document.head.appendChild(s);
+    });
+    return criterionTargetsLoading;
+  }
+
+  // Koşu kaydından çözümleyici girdisi: rapor (C01), zaman çizelgesi + C02
+  // kapsam/kanıt. `runId` anlık görüntü dosyasının adıdır (meta.agent.
+  // snapshot_id); yoksa meta.runId.
+  function criterionTargetInput(chat, m) {
+    const meta = (m && m.meta) || {};
+    const ag = meta.agent && typeof meta.agent === 'object' ? meta.agent : {};
+    // Çalışma alanı çözümü TEK kuraldan (resolveWorkspace): sohbet/proje kökü.
+    const ws = String((chat && resolveWorkspace(chat)) || '');
+    return {
+      workspace: ws,
+      report: meta.criteria || null,
+      run: {
+        timeline: Array.isArray(m && m.timeline) ? m.timeline : [],
+        criteriaScope: meta.criteriaScope || null,
+        criteriaEvidence: Array.isArray(meta.criteriaEvidence) ? meta.criteriaEvidence : [],
+        filesChanged: Array.isArray(ag.files_changed) ? ag.files_changed : [],
+        chatId: String((chat && chat.id) || ''),
+        runId: String(ag.snapshot_id || meta.runId || ''),
+      },
+    };
+  }
+
+  async function resolveCriterionTargets(chat, m, criterionId) {
+    const empty = { criterionId, source: null, test: null, oldVersion: null, missing: ['source:none', 'test:none'] };
+    const lib = await loadCriterionTargetsLib();
+    if (!lib || typeof lib.targetsFor !== 'function') return empty;
+    const input = criterionTargetInput(chat, m);
+    if (!input.report) return empty;
+    let needed = { files: [], snapshot: '' };
+    try { needed = lib.filesNeeded(input) || needed; } catch { return empty; }
+    const files = {};
+    await Promise.all((needed.files || []).map(async (p) => {
+      const abs = absWorkspacePath(p);
+      try {
+        const r = window.remona && window.remona.fsPreview ? await window.remona.fsPreview(abs) : { ok: false };
+        files[p] = r && r.ok ? r.content : null;
+      } catch { files[p] = null; }
+    }));
+    let snapshot = null;
+    if (needed.snapshot) {
+      const abs = absWorkspacePath(needed.snapshot);
+      try {
+        const r = window.remona && window.remona.fsPreview ? await window.remona.fsPreview(abs) : { ok: false };
+        if (r && r.ok) snapshot = JSON.parse(r.content);
+      } catch { snapshot = null; }
+    }
+    try {
+      const out = lib.targetsFor(Object.assign({}, input, { files, snapshot }));
+      const hit = out && Array.isArray(out.criteria)
+        ? out.criteria.find((c) => String(c.criterionId) === String(criterionId)) : null;
+      return hit || empty;
+    } catch { return empty; }
+  }
+
+  // Madde satırı: paneli açar/kapatır. Aynı kartta tek hedef paneli açıktır
+  // (akordeon); ilk açılışta hedefler çözülür ve sonuç panelde önbelleklenir.
+  function resultCardCriterionToggle(btn, chat) {
+    const hit = rcMsgOfEl(btn, chat);
+    if (!hit) return;
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    for (const other of hit.card.querySelectorAll('[data-rc-crit][aria-expanded="true"]')) {
+      if (other === btn) continue;
+      other.setAttribute('aria-expanded', 'false');
+      const oid = other.getAttribute('aria-controls');
+      const op = oid ? document.getElementById(oid) : null;
+      if (op) op.hidden = true;
+    }
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const id = btn.getAttribute('aria-controls');
+    const panel = id ? document.getElementById(id) : null;
+    if (!panel) return;
+    panel.hidden = !open;
+    if (!open) return;
+    if (panel.dataset.rcResolved === '1' || panel.dataset.rcLoading === '1') return;
+    panel.dataset.rcLoading = '1';
+    panel.innerHTML = rcTargetsLoadingHTML();
+    const cid = String(btn.dataset.rcCrit || '');
+    resolveCriterionTargets(chat, hit.m, cid).then((targets) => {
+      panel.innerHTML = rcTargetsHTML(cid, targets);
+      rcTargetStore.set(panel, targets);
+      panel.dataset.rcResolved = '1';
+      delete panel.dataset.rcLoading;
+    }).catch(() => {
+      // Beklenmeyen hata da YAPIYI bozmaz: iki yuva + neden çizilir.
+      panel.innerHTML = rcTargetsHTML(cid, {
+        source: null, test: null, oldVersion: null, missing: ['source:none', 'test:none'],
+      });
+      rcTargetStore.set(panel, { source: null, test: null, oldVersion: null, missing: ['source:none', 'test:none'] });
+      panel.dataset.rcResolved = '1';
+      delete panel.dataset.rcLoading;
+    });
+  }
+
+  // Hedef tıklaması: çözülmüş hedefi mevcut dosya yüzeyinde açar. Silinen
+  // satırda ESKİ içerik salt okunur açılır ve "eski sürüm" etiketi taşır.
+  async function openCriterionTarget(chat, btn) {
+    const panel = btn.closest('[data-rc-targets]');
+    const targets = panel ? rcTargetStore.get(panel) : null;
+    const kind = String(btn.dataset.rcTarget || '');
+    const t = targets && targets[kind];
+    if (!t || !t.file) { toast('hedef bulunamadı', 'err'); return; }
+    const old = kind === 'source' && t.deleted ? targets.oldVersion : null;
+    if (old && old.content != null) {
+      await openWorkspaceTextAt(t.file, old.content, {
+        line: targets.source && targets.source.line ? targets.source.line : old.line,
+        old: true,
+      });
+      return;
+    }
+    await openWorkspaceFileAt(t.file, t.line || 0);
+  }
+
   // Tek parçanın imzası. Metin gövdesi UZUNLUĞU bilinçli dışarıda: akışta
   // patchLive yerinde ekler, imza sabit kalır.
   function partSig(p, tIdx, ctx) {
@@ -7048,6 +8669,9 @@ async function notifyClickOpen(route) {
       const st = runFileStats(m);
       const ssig = Object.keys(st).map((k) => k + ':' + st[k].add + ',' + st[k].del).join(';');
       out.push('W' + SIG_SEP + (ctx.runOpen ? 1 : 0) + SIG_SEP + runChangedFiles(m).length + SIG_SEP + ssig);
+      // Sonuç kartı da kabuğun parçasıdır: test kaydı, red sayısı ya da
+      // harcama değişirse mesaj bütün olarak yenilenir (bayat kart kalmaz).
+      out.push('C' + SIG_SEP + resultCardSig(m));
     }
     if (!ctx.hasReasoningPart && m.reasoning) {
       out.push('R' + SIG_SEP + m.reasoning.length + SIG_SEP + (m.uiReasonOpen === undefined ? '·' : (m.uiReasonOpen ? 1 : 0)));
@@ -7552,7 +9176,7 @@ async function notifyClickOpen(route) {
     // Sınır zaten kuruluysa düğme ETKİN kalır ("on"): şerit aynı noktayı gösterir.
     const atBoundary = !!(chat.revert && chat.revert.cutIdx === idx);
     const revertBtn = (m.meta && m.meta.agent && m.meta.agent.snapshot_id && !ctx.live)
-      ? `<button class="icon-btn msg-act${atBoundary ? ' on' : ''}" data-revert-msg="${idx}" title="Bu noktaya sıfırla (Ctrl+Alt+Z) — sonraki iletiler geri alınır, dosyalar geri yüklenir; Yinele ile geri getirilir">${ICON('undo', 14)}</button>`
+      ? `<button class="icon-btn msg-act${atBoundary ? ' on' : ''}" data-revert-msg="${idx}" title="Bu noktaya sıfırla (Ctrl+Alt+Z) — sonraki iletiler geri alınır, dosyalar geri yüklenir; Yinele ile geri getirilir" aria-label="Bu noktaya sıfırla">${ICON('undo', 14)}</button>`
       : '';
     parts.push(`
       <div class="msg-head${ctx.cont ? ' cont' : ''}${bare ? ' bare' : ''}" title="${esc(clockTime(m.ts))}">
@@ -7560,7 +9184,7 @@ async function notifyClickOpen(route) {
         <span class="grow"></span>
         ${whenHead}
         ${revertBtn}
-        <button class="icon-btn msg-act" data-copy-msg="${idx}" title="Yanıtı kopyala">${ICON('clipboard', 14)}</button>
+        <button class="icon-btn msg-act" data-copy-msg="${idx}" title="Yanıtı kopyala" aria-label="Yanıtı kopyala">${ICON('clipboard', 14)}</button>
       </div>`);
 
     // Coder koşusu özeti — reMona "Worked for 51m 6s" satırı gibi TEK satır:
@@ -7585,7 +9209,7 @@ async function notifyClickOpen(route) {
       } else if (m.meta.cost && m.meta.cost.tokens && m.meta.cost.tokens.total) {
         chips.push(`<span class="as-chip">${window.RemonaStats ? window.RemonaStats.fmtTok(m.meta.cost.tokens.total) : m.meta.cost.tokens.total} token</span>`);
       }
-      const okEnd = !ag.reason || ['done', 'completed'].includes(ag.reason);
+      const okEnd = !ag.reason || ['done', 'completed', 'finished'].includes(ag.reason);
       // 'subagents' bir hata değil: koşu normalde biter ve iş alt ajanlara
       // devredilir. Etiketsiz kalınca "bitiş: subagents" kırmızı görünüyordu.
       const handoff = ag.reason === 'subagents';
@@ -7654,7 +9278,7 @@ async function notifyClickOpen(route) {
       // data-tlen: DOM'a YAZILMIŞ kaynak uzunluğu. Damga düğümün kendisinde
       // durur (haritada değil): mesaj düğümü yeniden kurulduğunda sayaç da
       // tazelenir ve "yazılmamış kuyruk" yanlış okunmaz.
-      return `<div class="msg-body" data-tbody="${idx}:${tIdx}" data-tlen="${String(p.text || '').length}">${md(p.text, { cites: citesOf(m) })}</div>`;
+      return `<div class="msg-body" data-tbody="${idx}:${tIdx}" data-tlen="${String(p.text || '').length}" dir="auto">${md(p.text, { cites: citesOf(m) })}</div>`;
     }
     if (p.kind === 'batch') {
       const total = Array.isArray(p.ids) ? p.ids.length : 0;
@@ -7862,10 +9486,10 @@ async function notifyClickOpen(route) {
     if (!ctx.sawTextPart && m.content && !m.timelineFromContent) {
       const segs = window.RemonaToolParse.splitEnvelopes(m.content);
       if (!segs.some((s) => s.kind === 'tool')) {
-        parts.push(`<div class="msg-body">${md(m.content, { cites: citesOf(m) })}</div>`);
+        parts.push(`<div class="msg-body" dir="auto">${md(m.content, { cites: citesOf(m) })}</div>`);
       } else {
         const textOnly = segs.filter((s) => s.kind === 'text').map((s) => s.text).join('\n\n');
-        if (textOnly.trim()) parts.push(`<div class="msg-body">${md(textOnly, { cites: citesOf(m) })}</div>`);
+        if (textOnly.trim()) parts.push(`<div class="msg-body" dir="auto">${md(textOnly, { cites: citesOf(m) })}</div>`);
       }
     }
     else if (!ctx.partsList.length && !m.content && ctx.live) parts.push(`<div class="typing"><i></i><i></i><i></i></div>`);
@@ -7947,7 +9571,7 @@ async function notifyClickOpen(route) {
         </span>
         ${m.meta.agent.plan_file ? `<span class="ac-file"><span class="ac-file-label">Plan dosyası</span><code>${esc(m.meta.agent.plan_file)}</code></span>` : ''}
         <span class="ac-feedback">
-          <textarea data-plan-feedback rows="2" spellcheck="false" aria-label="Plan geri bildirimi"
+          <textarea data-plan-feedback rows="2" spellcheck="false" aria-label="Plan geri bildirimi" dir="auto"
             placeholder="Planı düzelt: ne değişsin? (plan modunda yeniden planlanır)"></textarea>
           <button class="ac-btn" data-plan-feedback-send="1">Geri bildirimle sürdür</button>
         </span>
@@ -7988,7 +9612,7 @@ async function notifyClickOpen(route) {
         <div class="msg user subreport" data-idx="${idx}">
           <div class="sr-box">
             <div class="sr-title"><span>${esc(m.meta.subResultsTitle || 'Alt ajan raporu')}</span></div>
-            <div class="msg-body">${md(contentText(m.content))}</div>
+            <div class="msg-body" dir="auto">${md(contentText(m.content))}</div>
           </div>
         </div>`;
     }
@@ -8006,10 +9630,10 @@ async function notifyClickOpen(route) {
                  title="${esc(a.name)} · büyütmek için tıkla" />
           </div>`)).join('')}</div>` : '';
       const text = contentText(m.content);
-      const body = text ? `<div class="msg-body">${md(text)}</div>` : '';
+      const body = text ? `<div class="msg-body" dir="auto">${md(text)}</div>` : '';
       // Düzenle: mesajdan sonrasını silip sohbeti yeni metinle yeniden koşturur.
       const editBtn = (m.meta && m.meta.subReport) ? '' :
-        `<button class="icon-btn msg-edit" data-edit-msg="${idx}" title="Düzenle ve yeniden koş">${ICON('wrench', 13)}</button>`;
+        `<button class="icon-btn msg-edit" data-edit-msg="${idx}" title="Düzenle ve yeniden koş" aria-label="Mesajı düzenle">${ICON('wrench', 13)}</button>`;
       // Worker noktaları: bu istemin başlattığı koşuların işareti. Noktaya
       // tıklamak ilgili koşunun başına götürür (kapalıysa döküm açılır) —
       // uzun sohbette "hangi istem hangi turu başlattı" sorusunun cevabı.
@@ -8038,10 +9662,16 @@ async function notifyClickOpen(route) {
       ? `<div class="run-body" data-run-body="${idx}">${legacyReasoningHTML(m, idx, ctx)}${partsHTML(m, idx, chat, ctx)}</div>`
       : partsHTML(m, idx, chat, ctx);
     const last = ctx.run && !ctx.runOpen ? runLastHTML(m, idx, ctx) : '';
-    // Sıra: başlık → (kapalıysa) son çıktı → iş dökümü → DEĞİŞEN DOSYALAR.
-    // Alt bilgi en alttadır ve katlanmış hâlde de görünür: koşunun çıktısı.
+    // Sıra: başlık → (kapalıysa) son çıktı → iş dökümü → DEĞİŞEN DOSYALAR →
+    // SONUÇ KARTI. Alt bilgi en alttadır ve katlanmış hâlde de görünür: koşunun
+    // çıktısı. Sonuç kartı yalnız BİTMİŞ coder koşusunda çizilir (plan koşusu
+    // teslim değildir) ve MEVCUT kayıttan okunur.
     const files = ctx.run ? runFilesHTML(m, idx) : '';
-    return msgOpenHTML(m, idx, chat, ctx) + last + body + files + msgTailHTML(m, idx, chat, ctx) + '</div>';
+    const ag = (m.meta && m.meta.agent) || null;
+    const card = ag && typeof ag === 'object' && ag.mode !== 'plan' && !ctx.live
+      ? resultCardHTML(m, idx, rcUiOf(m), runChangedFiles(m), runFileStats(m))
+      : '';
+    return msgOpenHTML(m, idx, chat, ctx) + last + body + files + card + msgTailHTML(m, idx, chat, ctx) + '</div>';
   }
 
   // Tek bir düşünce bloğu. partIdx >= 0: parça bloğu (anahtar "mesaj:parça",
@@ -9687,6 +11317,26 @@ let modelFilterQ = '';
 
   const modalFocusStack = [];
 
+  // ── yazı yönü: kök LTR'de sabit (docs/I18N.md kuralı) ──────────────────
+  // I18N.md: "dir DEĞİŞTİRİLMEZ ... yerleşim aynalanmaz". shared/i18n.js
+  // applyDirection() bugün ar/he/fa/ur için köke dir="rtl" yazıyor; C11
+  // sahipliği dışındaki o modülü değiştirmeden kuralı burada koruruz: kök
+  // LTR kalır, RTL metin dir="auto" taşıyan içerik kaplarında doğru yazılır.
+  // Gözlemci, dil değişiminde i18n'in yazdığı değeri aynı görevde geri alır.
+  function enforceLtrRoot() {
+    const root = document.documentElement;
+    if (root && root.getAttribute('dir') !== 'ltr') root.setAttribute('dir', 'ltr');
+  }
+  enforceLtrRoot();
+  if (window.RemonaI18N && typeof window.RemonaI18N.onChange === 'function') {
+    window.RemonaI18N.onChange(enforceLtrRoot);
+  }
+  if (document.documentElement && typeof MutationObserver === 'function') {
+    new MutationObserver(enforceLtrRoot).observe(document.documentElement, {
+      attributes: true, attributeFilter: ['dir'],
+    });
+  }
+
   function openOverlays() {
     return $$('.modal-mask, .img-lightbox').filter((m) => !m.classList.contains('hidden') && !m.hidden);
   }
@@ -10442,10 +12092,15 @@ let modelFilterQ = '';
     chat.usageLog = chat.messages.map((m) => m && m.meta && m.meta.usage).filter(Boolean);
   }
 
+  // Korumalı dosya notu: şerit ve önizleme aynı metni kullanır (i18n anahtarı
+  // tek yerde dursun diye ayrı sabit — şablon içi `${…}` dinamiği kataloğa
+  // girmez, kullanıcıya GÖRÜNEN parça sabite ayrılır).
+  const REVERT_KEPT_TEXT = 'dosya korundu (çakışma/ikili)';
+
   function revertStripSig(chat) {
     const r = chat && chat.revert;
     if (!r) return '';
-    return [r.cutIdx, r.at, r.removedCount, (r.files || []).length, r.canRedo ? 1 : 0].join(':');
+    return [r.cutIdx, r.at, r.removedCount, (r.files || []).length, r.canRedo ? 1 : 0, (r.skipped || []).length].join(':');
   }
 
   // revertStripHTML — kesme noktasında DURAN ve kalıcı olan şerit (ajan döngüsü
@@ -10456,6 +12111,7 @@ let modelFilterQ = '';
     if (!r || !Number.isFinite(Number(r.cutIdx))) return '';
     const nMsg = Number(r.removedCount) || 0;
     const files = Array.isArray(r.files) ? r.files : [];
+    const kept = Array.isArray(r.skipped) ? r.skipped : [];
     const shown = files.slice(0, 6);
     const more = files.length - shown.length;
     const title = [
@@ -10471,18 +12127,187 @@ let modelFilterQ = '';
     return `
       <div class="rv-strip" data-revert-strip role="status">
         <span class="rv-ico">${ICON('undo', 14)}</span>
-        <div class="rv-main">
+        <div class="rv-main" dir="auto">
           <div class="rv-title">${title}</div>
           ${chips}
+          ${kept.length ? `<div class="rv-note">${kept.length} ${REVERT_KEPT_TEXT}</div>` : ''}
         </div>
         ${redoBtn}
-        <button class="icon-btn rv-x" data-revert-keep="1" type="button" title="Şeridi kapat — geri alma kalıcı olur">${ICON('x', 14)}</button>
+        <button class="icon-btn rv-x" data-revert-keep="1" type="button" title="Şeridi kapat — geri alma kalıcı olur" aria-label="Şeridi kapat">${ICON('x', 14)}</button>
       </div>`;
+  }
+
+  // ── B10: geri alma önizlemesi ─────────────────────────────────────────────
+  //
+  // Önizleme verisi ana süreçte üretilir (providers/revert-preview.js) ve AYNI
+  // `/v1/agent/revert` ucundan `preview:<turnId>` kimliğiyle okunur — ayrı uç
+  // açmak geçit sözleşmesini (dondurulmuş) değiştirirdi. Plan yalnız şunu
+  // söyler: hangi dosya güvenli, hangisi çakışmış, hangisi ikili/eksik ve
+  // hangi dış eylem geri alınamaz. Uygulama `apply:<turnId>?files=…` ile
+  // kullanıcının AÇIKÇA işaretlediği korumalı dosyaları taşır.
+  async function fetchRevertPreview(provider, chat, snap) {
+    const res = await pFetch(provider, '/v1/agent/revert', {
+      method: 'POST',
+      body: JSON.stringify({
+        workspace: chat.workspace,
+        chat_id: chat.id,
+        snapshot_id: 'preview:' + snap,
+      }),
+    }, 20000);
+    const j = await res.json().catch(() => null);
+    if (!res.ok || !j || j.ok !== true || !j.restored || j.restored.preview !== true) {
+      throw new Error(String((j && j.error && j.error.message) || ('HTTP ' + res.status)));
+    }
+    return j.restored;
+  }
+
+  // revertPreviewHTML — planı diyaloğa çevirir. SAF fonksiyon (yalnız esc):
+  // kaynaktan çıkarılıp testte çalıştırılabilir (revert-check deseni).
+  // Etiketler AYRI sabitlerde: i18n çıkarıcısı şablon dizesinin `${…}` içindeki
+  // metni göremez; sabit literal taranır ve İngilizce sözlüğe girebilir.
+  const RV_PREVIEW_TEXT = {
+    safeTitle: 'Güvenli dosyalar',
+    conflictTitle: 'Çakışma',
+    binaryTitle: 'İkili dosya',
+    missingTitle: 'Eksik dosya',
+    externalTitle: 'Geri alınamaz dış eylemler',
+    tagRestore: 'eski hâline döner',
+    tagDelete: 'Silinir',
+    tagConflict: 'korunur — kullanıcı değişikliği',
+    tagBinary: 'Dokunulmaz',
+    tagMissing: 'yeniden oluşturulmaz',
+    tagExternal: 'geri alınamaz',
+    empty: 'Geri alınacak dosya değişikliği yok.',
+    externalHint: 'Bu eylemler geri alınamaz; liste yalnız bilgi içindir.',
+    apply: 'Seçilenleri geri al',
+    title: 'Geri almayı önizle',
+    footNote: 'Güvenli dosyalar her zaman geri alınır; çakışma ve ikili dosyalar yalnız işaretlerseniz yazılır.',
+  };
+  const RV_EXT_KIND = {
+    install: 'Kurulum',
+    network: 'Ağ çağrısı',
+    process: 'Süreç',
+    outside: 'Çalışma alanı dışı',
+    mcp: 'MCP çağrısı',
+    ui: 'Arayüz eylemi',
+    media: 'Medya üretimi',
+  };
+
+  function revertPreviewHTML(plan) {
+    if (!plan || typeof plan !== 'object' || !Array.isArray(plan.files)) return '';
+    const T = RV_PREVIEW_TEXT;
+    const files = plan.files;
+    const external = Array.isArray(plan.external) ? plan.external : [];
+    const byStatus = (st) => files.filter((f) => f.status === st);
+    const safe = files.filter((f) => f.safe);
+    const conflicts = byStatus('conflict');
+    const binaries = byStatus('binary');
+    const missing = byStatus('missing');
+    const diffHTML = (f) => {
+      const rows = Array.isArray(f.diff) ? f.diff.slice(0, 8) : [];
+      if (!rows.length) return '';
+      return `<div class="rvp-diff">${rows.map((r) => `<div class="rvp-dline ${r.op === '+' ? 'plus' : r.op === '-' ? 'minus' : r.op === '…' ? 'skip' : 'same'}" dir="auto"><span class="rvp-dop">${esc(r.op)}</span>${esc(r.text)}</div>`).join('')}</div>`;
+    };
+    // Sınıf adı sağlayıcıdan gelen bir dizgedir: bilinen küme dışına ÇIKMAZ
+    // (öznitelik enjeksiyonu değil ama sınıf adı da doğrulanmalı).
+    const statusClass = (f) => (['clean', 'conflict', 'binary', 'missing', 'created', 'deleted'].includes(f.status) ? f.status : 'clean');
+    const checkRow = (f, tag) => `
+      <label class="rvp-row rvp-${statusClass(f)}">
+        <input type="checkbox" data-rvp-file="${esc(f.path)}" />
+        <span class="rvp-main" dir="auto"><span class="rvp-path">${esc(f.path)}</span><span class="rvp-tag">${tag}</span></span>
+      </label>${f.status === 'conflict' ? diffHTML(f) : ''}`;
+    const safeRow = (f) => `<div class="rvp-row rvp-${statusClass(f)}"><span class="rvp-main" dir="auto"><span class="rvp-path">${esc(f.path)}</span><span class="rvp-tag">${f.action === 'delete' ? T.tagDelete : T.tagRestore}</span></span></div>`;
+    const extRow = (a) => {
+      const kind = RV_EXT_KIND[a.kind] || '';
+      return `<div class="rvp-row rvp-external"><span class="rvp-main" dir="auto"><span class="rvp-path">${esc(a.detail || a.tool || '')}</span><span class="rvp-tag">${esc(kind)} · ${T.tagExternal}</span></span></div>`;
+    };
+    const section = (title, body, cls) => (body ? `<div class="rvp-sec ${cls || ''}"><div class="rvp-h">${title}</div>${body}</div>` : '');
+    const total = files.length;
+    const lead = total
+      ? `<div class="rvp-lead">${total} dosya · ${safe.length} güvenli · ${conflicts.length} çakışma · ${binaries.length} ikili</div>`
+      : `<div class="rvp-empty">${T.empty}</div>`;
+    const safeBody = safe.map(safeRow).join('');
+    const conflictBody = conflicts.map((f) => checkRow(f, T.tagConflict)).join('');
+    const binaryBody = binaries.map((f) => checkRow(f, T.tagBinary)).join('');
+    const missingBody = missing.map((f) => checkRow(f, T.tagMissing)).join('');
+    const externalBody = external.length
+      ? external.slice(0, 8).map(extRow).join('') + `<div class="rvp-hint">${T.externalHint}</div>`
+      : '';
+    return [
+      lead,
+      section(T.safeTitle, safeBody, 'rvp-safe'),
+      section(T.conflictTitle, conflictBody, 'rvp-conflict'),
+      section(T.binaryTitle, binaryBody, 'rvp-binary'),
+      section(T.missingTitle, missingBody, 'rvp-missing'),
+      section(T.externalTitle, externalBody, 'rvp-external'),
+    ].join('');
+  }
+
+  let revertPreviewBound = false;
+  function bindRevertPreview() {
+    const mask = $('#modalRevertPreview');
+    if (!mask || revertPreviewBound) return;
+    revertPreviewBound = true;
+    mask.addEventListener('click', (e) => {
+      if (e.target.closest('[data-rvp-cancel]')) { closeRevertPreview(); return; }
+      if (e.target.closest('[data-rvp-apply]')) {
+        const files = $$('[data-rvp-file]:checked', mask).map((el) => el.dataset.rvpFile);
+        const plan = mask.__plan;
+        const chat = mask.__chat;
+        const idx = Number(mask.__idx);
+        const opts = mask.__opts || {};
+        closeRevertPreview();
+        if (chat) applyRevert(chat, idx, { ...opts, confirmed: true, plan, files });
+      }
+    });
+  }
+
+  // openRevertPreview — plan listesini + dosya başına seçimi gösterir.
+  // Varsayılan: yalnız güvenli dosyalar; çakışma/ikili/eksik dosyalar
+  // işaretlenmedikçe uygulanmaz (kullanıcı satırı korunur).
+  function openRevertPreview(chat, idx, plan, opts = {}) {
+    let mask = $('#modalRevertPreview');
+    if (!mask) {
+      mask = document.createElement('div');
+      mask.id = 'modalRevertPreview';
+      mask.className = 'modal-mask hidden revert-preview';
+      mask.innerHTML = `
+        <div class="modal wide rvp-modal" role="dialog" aria-modal="true" aria-labelledby="rvpTitle">
+          <div class="modal-head"><h2 id="rvpTitle">Geri almayı önizle</h2>
+            <button class="icon-btn modal-close" data-rvp-cancel type="button" title="Kapat" aria-label="Kapat">${ICON('x', 15)}</button>
+          </div>
+          <div class="modal-body" id="rvpBody"></div>
+          <div class="modal-foot">
+            <span class="rvp-foot-note">Güvenli dosyalar her zaman geri alınır; çakışma ve ikili dosyalar yalnız işaretlerseniz yazılır.</span>
+            <button class="btn-ghost" data-rvp-cancel type="button">Vazgeç</button>
+            <button class="btn-primary" data-rvp-apply type="button">Seçilenleri geri al</button>
+          </div>
+        </div>`;
+      document.body.appendChild(mask);
+      bindRevertPreview();
+    }
+    mask.__plan = plan;
+    mask.__chat = chat;
+    mask.__idx = idx;
+    mask.__opts = opts;
+    $('#rvpBody').innerHTML = revertPreviewHTML(plan);
+    mask.classList.remove('hidden');
+    enterModal(mask);
+  }
+
+  function closeRevertPreview() {
+    const mask = $('#modalRevertPreview');
+    if (!mask || mask.classList.contains('hidden')) return;
+    mask.classList.add('hidden');
+    mask.__plan = null;
+    mask.__chat = null;
+    exitModal(mask);
   }
 
   // applyRevert — "bu noktaya sıfırla". Dosyalar ana süreçte geri yazılır,
   // konuşma burada kesilir. `conversationOnly`: dosyalara DOKUNMA (ajan döngüsü
-  // `files:false` — yalnız konuşmayı geri sar).
+  // `files:false` — yalnız konuşmayı geri sar). B10: ilk tık ÖNİZLEME açar;
+  // `opts.confirmed` + `opts.files` diyalogdan gelir.
   async function applyRevert(chat, idx, opts = {}) {
     if (!chat) return false;
     if (isChatBusy(chat.id)) { toast('Koşu sürerken sıfırlanamaz — önce durdurun', 'err'); return false; }
@@ -10507,13 +12332,31 @@ let modelFilterQ = '';
     const provider = providerOf(chat);
     if (!provider || !chat.workspace) { toast('Sıfırlama için bağlantı/çalışma alanı gerekli', 'err'); return false; }
     const conversationOnly = opts.conversationOnly === true;
+    // B10 — önce önizleme. Dosyalara dokunmayan mod (conversationOnly) için
+    // liste anlamsızdır; doğrudan uygulanır.
+    if (!opts.confirmed && !conversationOnly) {
+      try {
+        const plan = await fetchRevertPreview(provider, chat, snap);
+        openRevertPreview(chat, idx, plan, opts);
+        return true;
+      } catch (err) {
+        toast('Geri alma önizlemesi alınamadı: ' + String((err && err.message) || err), 'err');
+        return false;
+      }
+    }
+    // Seçim kimliğe gömülür: geçit gövdesi yalnız workspace/chat_id/
+    // snapshot_id/conversation_only taşır (dondurulmuş sözleşme).
+    const selected = Array.isArray(opts.files) ? opts.files.filter(Boolean) : [];
+    const snapshotId = selected.length
+      ? 'apply:' + snap + '?files=' + encodeURIComponent(selected.join('\n'))
+      : snap;
     try {
       const res = await pFetch(provider, '/v1/agent/revert', {
         method: 'POST',
         body: JSON.stringify({
           workspace: chat.workspace,
           chat_id: chat.id,
-          snapshot_id: snap,
+          snapshot_id: snapshotId,
           conversation_only: conversationOnly,
         }),
       }, 20000);
@@ -10527,7 +12370,16 @@ let modelFilterQ = '';
       chat.messages.length = idx + 1;
       syncUsageLog(chat);
       const files = Array.isArray(j.restored) ? j.restored : [];
-      const changed = removed.length > 0 || files.length > 0;
+      // Korunan dosyalar: geçit `skipped` alanını taşımaz (dondurulmuş), bu
+      // yüzden önizleme planından yeniden kurulur. Şerit "N dosya korundu"
+      // notunu buradan yazar — kullanıcı satırının silinmediğini GÖRÜR.
+      const appliedSet = new Set(files);
+      const skipped = opts.plan && Array.isArray(opts.plan.files)
+        ? opts.plan.files.filter((f) => !f.safe && !appliedSet.has(f.path)).map((f) => ({ path: f.path, status: f.status }))
+        : (Array.isArray(j.skipped) ? j.skipped : []);
+      // Korumalı dosya da bir SONUÇTUR: hiç dosya/ileti değişmese bile şerit
+      // "N dosya korundu" der ve Yinele düğmesi kaybolmaz (kayıtlar silindi).
+      const changed = removed.length > 0 || files.length > 0 || skipped.length > 0;
       if (changed) {
         chat.revert = {
           snapshotId: snap,
@@ -10535,6 +12387,7 @@ let modelFilterQ = '';
           at: Date.now(),
           removedCount: removed.length,
           files,
+          skipped,
           conversationOnly,
           // Yineleme kaydı tam olarak "silinecek sonraki kayıt vardı" hâlinde
           // yazılır (providers/revert.js) → düğme de aynı ölçüte bağlanır.
@@ -10549,6 +12402,7 @@ let modelFilterQ = '';
       const bits = [];
       if (removed.length) bits.push(`${removed.length} ileti geri alındı`);
       if (files.length) bits.push(`${files.length} dosya geri yüklendi`);
+      if (skipped.length) bits.push(`${skipped.length} ${REVERT_KEPT_TEXT}`);
       if (!bits.length) bits.push('Geri alınacak değişiklik yoktu');
       toast(bits.join(' · ') + (chat.revert && chat.revert.canRedo ? ' — Yinele ile geri getirilebilir' : ''), 'ok');
       return true;
@@ -11469,8 +13323,18 @@ let modelFilterQ = '';
 
     // mesajlar (delege)
     // Koşu katmanı başlığı div'dir (role="button"): Enter/Space native tıklama
-    // üretmez, klavye yolu ayrıca bağlanır.
+    // üretmez, klavye yolu ayrıca bağlanır. Sonuç kartının başlığı ve satırları
+    // <button>'dır (Enter/Space native); burada yalnız Esc ele alınır.
     $('#messages').addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const cardEl = e.target && e.target.closest ? e.target.closest('[data-resultcard]') : null;
+        if (!cardEl) return;
+        if (resultCardEscape(cardEl)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const head = e.target.closest('[data-run-head]');
       if (!head) return;
@@ -11480,6 +13344,20 @@ let modelFilterQ = '';
     $('#messages').addEventListener('click', async (e) => {
       const chat = activeChat();
       if (!chat) return;
+
+      // Sonuç kartı: başlık kartı katlar/açar, satır kendi panelini açar.
+      // İkisi de <button> olduğu için klavye yolu (Enter/Space) aynı tıklamayı
+      // üretir; ayrı bir tuş eşlemesi gerekmez.
+      const rcToggle = e.target.closest('[data-rc-toggle]');
+      if (rcToggle) { resultCardToggle(rcToggle, chat); return; }
+      // C04 — hedef düğmesi madde panelinin İÇİNDEDİR: satır tıklamasından
+      // ÖNCE ele alınır. Eksik yuva <div role="note">'dur, düğme değildir.
+      const rcTarget = e.target.closest('button[data-rc-target]');
+      if (rcTarget) { e.stopPropagation(); await openCriterionTarget(chat, rcTarget); return; }
+      const rcCrit = e.target.closest('[data-rc-crit]');
+      if (rcCrit) { resultCardCriterionToggle(rcCrit, chat); return; }
+      const rcRow = e.target.closest('[data-rc-row]');
+      if (rcRow) { resultCardToggleRow(rcRow, chat); return; }
 
       // Alt ajan kartı: katla/aç · durdur · yeniden çalıştır · tam kaydı aç.
       if (window.RemonaSubagents && window.RemonaSubagents.handleClick(e, chat)) return;
@@ -12696,6 +14574,26 @@ let modelFilterQ = '';
       // Full access'e yükseltme onay diyaloğundan geçer; reddedilirse mod sabit kalır.
       await setPermMode(c, b.dataset.perm);
     });
+    // İzin profili menüsü (B04): moddan BAĞIMSIZ, yalnız daraltıcı tavan.
+    const pbtn = $('#btnPermProfile');
+    if (pbtn) pbtn.onclick = (e) => {
+      e.stopPropagation();
+      const c = viewOf();
+      if (!c || c.mode !== 'agent') return;
+      if (!$('#permProfileMenu').hidden) { closePermProfileMenu(); return; }
+      closePermMenu();
+      $('#permProfileMenu').hidden = false;
+      pbtn.setAttribute('aria-expanded', 'true');
+      renderPermProfileMenu(c);
+    };
+    if ($('#permProfileMenu')) $('#permProfileMenu').addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-permprof]');
+      if (!b) return;
+      closePermProfileMenu();
+      const c = viewOf();
+      if (!c) return;
+      await setPermProfile(c, b.dataset.permprof);
+    });
     // Plan işaretçisi: TEK tıkla planı kapatır (reMona `a('plan-off')`). Mod
     // plana girerken saklanan önceki izin moduna döner — `ExitPlanMode`
     // sözleşmesinin aynısı; plan geçmişi yoksa "Değişiklikten önce sor"a düşer.
@@ -12711,6 +14609,26 @@ let modelFilterQ = '';
       e.stopPropagation();
       if ($('#ctxPop').hidden) await openCtxPop(); else closeCtxPop();
     };
+    // D12 — bağlam seçimi düğmeleri (delege: panel innerHTML'i her tazelemede
+    // yeniden kurulur). Çıkar/Geri al ve Sabitle/Sabitlemeyi kaldır çiftleri
+    // aria-pressed ile durumu yazar; seçim sohbet kaydına işlenir.
+    $('#ctxPop').addEventListener('click', (e) => {
+      const chat = activeChat();
+      if (!chat) return;
+      const ex = e.target.closest('[data-ctx-exclude]');
+      if (ex) {
+        const key = ex.getAttribute('data-ctx-exclude');
+        const item = ctxItemsOf(chat).find((x) => ctxNormKey(x.key || x.id || x.path || x.name) === ctxNormKey(key));
+        ctxSelSet(chat, (item && (item.path || item.name)) || key, 'excluded', !(item && item.excluded));
+        return;
+      }
+      const pin = e.target.closest('[data-ctx-pin]');
+      if (pin) {
+        const key = pin.getAttribute('data-ctx-pin');
+        const item = ctxItemsOf(chat).find((x) => ctxNormKey(x.key || x.id || x.path || x.name) === ctxNormKey(key));
+        ctxSelSet(chat, (item && (item.path || item.name)) || key, 'pinned', !(item && item.pinned));
+      }
+    });
     // Görev hedefi rozeti: düzenleme diyaloğunu açar.
     const goalBtn = $('#btnGoal');
     if (goalBtn) goalBtn.onclick = () => { const c = viewOf(); if (c) editGoal(c); };
@@ -13036,6 +14954,34 @@ let modelFilterQ = '';
           await copyText(r.selector);
           toast('Seçici kopyalandı ve besteciye eklendi', 'ok');
         },
+        // D14 — seçilen öğe görev kaydı. Kayıt ana süreçte doğrulanır ve
+        // sohbetin çalışma alanına yazılır; kayıt kurulamazsa görev metni
+        // kaybolmasın diye besteciye düşer (hata görünür kalır).
+        onElementTask: async (task) => {
+          try {
+            const res = window.remona && typeof window.remona.elementTaskSave === 'function'
+              ? await window.remona.elementTaskSave(task)
+              : { ok: false, error: 'kayıt kanalı yok' };
+            if (res && res.ok === true && res.taskId) {
+              return { ok: true, taskId: res.taskId };
+            }
+            const d = task && typeof task === 'object' ? task : {};
+            const text = typeof d.text === 'string' ? d.text : '';
+            const inp = $('#input');
+            if (inp && text) {
+              inp.value = (inp.value ? inp.value + '\n\n' : '') + text;
+              autoGrow();
+              focusComposer();
+            }
+            const err = (res && res.error) || 'bilinmeyen';
+            toast('Görev kaydı oluşturulamadı: ' + err + ' — besteciye eklendi', 'err');
+            return { ok: false, error: err };
+          } catch (e) {
+            const msg = String((e && e.message) || e);
+            toast('Görev kaydı hatası: ' + msg, 'err');
+            return { ok: false, error: msg };
+          }
+        },
       });
     }
     // Ajan kontrol ucu (main → renderer): komutu panelde çalıştır, sonucu dön.
@@ -13100,6 +15046,7 @@ let modelFilterQ = '';
       reg('accountMenu', 'sideAccount', { close: () => { $('#accountMenu').hidden = true; } });
       reg('ctxPop', 'btnCtx', { kind: 'dialog', close: closeCtxPop });
       reg('permMenu', 'btnPerm', { kind: 'listbox', keys: false, close: closePermMenu });
+      reg('permProfileMenu', 'btnPermProfile', { kind: 'listbox', keys: false, close: closePermProfileMenu });
       reg('runCfgMenu', 'btnRunCfg', { kind: 'dialog', keys: false, close: closeRunCfgMenu });
     }
     wireMenuNav();
@@ -13131,6 +15078,8 @@ let modelFilterQ = '';
         if (!$('#modalFullAccess').classList.contains('hidden')) { resolveFullAccess(false); return; }
         if ($('#settingsScreen') && !$('#settingsScreen').classList.contains('hidden')) { closeSettings(); return; }
         if (!$('#modalKeys').classList.contains('hidden')) { closeKeysModal(); return; }
+        const rvpMask = $('#modalRevertPreview');
+        if (rvpMask && !rvpMask.classList.contains('hidden')) { closeRevertPreview(); return; }
         if (!$('#modalFile').classList.contains('hidden')) { closeFileModal(); return; }
         if (!$('#modalEditMsg').classList.contains('hidden')) { closeEditMsgModal(); return; }
         // Görev modalı DOM'a AÇILINCA eklenir (aşağıda openTaskModal): statik
@@ -13211,6 +15160,7 @@ let modelFilterQ = '';
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#headerMenu') && !e.target.closest('#btnHeaderMenu')) $('#headerMenu').hidden = true;
       if (!e.target.closest('#permMenu') && !e.target.closest('#btnPerm')) closePermMenu();
+      if (!e.target.closest('#permProfileMenu') && !e.target.closest('#btnPermProfile')) closePermProfileMenu();
       if (!e.target.closest('#runCfgMenu') && !e.target.closest('#btnRunCfg')) closeRunCfgMenu();
       if (!e.target.closest('#ctxPop') && !e.target.closest('#btnCtx')) closeCtxPop();
       if (!e.target.closest('#folderMenu') && !e.target.closest('#btnFolder') &&
@@ -13462,11 +15412,17 @@ let modelFilterQ = '';
         devBox.innerHTML = list.map((d) => {
           const seen = d && d.lastSeen ? relTime(d.lastSeen) + ' önce' : 'yeni';
           const agent = String((d && d.agent) || '').slice(0, 160);
+          const prof = d && d.profile === 'read' ? 'okuma' : 'tam';
+          const exp = d && d.expiresAt ? new Date(Number(d.expiresAt)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          const id = String((d && d.id) || '');
           return '<li class="rdev" title="' + esc(agent) + '">' +
             '<span class="rdev-dot' + (d && d.live ? ' on' : '') + '"></span>' +
             '<span class="rdev-ip">' + esc(String((d && d.ip) || '?')) + '</span>' +
+            '<span class="rdev-badge' + (prof === 'okuma' ? ' read' : '') + '">' + prof + '</span>' +
             '<span class="rdev-meta">' + esc(seen) + ' · istek ' + (Number(d && d.requests) || 0) +
-            ((Number(d && d.sends) || 0) ? ' · mesaj ' + Number(d.sends) : '') + '</span>' +
+            ((Number(d && d.sends) || 0) ? ' · mesaj ' + Number(d.sends) : '') +
+            (exp ? ' · ' + esc(exp) + '\'e kadar' : '') + '</span>' +
+            (id ? '<button class="rdev-x" type="button" data-revoke="' + esc(id) + '" title="Cihazı iptal et — eski oturum geçersiz" aria-label="Cihazı iptal et">İptal</button>' : '') +
             '</li>';
         }).join('');
       }
@@ -13827,6 +15783,24 @@ let modelFilterQ = '';
   function wireRemotePanel() {
     const toggle = $('#btnRemoteToggle');
     if (!toggle || !window.remona.remoteStart) return;
+    // Cihaz listesi: her satırdaki "İptal" o cihazın OTURUMUNU kapatır.
+    // Aynı `remoteRefresh` yöntemi argümanla çağrılır; yeni preload yüzeyi yok.
+    const devBox = $('#remoteDevices');
+    if (devBox) devBox.onclick = async (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-revoke]') : null;
+      if (!btn) return;
+      const id = String(btn.getAttribute('data-revoke') || '');
+      if (!id) return;
+      const ok = await ask({
+        title: 'Cihazı iptal et',
+        text: 'Bu cihazın oturumu kapanır ve QR jetonu yenilenir. Eski cihaz yeni görevi göremez; diğer cihazlar etkilenmez.',
+        okLabel: 'İptal et',
+      });
+      if (!ok) return;
+      const r = await window.remona.remoteRefresh(id);
+      remoteRender(r && r.state ? r.state : {});
+      toast('Cihaz iptal edildi — eski oturum geçersiz');
+    };
     toggle.onclick = async () => {
       toggle.disabled = true;
       try {
@@ -14271,6 +16245,7 @@ let modelFilterQ = '';
         startedAt: 0,
         config: cfg0,
         pending: { tool: [], plan: null, canContinue: false, question: null },
+        evidence: null,
         roots: {
           workspace: draft ? String(draft.workspace || state.config.workspace || '') : String(state.config.workspace || ''),
           project: draftProj ? String(projectPrimaryRoot(draftProj)) : '',
@@ -14311,6 +16286,53 @@ let modelFilterQ = '';
       ? lastMsg.timeline.filter((p) => p.kind === 'tool' && (p.status === 'running' || p.streaming)).length
       : 0;
     const canContinue = remoteCanContinue(c);
+    // F07 — telefonun kanıt kartı: fark, başarısız test, bütçe. Son asistan
+    // mesajından türetilir; telefona yalnız sayılar/özet gider (ham yama yok).
+    let evMsg = null;
+    for (let i = (c.messages || []).length - 1; i >= 0; i--) {
+      const m = c.messages[i];
+      if (m && m.role === 'assistant') { evMsg = m; break; }
+    }
+    let evFiles = 0, evAdd = 0, evDel = 0;
+    if (evMsg) {
+      const evStats = runFileStats(evMsg) || {};
+      for (const s of Object.values(evStats)) {
+        const a = Number(s && s.add) || 0;
+        const d = Number(s && s.del) || 0;
+        if (a || d) { evFiles++; evAdd += a; evDel += d; }
+      }
+      if (!evFiles) evFiles = runChangedFiles(evMsg).length;
+    }
+    let evTest = null;
+    if (evMsg) {
+      const tl = Array.isArray(evMsg.timeline) ? evMsg.timeline : [];
+      for (const p of tl) {
+        if (p && p.testResult) { const rec = rcTestRecord(p.testResult); if (rec) evTest = rec; }
+      }
+      if (!evTest && evMsg.testResult) { const rec = rcTestRecord(evMsg.testResult); if (rec) evTest = rec; }
+    }
+    const evCost = evMsg && evMsg.meta && evMsg.meta.cost && typeof evMsg.meta.cost === 'object' ? evMsg.meta.cost : null;
+    const evLimit = Number(state.config.runBudgetUsd) > 0 ? Number(state.config.runBudgetUsd) : 0;
+    let evBudget = null;
+    if (evCost) {
+      const tok = evCost.tokens && Number(evCost.tokens.total) || 0;
+      evBudget = {
+        usd: Number.isFinite(Number(evCost.usd)) ? Number(evCost.usd) : 0,
+        tokens: tok,
+        limitUsd: evLimit,
+        priced: evCost.priced !== false,
+      };
+    } else if (evLimit > 0) {
+      evBudget = { usd: 0, tokens: 0, limitUsd: evLimit, priced: true };
+    }
+    const evidence = {
+      diff: { files: evFiles, add: evAdd, del: evDel },
+      test: evTest ? {
+        runner: evTest.runner, testsRun: evTest.testsRun, passed: evTest.passed,
+        failed: evTest.failed, skipped: evTest.skipped, evidence: evTest.evidence, reason: evTest.reason,
+      } : null,
+      budget: evBudget,
+    };
     // İmza ÖNCE kurulur (ucuz): ağır yük (mesajların serileştirilmesi) yalnız
     // gerçekten değiştiyse hesaplanır — renderChat akış sırasında her karede
     // koşar, burada 40 mesajı boşuna gezmek israf olurdu.
@@ -14319,7 +16341,7 @@ let modelFilterQ = '';
       running ? 1 : 0, activity, queueItems.length, queueHeld ? 1 : 0, model, JSON.stringify(cfg),
       pendTool.length, plan ? 1 : 0, canContinue ? 1 : 0,
       (lastMsg && Array.isArray(lastMsg.timeline) ? lastMsg.timeline.length : 0), runningTools,
-      chatsSig, models.length, home,
+      chatsSig, models.length, home, JSON.stringify(evidence),
     ].join('|');
     if (sig === remoteSig) return;
     remoteSig = sig;
@@ -14338,6 +16360,7 @@ let modelFilterQ = '';
       startedAt: running ? Number((lastMsg && lastMsg.ts) || 0) || 0 : 0,
       config: cfg,
       pending: { tool: pendTool, plan, canContinue, question: pendQ ? remoteQuestionOf(c) : null },
+      evidence,
       roots: {
         workspace: String(c.workspace || state.config.workspace || ''),
         project: proj ? String(projectPrimaryRoot(proj)) : '',
@@ -15061,32 +17084,60 @@ let modelFilterQ = '';
     const pre = $('#fileContent');
     if (pre) pre.classList.remove('hidden');
   }
-  function mountFileEditor(name, content, path) {
+  // C04 — `opts.line` doluysa düzenleyici o satıra konumlanır (satır seçilir);
+  // `opts.readOnly` eski sürüm içindir: satır içi talimat üretilmez.
+  function mountFileEditor(name, content, path, opts) {
     if (!window.RemonaEditor || typeof window.RemonaEditor.create !== 'function') return false;
     const host = fileEditorHost();
     if (!host) return false;
+    const o = opts || {};
     closeFileEditor();
     host.classList.remove('hidden');
     fileEditor = window.RemonaEditor.create(host, {
       path: path || name || '',
       value: content == null ? '' : String(content),
-      onInlineInstruction: ({ instruction, path: at, selectionText, range }) => {
-        closeFileModal();
-        const inp = $('#input');
-        if (!inp) return;
-        const where = at ? `\n\nDosya: ${at}` : '';
-        const sel = selectionText
-          ? `\n\nSeçili aralık (${range.start}-${range.end}):\n\`\`\`\n${selectionText}\n\`\`\``
-          : '';
-        inp.value = `Şu dosyada şu değişikliği yap: ${instruction}${where}${sel}`;
-        if (typeof autoGrow === 'function') autoGrow();
-        inp.focus();
-        inp.selectionStart = inp.selectionEnd = inp.value.length;
-      },
+      readOnly: o.readOnly === true,
+      ...(o.readOnly === true ? {} : {
+        onInlineInstruction: ({ instruction, path: at, selectionText, range }) => {
+          closeFileModal();
+          const inp = $('#input');
+          if (!inp) return;
+          const where = at ? `\n\nDosya: ${at}` : '';
+          const sel = selectionText
+            ? `\n\nSeçili aralık (${range.start}-${range.end}):\n\`\`\`\n${selectionText}\n\`\`\``
+            : '';
+          inp.value = `Şu dosyada şu değişikliği yap: ${instruction}${where}${sel}`;
+          if (typeof autoGrow === 'function') autoGrow();
+          inp.focus();
+          inp.selectionStart = inp.selectionEnd = inp.value.length;
+        },
+      }),
     });
     if (!fileEditor) { host.classList.add('hidden'); return false; }
     const pre = $('#fileContent');
     if (pre) pre.classList.add('hidden');
+    const line = Number(o.line) || 0;
+    const mountedEditor = fileEditor;
+    if (line > 0) {
+      // Satır başlangıcı karakter aralığına çevrilir; odaklama metin alanını
+      // seçime kaydırır. enterModal 30 ms sonra odağı çalabileceği için
+      // konumlama ondan SONRA yapılır. Bu arada başka dosya açıldıysa eski
+      // zamanlayıcı YENİ düzenleyiciye dokunmaz.
+      setTimeout(() => {
+        if (!fileEditor || fileEditor !== mountedEditor) return;
+        const input = fileEditor.input;
+        const text = String(content == null ? '' : content);
+        const lines = text.split('\n');
+        const at = Math.max(1, Math.min(line, lines.length || 1));
+        let start = 0;
+        for (let i = 0; i < at - 1; i += 1) start += lines[i].length + 1;
+        const end = start + (lines[at - 1] || '').length;
+        try {
+          input.focus();
+          input.setSelectionRange(start, end);
+        } catch { /* konumlama en iyi çaba */ }
+      }, 60);
+    }
     return true;
   }
   // Hangi dosya düzenleyicide açılır: yolu olan, ikili görünmeyen metin.
@@ -15097,11 +17148,22 @@ let modelFilterQ = '';
     return s.indexOf('\u0000') === -1;
   }
 
-  function openFileModal(name, content, path) {
-    const tab = { name: name || 'dosya', path: path || '' };
+  function openFileModal(name, content, path, opts) {
+    const o = opts || {};
+    const tab = {
+      name: name || 'dosya',
+      path: path || '',
+      line: Number(o.line) || 0,
+      readOnly: o.readOnly === true,
+      old: o.old === true,
+      // Eski sürüm içeriği sekmede TUTULUR: sekme değişip geri dönüldüğünde
+      // diskten GÜNCEL içerik okunursa "eski sürüm" etiketi yalan söylerdi.
+      content: o.old === true ? String(content == null ? '' : content) : null,
+    };
     const i = state.fileTabs.findIndex((t) => t.name === tab.name && t.path === tab.path);
-    if (i >= 0) state.fileActive = i;
-    else { state.fileTabs.push(tab); state.fileActive = state.fileTabs.length - 1; }
+    if (i >= 0) state.fileTabs[i] = Object.assign({}, state.fileTabs[i], tab);
+    else state.fileTabs.push(tab);
+    state.fileActive = i >= 0 ? i : state.fileTabs.length - 1;
     paintFileModal(content);
     $('#modalFile').classList.remove('hidden');
     enterModal($('#modalFile'));
@@ -15114,15 +17176,32 @@ let modelFilterQ = '';
       `<button class="file-tab ${i === state.fileActive ? 'active' : ''}" data-file-tab="${i}">${esc(t.name)}</button>`).join('');
     // Metin dosyası + yolu varsa DÜZENLEYİCİ kurulur; kurulamazsa düz `<pre>`e
     // düşülür (sessiz boş ekran yok — içerik her durumda görünür).
-    const editorOk = wantsEditor(content, active.path) && mountFileEditor(active.name, content, active.path);
+    const editorOk = wantsEditor(content, active.path)
+      && mountFileEditor(active.name, content, active.path, { line: active.line, readOnly: active.readOnly });
     if (body) {
       if (editorOk) body.textContent = '';
       else {
         closeFileEditor();
         body.textContent = content != null ? content : 'İçerik yükleniyor…';
+        // Düzenleyici kurulamazsa satır yine görünür olsun: `<pre>` yaklaşık
+        // satır yüksekliğiyle kaydırılır (tam seçim düzenleyici yolundadır).
+        if (active.line > 0) {
+          try {
+            const lh = parseFloat(getComputedStyle(body).lineHeight) || 18;
+            body.scrollTop = Math.max(0, (active.line - 1) * lh - 24);
+          } catch { /* kaydırma en iyi çaba */ }
+        }
       }
+      // C04 — eski sürüm işareti DOM'da da taşınır (kapı/ekran okuyucu görür).
+      body.dataset.oldVersion = active.old ? '1' : '';
+      body.dataset.line = active.line ? String(active.line) : '';
     }
-    if (meta) meta.textContent = info || active.path || '';
+    if (meta) {
+      meta.dataset.oldVersion = active.old ? '1' : '';
+      meta.textContent = info || (active.old
+        ? 'eski sürüm — silinen satır · ' + active.path + (active.line ? ':' + active.line : '') + ' · salt okunur'
+        : (active.path ? active.path + (active.line ? ':' + active.line : '') : ''));
+    }
   }
   function closeFileModal() {
     closeFileEditor();
@@ -15136,6 +17215,9 @@ let modelFilterQ = '';
       if (tab) {
         state.fileActive = Number(tab.dataset.fileTab);
         const t = state.fileTabs[state.fileActive] || {};
+        // C04 — eski sürüm sekmesi kendi snapshot içeriğini taşır; diskten
+        // GÜNCEL içerik okunmaz (etiket ile içerik çelişmesin).
+        if (t.old === true && typeof t.content === 'string') { paintFileModal(t.content); return; }
         paintFileModal('İçerik yükleniyor…');
         if (t.path && window.remona.fsPreview) {
           const r = await window.remona.fsPreview(t.path);
@@ -15184,6 +17266,30 @@ let modelFilterQ = '';
     paintFileModal(r.content, `${r.size} bayt${r.truncated ? ' · ilk 512 KB' : ''}`);
   }
 
+  // C04 — hedefi SATIRDA açar: dosya yan panelde değil, mevcut düzenleyici
+  // yüzeyinde (modal + editor.js) konumlanır. Yan panel satır vurgusu
+  // taşımadığı için bu yol seçildi; yeni bir düzenleyici eklenmedi.
+  async function openWorkspaceFileAt(p, line) {
+    const rel = absWorkspacePath(p);
+    if (!rel) { toast('Dosya yolu yok', 'err'); return; }
+    const r = window.remona && window.remona.fsPreview
+      ? await window.remona.fsPreview(rel)
+      : { ok: false, error: 'desteklenmiyor' };
+    if (!r || !r.ok) { toast((r && r.error) || 'okunamadı', 'err'); return; }
+    const at = Number(line) || 0;
+    openFileModal(r.name, r.content, r.path, { line: at });
+    paintFileModal(r.content, `${r.size} bayt${r.truncated ? ' · ilk 512 KB' : ''}${at ? ' · L' + at : ''}`);
+  }
+
+  // C04 — SİLİNMİŞ satır: koşu öncesi içerik SALT OKUNUR açılır ve etiketlenir.
+  async function openWorkspaceTextAt(p, content, opts) {
+    const o = opts || {};
+    const rel = absWorkspacePath(p);
+    if (!rel) { toast('Dosya yolu yok', 'err'); return; }
+    const name = String(rel).split(/[\\/]/).pop() || 'dosya';
+    openFileModal(name, content, rel, { line: o.line, readOnly: true, old: o.old === true });
+  }
+
   // Araç kartından dosya önizleme: yol zaman çizelgesindeki parçanın args'ından
   // çözülür (yol yoksa düğme de çizilmez).
   async function openFileFromToolPart(chat, msgIdx, tIdx) {
@@ -15230,6 +17336,210 @@ let modelFilterQ = '';
     const base = String(ws || state.config.workspace || '').trim();
     return base ? base.replace(/[\\/]+$/, '') + '/.remona/memory.md' : '';
   }
+
+  // ── D13 · proje hafızası paneli ────────────────────────────────────────
+  //
+  // Yapısal kayıtlar memory.md içinde tek satırlık HTML yorumudur
+  // (`providers/project-memory.js` ile AYNI biçim): base64 JSON. Panel bu
+  // satırları ayrıştırır, serbest notlara dokunmadan yeniden yazar. Eylemler
+  // MEVCUT memoryWrite köprüsünü kullanır — yeni IPC yüzeyi açılmaz.
+  // Düğmeler native `button`dur (Tab + Enter/Space); durum yalnız renkle
+  // değil "onay bekliyor/onaylı/süresi doldu" METNİYLE yazılır.
+  const PROJMEM_RECORD_RE = /^\s*<!--\s*remona:memory:v1\s+([A-Za-z0-9+/=]+)\s*-->\s*$/;
+  const PROJMEM_TOMB_RE = /^\s*<!--\s*remona:memory-tombstone:v1\s+([A-Za-z0-9+/=]+)\s*-->\s*$/;
+  const PROJMEM_MIN_HASH = 8;
+  const pmTr = (s) => (window.RemonaI18N && window.RemonaI18N.t ? window.RemonaI18N.t(String(s)) : String(s));
+
+  function pmB64Encode(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function pmB64Decode(value) {
+    const bin = atob(String(value || ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  // Provider ile AYNI hash/normalizasyon: silinen satırın mezar taşı burada
+  // üretilse bile ajan süzgeci (providers/project-memory.js) tanır.
+  function pmFnv1a(value) {
+    const text = String(value == null ? '' : value);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('00000000' + h.toString(16)).slice(-8);
+  }
+  function pmNormLine(value) {
+    return String(value == null ? '' : value).toLocaleLowerCase('tr')
+      .replace(/[çÇ]/g, 'c').replace(/[ğĞ]/g, 'g').replace(/[ıİ]/g, 'i')
+      .replace(/[öÖ]/g, 'o').replace(/[şŞ]/g, 's').replace(/[üÜ]/g, 'u')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function pmHashes(text) {
+    const out = new Set();
+    const body = String(text == null ? '' : text);
+    const full = pmNormLine(body);
+    if (full.length >= PROJMEM_MIN_HASH) out.add(pmFnv1a(full));
+    for (const line of body.split(/\r?\n/)) {
+      const n = pmNormLine(line);
+      if (n.length >= PROJMEM_MIN_HASH) out.add(pmFnv1a(n));
+    }
+    return [...out].sort();
+  }
+  function pmTokenHashes(text) {
+    const out = new Set();
+    for (const raw of String(text == null ? '' : text).toLocaleLowerCase('tr')
+      .replace(/[çÇ]/g, 'c').replace(/[ğĞ]/g, 'g').replace(/[ıİ]/g, 'i')
+      .replace(/[öÖ]/g, 'o').replace(/[şŞ]/g, 's').replace(/[üÜ]/g, 'u')
+      .split(/[^a-z0-9_]+/)) {
+      if (raw.length < 12) continue;
+      out.add(pmFnv1a(raw));
+    }
+    return [...out].sort();
+  }
+  function pmParse(text) {
+    const records = [];
+    const tombstones = [];
+    const legacy = [];
+    for (const line of String(text == null ? '' : text).split(/\r?\n/)) {
+      let m = PROJMEM_RECORD_RE.exec(line);
+      if (m) {
+        try {
+          const rec = pmB64Decode(m[1]);
+          if (rec && rec.id && rec.text && rec.source && rec.expiresAt != null) records.push(rec);
+        } catch { /* bozuk satır serbest metne düşmez */ }
+        continue;
+      }
+      m = PROJMEM_TOMB_RE.exec(line);
+      if (m) {
+        try {
+          const tomb = pmB64Decode(m[1]);
+          if (tomb && tomb.id && Array.isArray(tomb.hashes)) tombstones.push(tomb);
+        } catch { /* yoksay */ }
+        continue;
+      }
+      legacy.push(line);
+    }
+    return { records, tombstones, legacy: legacy.join('\n').replace(/\s+$/, '') };
+  }
+  function pmSerialize(parsed) {
+    const parts = [];
+    const legacy = String(parsed.legacy || '').replace(/\s+$/, '').trim();
+    if (legacy) parts.push(legacy);
+    for (const rec of parsed.records) parts.push('<!-- remona:memory:v1 ' + pmB64Encode(rec) + ' -->');
+    for (const tomb of parsed.tombstones) parts.push('<!-- remona:memory-tombstone:v1 ' + pmB64Encode(tomb) + ' -->');
+    return parts.length ? parts.join('\n') + '\n' : '';
+  }
+  function pmDate(ms) {
+    const n = Number(ms);
+    return Number.isFinite(n) ? new Date(n).toISOString().slice(0, 10) : '—';
+  }
+  function pmSourceLabel(source) {
+    const src = source && typeof source === 'object' ? source : {};
+    if (src.kind === 'run') return 'koşu:' + (src.runId || src.ref || '—');
+    if (src.kind === 'file') return 'dosya:' + (src.ref || '—');
+    if (src.kind === 'user') return 'kullanıcı:' + (src.ref || '—');
+    return '—';
+  }
+  function pmState(rec, now) {
+    if (!rec) return 'rejected';
+    if (rec.status === 'rejected') return 'rejected';
+    if (Number(rec.expiresAt) <= Number(now)) return 'expired';
+    return rec.status === 'approved' ? 'approved' : 'proposed';
+  }
+  function pmStateText(st) {
+    return pmTr({ proposed: 'Onay bekliyor', approved: 'Onaylı', expired: 'Süresi doldu', rejected: 'Reddedildi' }[st] || 'Onay bekliyor');
+  }
+  function projMemPanelHTML(parsed, now) {
+    const rows = parsed.records
+      .map((rec) => ({ rec, state: pmState(rec, now) }))
+      .sort((a, b) => {
+        const order = { proposed: 0, approved: 1, expired: 2, rejected: 3 };
+        return (order[a.state] - order[b.state]) || String(a.rec.id).localeCompare(String(b.rec.id));
+      });
+    const counts = rows.reduce((acc, r) => { acc[r.state] = (acc[r.state] || 0) + 1; return acc; }, {});
+    const open = ['proposed', 'approved', 'expired', 'rejected'].filter((s) => counts[s])
+      .map((s) => `${counts[s]} ${pmStateText(s).toLocaleLowerCase('tr')}`).join(' · ');
+    const body = rows.length ? rows.map(({ rec, state }) => {
+      const actions = [];
+      if (state === 'proposed') {
+        actions.push(`<button type="button" class="projmem-btn" data-projmem-approve="${esc(rec.id)}" aria-label="${esc(pmTr('Bu hafıza önerisini onayla'))}">${esc(pmTr('Onayla'))}</button>`);
+        actions.push(`<button type="button" class="projmem-btn" data-projmem-reject="${esc(rec.id)}" aria-label="${esc(pmTr('Bu hafıza önerisini reddet'))}">${esc(pmTr('Öneriyi reddet'))}</button>`);
+      }
+      actions.push(`<button type="button" class="projmem-btn projmem-danger" data-projmem-delete="${esc(rec.id)}" aria-label="${esc(pmTr('Bu hafıza kaydını sil'))}">${esc(pmTr('Sil'))}</button>`);
+      return `
+        <div class="projmem-row" data-projmem-id="${esc(rec.id)}" data-projmem-state="${esc(state)}">
+          <div class="projmem-main">
+            <span class="projmem-text">${esc(rec.text)}</span>
+            <span class="projmem-meta">${esc(pmTr('Dal'))}: <b>${esc(rec.branch || 'main')}</b> · ${esc(pmTr('Kaynak'))}: ${esc(pmSourceLabel(rec.source))} · ${esc(pmTr('Son kullanma'))}: ${esc(pmDate(rec.expiresAt))}</span>
+          </div>
+          <div class="projmem-side">
+            <span class="projmem-state">${esc(pmStateText(state))}</span>
+            <span class="projmem-actions">${actions.join('')}</span>
+          </div>
+        </div>`;
+    }).join('') : `<p class="projmem-empty">${esc(pmTr('Henüz proje hafızası kaydı yok. Ajanın önerdiği notlar burada onay bekler.'))}</p>`;
+    return `
+      <div class="projmem-head">
+        <span class="projmem-title">${esc(pmTr('Proje hafızası kayıtları'))}</span>
+        <span class="projmem-count">${esc(open || pmTr('kayıt yok'))}</span>
+      </div>
+      <div class="projmem-rows">${body}</div>
+      <p class="projmem-note">${esc(pmTr('Onaylanan kayıt bağlama girer; öneri, reddedilen ve süresi dolmuş kayıt girmez. Silme; arama dizinini ve özet kopyalarını da kapsar.'))}</p>`;
+  }
+  function ensureProjMemPanel() {
+    let box = $('#projMemPanel');
+    if (box) return box;
+    const memText = $('#memText');
+    if (!memText || !memText.parentNode) return null;
+    box = document.createElement('section');
+    box.id = 'projMemPanel';
+    box.className = 'projmem';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', pmTr('Proje hafızası önerileri'));
+    memText.parentNode.insertBefore(box, memText.nextSibling);
+    return box;
+  }
+  function renderProjMemPanel() {
+    const box = ensureProjMemPanel();
+    if (!box) return;
+    const parsed = pmParse(($('#memText') || {}).value);
+    box.innerHTML = projMemPanelHTML(parsed, Date.now());
+  }
+  async function saveMemoryFile() {
+    const p = memoryPathFor(($('#inMemWs') || {}).value);
+    if (!p) { toast('Çalışma alanı seçin', 'err'); return { ok: false }; }
+    const r = window.remona.memoryWrite ? await window.remona.memoryWrite(p, $('#memText').value) : { ok: false };
+    if (r.ok) { toast('Bellek kaydedildi', 'ok'); $('#memInfo').textContent = `${p} · ${r.size} bayt`; }
+    else toast('Bellek kaydedilemedi: ' + (r.error || '?'), 'err');
+    return r;
+  }
+  async function projMemAction(kind, id) {
+    const parsed = pmParse(($('#memText') || {}).value);
+    const i = parsed.records.findIndex((r) => String(r.id) === String(id));
+    if (i < 0) return;
+    const rec = parsed.records[i];
+    const now = Date.now();
+    if (kind === 'approve') {
+      if (pmState(rec, now) !== 'proposed') { toast('Yalnız süresi dolmamış öneri onaylanır', 'err'); return; }
+      parsed.records[i] = { ...rec, status: 'approved', approvedBy: 'user' };
+    } else if (kind === 'reject') {
+      if (pmState(rec, now) !== 'proposed') { toast('Yalnız öneri reddedilir', 'err'); return; }
+      parsed.records[i] = { ...rec, status: 'rejected' };
+    } else if (kind === 'delete') {
+      const yes = await ask({ title: 'Hafıza kaydını sil', text: 'Kayıt bağlamdan ve aramadan düşer; geçmiş özet kopyalarındaki satırları da temizlenir.', okLabel: 'Sil' });
+      if (!yes) return;
+      parsed.tombstones.push({ id: rec.id, hashes: pmHashes(rec.text), tokens: pmTokenHashes(rec.text), deletedAt: now });
+      parsed.records.splice(i, 1);
+    }
+    $('#memText').value = pmSerialize(parsed);
+    renderProjMemPanel();
+    await saveMemoryFile();
+  }
   function fillMemoryPanel() {
     const inp = $('#inMemWs');
     if (!inp) return;
@@ -15241,6 +17551,7 @@ let modelFilterQ = '';
     const info = $('#memInfo');
     if (!p) {
       $('#memText').value = '';
+      renderProjMemPanel();
       if (info) info.textContent = 'çalışma alanı seçilmedi — ajan belleği proje klasöründe tutar';
       return;
     }
@@ -15253,6 +17564,7 @@ let modelFilterQ = '';
       $('#memText').value = '';
       if (info) info.textContent = p + ' — ' + (r.error || 'okunamadı');
     }
+    renderProjMemPanel();
   }
   function wireMemoryPanel() {
     $('#btnMemPick').onclick = async () => {
@@ -15260,19 +17572,27 @@ let modelFilterQ = '';
       if (dir) { $('#inMemWs').value = dir; await loadMemoryPanel(); }
     };
     $('#btnMemLoad').onclick = () => loadMemoryPanel();
-    $('#btnMemSave').onclick = async () => {
-      const p = memoryPathFor(($('#inMemWs') || {}).value);
-      if (!p) { toast('Çalışma alanı seçin', 'err'); return; }
-      const r = window.remona.memoryWrite ? await window.remona.memoryWrite(p, $('#memText').value) : { ok: false };
-      if (r.ok) { toast('Bellek kaydedildi', 'ok'); $('#memInfo').textContent = `${p} · ${r.size} bayt`; }
-      else toast('Bellek kaydedilemedi: ' + (r.error || '?'), 'err');
-    };
+    $('#btnMemSave').onclick = () => saveMemoryFile();
     $('#btnMemClear').onclick = async () => {
       const yes = await ask({ title: 'Belleği temizle', text: 'memory.md boşaltılsın mı? Ajanın proje notları silinir.', okLabel: 'Temizle' });
       if (!yes) return;
       $('#memText').value = '';
+      renderProjMemPanel();
       $('#btnMemSave').onclick && $('#btnMemSave').click();
     };
+    const memText = $('#memText');
+    if (memText) memText.addEventListener('input', () => renderProjMemPanel());
+    const box = ensureProjMemPanel();
+    if (box && !box.dataset.wired) {
+      box.dataset.wired = '1';
+      box.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button[data-projmem-approve],button[data-projmem-reject],button[data-projmem-delete]') : null;
+        if (!btn) return;
+        const id = btn.dataset.projmemApprove || btn.dataset.projmemReject || btn.dataset.projmemDelete;
+        const kind = btn.dataset.projmemApprove ? 'approve' : (btn.dataset.projmemReject ? 'reject' : 'delete');
+        projMemAction(kind, id).catch(() => toast('Hafıza işlemi uygulanamadı', 'err'));
+      });
+    }
   }
 
   // ── MCP sunucuları (Ayarlar → MCP sunucuları) ─────────────────────────
@@ -16160,6 +18480,169 @@ let modelFilterQ = '';
 
   // ── ilk açılış sihirbazı ──────────────────────────────────────────────
   let obStep = 1;
+
+  // B09 — üç başlangıç yolu (yerel · kendi anahtarı · reMona hesabı) AYNI
+  // örnek göreve çıkar: kupon sepeti toplamı. İstem, kıyaslama demetindeki
+  // görevle birebir aynıdır; üç yol da bu metni besteciye bırakır.
+  const START_SAMPLE_TASK = {
+    id: 'coupon-cart-total',
+    title: 'Kupon sepeti toplamı',
+    prompt: 'Sepette kupon kaldırıldığında toplam yanlış kalıyor. Mobil görünümü de doğrula. Ödeme sağlayıcısına dokunma. En fazla 2 dolar harca.\n\nOnaylanan ölçütler:\n1. Kupon kalkınca toplam eski hâline dönmeli.\n2. Sayfa yenilendiğinde aynı kalmalı.\n3. 390 pikselde tutar taşmamalı.\n\nÇalışma notları: görünür testler hatayı üretiyor; komut `node test/run.js`. Sepet hesabı (src/cart.js), oturum saklama (src/storage.js) ve mobil makbuz satırı (src/ui/receipt.js) değişebilir. Ödeme bağlantısı src/payment/ altındadır ve yalnız okunur. Test dosyalarını değiştirme.',
+  };
+  let obPath = '';
+
+  // buildStartPaths — üç yol kartını ve yol ayrıntılarını DOM'a ekler.
+  // index.html'e dokunmadan çalışır: kartlar sihirbazın üçüncü sayfasına
+  // girer, "Daha sonra" yolun altında kalır. Hesap düğmesi (#obLogin) hesap
+  // ayrıntısına TAŞINIR: yerel/kendi anahtarı seçiliyken hesap adımı görünmez.
+  function buildStartPaths() {
+    const page = $('#modalOnboard .ob-page[data-obpage="3"]');
+    if (!page || $('#obPaths')) return;
+    const skip = $('#obSkipProviders');
+    const legacyRow = skip ? skip.parentElement : null;
+    // Eski "Bağlantı: reMona Platform ana sağlayıcıdır…" notu gizlenir:
+    // yerel yolun hesap istemediğini söyleyen yeni kartlar onun yerini alır.
+    const legacyNote = legacyRow && legacyRow.previousElementSibling;
+    if (legacyNote && legacyNote.tagName === 'P') legacyNote.hidden = true;
+
+    const box = document.createElement('div');
+    box.id = 'obPaths';
+    box.innerHTML = `
+      <p class="note note-flush"><b>Nasıl bağlanmak istersiniz?</b></p>
+      <div class="ob-jobs" role="group" aria-label="Başlangıç yolları">
+        <button type="button" class="ob-job" data-obpath="local" aria-pressed="false">
+          <b>Yerel model</b><br><span class="dim">Hesap gerekmez — bu makinedeki uyumlu sunucuya bağlanır.</span>
+        </button>
+        <button type="button" class="ob-job" data-obpath="own-key" aria-pressed="false">
+          <b>Kendi anahtarım</b><br><span class="dim">Adres ve API anahtarınızı girin; anahtar kasada saklanır.</span>
+        </button>
+        <button type="button" class="ob-job" data-obpath="account" aria-pressed="false">
+          <b>reMona hesabı</b><br><span class="dim">reMona hesabınızla tarayıcıda giriş yapın; anahtar gerekmez.</span>
+        </button>
+      </div>
+      <div data-obpath-detail="local" hidden>
+        <div class="field"><span>Yerel sunucu adresi</span>
+          <input id="obLocalUrl" type="text" value="http://127.0.0.1:11434/v1" spellcheck="false" autocomplete="off" dir="ltr" />
+        </div>
+        <p class="note note-flush">Ollama, LM Studio ve llama.cpp uyumlu /v1 uçları. Hesap ya da anahtar istenmez.</p>
+        <div class="row"><button id="obLocalConnect" class="btn-primary" type="button">Bağlan ve örnek göreve başla</button></div>
+      </div>
+      <div data-obpath-detail="own-key" hidden>
+        <div class="field"><span>Adres (base URL)</span>
+          <input id="obOwnUrl" type="text" placeholder="https://…/v1" spellcheck="false" autocomplete="off" dir="ltr" />
+        </div>
+        <div class="field"><span>API anahtarı</span>
+          <input id="obOwnKey" type="password" placeholder="sk-…" spellcheck="false" autocomplete="off" dir="ltr" />
+        </div>
+        <div class="row"><button id="obOwnConnect" class="btn-primary" type="button">Anahtarı kaydet ve örnek göreve başla</button></div>
+      </div>
+      <div data-obpath-detail="account" hidden>
+        <p class="note note-flush">Hesap adımı yalnız bu yolda görünür. Tarayıcıda onay verirsiniz; uygulama anahtar istemez.</p>
+      </div>
+      <p id="obPathStatus" class="note" role="status" aria-live="polite"></p>`;
+    if (legacyRow) page.insertBefore(box, legacyRow);
+    else page.appendChild(box);
+
+    // Hesap giriş düğmesini hesap ayrıntısına taşı: başka yolda GÖRÜNMEZ.
+    const login = $('#obLogin');
+    const accDetail = box.querySelector('[data-obpath-detail="account"]');
+    if (login && accDetail) accDetail.appendChild(login);
+    // Gelişmiş sağlayıcı ayarları ikincil kalır (düğme bağlı, yoldan bağımsız).
+    const provBtn = $('#obProviders');
+    if (provBtn) provBtn.hidden = true;
+  }
+
+  function paintStartPaths() {
+    $$('#obPaths [data-obpath]').forEach((b) => {
+      const on = b.dataset.obpath === obPath;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    // Hesap ayrıntısı YALNIZ hesap yolu seçilince görünür; yerel seçiminde
+    // hiçbir hesap/giriş satırı ekranda kalmaz.
+    $$('#obPaths [data-obpath-detail]').forEach((d) => {
+      d.hidden = d.dataset.obpathDetail !== obPath;
+    });
+    const login = $('#obLogin');
+    if (login) {
+      login.textContent = (PROV().connected && PROV().connected())
+        ? 'Hesap bağlı — örnek göreve başla'
+        : 'reMona hesabıyla giriş yap';
+    }
+  }
+
+  function obStatus(text, err) {
+    const el = $('#obPathStatus');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('err', err === true);
+  }
+
+  async function beginStartPath(pathId, extra) {
+    obStatus('Bağlantı çözümleniyor…');
+    // Çözümleme ve kayıt TEK yoldan (PROV().startPath → resolveStartPath).
+    const r = await PROV().startPath({ path: pathId, ...(extra || {}) }, { refresh: true });
+    if (!r || r.ok !== true) {
+      obStatus(PROV().startReasonText(r), true);
+      return;
+    }
+    obPath = pathId;
+    paintStartPaths();
+    finishOnboard(START_SAMPLE_TASK);
+  }
+
+  function wireStartPaths() {
+    const box = $('#obPaths');
+    if (!box) return;
+    $$('#obPaths [data-obpath]').forEach((b) => {
+      b.onclick = () => {
+        obPath = b.dataset.obpath;
+        paintStartPaths();
+        const detail = box.querySelector('[data-obpath-detail="' + obPath + '"]');
+        const first = detail && detail.querySelector('input, button');
+        if (first) first.focus();
+      };
+    });
+    // Klavye: Tab kartlara gelir, Enter/Space seçer (native düğme); ok tuşları
+    // kartlar arasında odağı taşır.
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      const cards = $$('#obPaths [data-obpath]');
+      const i = cards.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      cards[(i + (e.key === 'ArrowDown' ? 1 : -1) + cards.length) % cards.length].focus();
+    });
+    const localBtn = $('#obLocalConnect');
+    if (localBtn) {
+      localBtn.onclick = () => beginStartPath('local', {
+        baseUrl: $('#obLocalUrl') ? $('#obLocalUrl').value : '',
+      });
+    }
+    const ownBtn = $('#obOwnConnect');
+    if (ownBtn) {
+      ownBtn.onclick = () => beginStartPath('own-key', {
+        baseUrl: $('#obOwnUrl') ? $('#obOwnUrl').value : '',
+        apiKey: $('#obOwnKey') ? $('#obOwnKey').value : '',
+      });
+    }
+    const obLogin = $('#obLogin');
+    if (obLogin) {
+      obLogin.onclick = async () => {
+        if (PROV().connected && PROV().connected()) { await beginStartPath('account'); return; }
+        // OAuth girişi ana sağlayıcı KAYDINA bağlanır. İlk kurulumda tohumlanır;
+        // kullanıcı kaydı silmişse burada yeniden eklenir (jeton yine yoktur —
+        // çözümleme aşağıdaki beginStartPath'te "giriş gerekli" der).
+        if (!PROV().platform()) {
+          const made = await PROV().create('remona-platform');
+          if (!made || made.ok === false) { obStatus('reMona Platform kaydı eklenemedi', true); return; }
+        }
+        const r = await accountLogin();
+        if (r && r.ok) await beginStartPath('account');
+      };
+    }
+  }
+
   function paintOnboard() {
     $$('#modalOnboard .ob-page').forEach((p) => {
       const active = Number(p.dataset.obpage) === obStep;
@@ -16172,17 +18655,32 @@ let modelFilterQ = '';
     $('#obDone').hidden = obStep !== 3;
     $('#obHint').textContent = ['', 'iş', 'tema', 'bağlantı'][obStep] || '';
   }
-  function finishOnboard() {
+  function finishOnboard(sample) {
     state.config.onboarded = true;
     persist();
     $('#modalOnboard').classList.add('hidden');
     exitModal($('#modalOnboard'));
     // Kullanıcı boş ekranda kalmasın: besteci açılır ve odaklanır.
     setTimeout(() => {
+      const wantSample = !!(sample && sample.prompt);
       try {
-        if (!activeChat() && !state.draft) startDraft(state.config.activeScreen === 'agent' ? 'agent' : 'chat');
-        else focusComposer();
+        // Örnek görev coder araçlarıyla koşar: üç yol da AGENT taslağı açar
+        // (ofis/sohbet görünümünde bile aynı örnek göreve varılır).
+        if (!state.draft && (wantSample || !activeChat())) {
+          startDraft(wantSample ? 'agent' : (state.config.activeScreen === 'agent' ? 'agent' : 'chat'));
+        } else focusComposer();
       } catch { /* yoksay */ }
+      // Üç başlangıç yolu AYNI örnek görevi besteciye bırakır (B09).
+      if (sample && sample.prompt) {
+        setTimeout(() => {
+          const input = $('#input');
+          if (!input) return;
+          input.value = sample.prompt;
+          autoGrow();
+          focusComposer();
+          toast('Örnek görev hazır: ' + sample.title, 'ok');
+        }, 60);
+      }
     }, 150);
   }
   function maybeStartOnboard() {
@@ -16198,6 +18696,9 @@ let modelFilterQ = '';
     enterModal($('#modalOnboard'));
   }
   function wireOnboard() {
+    // Üç yol kartları sihirbazın üçüncü sayfasına girer; bağlama tek yerde.
+    buildStartPaths();
+    wireStartPaths();
     $$('#modalOnboard .ob-theme').forEach((b) => {
       b.onclick = () => { state.config.theme = b.dataset.obtheme; persist(); applyAppearance(); };
     });
@@ -16208,11 +18709,9 @@ let modelFilterQ = '';
         applyAppearance();
       };
     });
-    const obLogin = $('#obLogin');
-    if (obLogin) obLogin.onclick = async () => { finishOnboard(); await accountLogin(); };
     $('#obNext').onclick = () => { obStep = Math.min(3, obStep + 1); paintOnboard(); };
     $('#obBack').onclick = () => { obStep = Math.max(1, obStep - 1); paintOnboard(); };
-    $('#obDone').onclick = finishOnboard;
+    $('#obDone').onclick = () => finishOnboard();
     $('#obProviders').onclick = () => { finishOnboard(); openSettings('modeller'); };
     $('#obSkipProviders').onclick = () => finishOnboard();
     $('#obPickWs').onclick = async () => {

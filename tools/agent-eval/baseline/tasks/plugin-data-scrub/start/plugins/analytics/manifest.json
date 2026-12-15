@@ -1,0 +1,7 @@
+{
+  "name": "analytics",
+  "version": "1.0.0",
+  "permissions": {
+    "outbound": ["event.name", "event.page", "event.locale"]
+  }
+}

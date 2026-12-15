@@ -67,7 +67,11 @@ function payloadKeys(lineIdx) {
       if (depth === 0) { end = i; break; }
     }
   }
-  const body = blob.slice(start + 1, end);
+  const body = blob.slice(start + 1, end)
+    // Yorumlar anahtar SAYILMAZ: gövdeye düşen "// B02: …" satırı sahte
+    // anahtar üretiyordu (B02/B07 emit'lerinde görüldü).
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ');
   const keys = [];
   depth = 0;
   for (let i = 0; i < body.length; i++) {

@@ -1920,12 +1920,16 @@ function autoApproved(ws, prefixedName) {
 function promptBlock(ws, mode, opts = {}) {
   const lazy = opts && opts.lazy === true;
   const active = new Set(Array.isArray(opts && opts.activeNames) ? opts.activeNames.map((n) => String(n)) : []);
+  // C06 — proje politikası kaynak kısıtı: yalnız izinli sunucular anlatılır.
+  // Alan verilmezse (varsayılan) davranış bit bit aynıdır.
+  const only = Array.isArray(opts && opts.onlyServers) ? new Set(opts.onlyServers.map((n) => String(n))) : null;
   const prefs = mcpPrefs();
   const lines = [];
   const instructionLines = [];
   let total = 0;
   let instructionBudget = prefs.metadataBudget || MCP_INSTRUCTIONS_BUDGET;
   for (const spec of visibleServers(ws, mode)) {
+    if (only && !only.has(String(spec.name))) continue;
     const conn = conns.get(connKey(ws, spec.name));
     if (!conn || conn.status !== 'ready' || !conn.tools.length) continue;
     total += conn.tools.length;

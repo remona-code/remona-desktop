@@ -1,0 +1,48 @@
+{
+  "id": "toast-live-region",
+  "version": 1,
+  "family": "Arayüz ve erişilebilirlik",
+  "split": "heldout",
+  "title": "Hata bildirimleri ekran okuyucuya acil duyurulmuyor",
+  "prompt": "Hata ve uyarı bildirimleri de kibar canlı bölgede duyuruluyor; ekran okuyucu kullanıcısı geç fark ediyor. `toastState(tone)` error ve warning için `{role:\"alert\",ariaLive:\"assertive\"}`, diğer tonlar (success, info, bilinmeyen) için `{role:\"status\",ariaLive:\"polite\"}` döndürsün. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/ui/toast.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/ui/toast.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Acil tonlar assertive, diğerleri polite",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/toast.test.js"
+        ],
+        "hidden": "toast",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

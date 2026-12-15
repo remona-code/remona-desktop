@@ -435,6 +435,16 @@ svg.ico {
   color: #d0d0d0; max-height: 240px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
 }
 
+/* ── Kanıt Kartı (F07) ── */
+.ev-card {
+  margin: 8px 0; padding: 9px 11px; border: 1px solid var(--border);
+  border-radius: var(--r-3); background: var(--bg-2); font-size: 11.5px;
+}
+.ev-head { display: flex; align-items: center; gap: 6px; color: var(--text); margin-bottom: 4px; }
+.ev-row { display: flex; gap: 8px; padding: 1px 0; }
+.ev-k { color: var(--muted); flex: 0 0 42px; }
+.ev-v { color: var(--text); min-width: 0; word-break: break-word; font-variant-numeric: tabular-nums; }
+
 /* ── Onay & Plan Kartları (.approval-card, .plan-card) ── */
 .approval-card {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -1049,12 +1059,16 @@ function apiFetch(path, opts) {
 async function doAuth(tok) {
   if (!tok) return true;
   try {
+    let profile = '';
+    try { profile = new URLSearchParams(location.search).get('profile') || ''; } catch (e) { /* yoksay */ }
     const r = await fetch(BASE + '__auth', {
       method: 'POST',
-      headers: { 'X-Remote-Token': tok },
+      headers: profile ? { 'X-Remote-Token': tok, 'X-Remote-Profile': profile } : { 'X-Remote-Token': tok },
       credentials: 'same-origin',
       cache: 'no-store',
     });
+    const j = await r.json().catch(() => ({}));
+    if (j && j.deviceToken) T = j.deviceToken;
     return r.ok;
   } catch (e) { return true; }
 }
@@ -1448,6 +1462,42 @@ function toolRow(t) {
   return rowEl;
 }
 
+// ── Kanıt Kartı (F07 — küçük ekranda fark · test · bütçe) ──
+function evidenceCard(e) {
+  if (!e || typeof e !== 'object') return null;
+  const d = e.diff && typeof e.diff === 'object' ? e.diff : {};
+  const t = e.test && typeof e.test === 'object' ? e.test : null;
+  const b = e.budget && typeof e.budget === 'object' ? e.budget : null;
+  const rows = [];
+  const anyDiff = Number(d.add) || Number(d.del) || Number(d.files);
+  rows.push(['Fark', anyDiff ? ('+' + (Number(d.add) || 0) + ' −' + (Number(d.del) || 0) + ' · ' + (Number(d.files) || 0) + ' dosya') : 'değişiklik yok']);
+  if (t) {
+    const bits = [(Number(t.passed) || 0) + '/' + (Number(t.testsRun) || 0)];
+    if (Number(t.failed)) bits.push(Number(t.failed) + ' başarısız');
+    else if (Number(t.skipped)) bits.push(Number(t.skipped) + ' atlandı');
+    if (t.evidence === 'pass') bits.push('geçti');
+    else if (t.evidence !== 'fail') bits.push('doğrulanmadı');
+    if (t.runner) bits.push(t.runner);
+    rows.push(['Test', bits.join(' · ')]);
+  } else rows.push(['Test', 'test kaydı yok']);
+  if (b) {
+    const usd = Number(b.usd);
+    const lim = Number(b.limitUsd);
+    let s = '$' + (Number.isFinite(usd) ? usd.toFixed(2) : '0.00');
+    if (lim > 0) s += ' / $' + lim.toFixed(2);
+    if (Number(b.tokens) > 0) s += ' · ' + Number(b.tokens) + ' token';
+    if (b.priced === false) s += ' · fiyat yok';
+    rows.push(['Bütçe', s]);
+  } else rows.push(['Bütçe', 'bütçe kaydı yok']);
+  return h('div', { class: 'ev-card' }, [
+    h('div', { class: 'ev-head' }, [ico('check', 13), h('b', { text: 'Kanıt özeti' })]),
+    ...rows.map(([k, v]) => h('div', { class: 'ev-row' }, [
+      h('span', { class: 'ev-k', text: k }),
+      h('span', { class: 'ev-v', text: v }),
+    ])),
+  ]);
+}
+
 // ── Onay & Plan Kartları (Desktop Birebir) ──
 function approvalCard(a) {
   if (a.status && a.status !== 'pending') {
@@ -1712,6 +1762,11 @@ function renderChat() {
     renderEmptyState(box);
     return;
   }
+  const ev = S.evidence && typeof S.evidence === 'object' ? S.evidence : null;
+  if (ev && (ev.test || ev.budget || (ev.diff && (Number(ev.diff.files) || Number(ev.diff.add) || Number(ev.diff.del))))) {
+    const card = evidenceCard(ev);
+    if (card) box.appendChild(card);
+  }
   if (S.pending && S.pending.plan) {
     box.appendChild(h('div', { class: 'queue-strip queue', text: 'Plan onayı bekleniyor — kart aşağıda.' }));
   }
@@ -1909,15 +1964,20 @@ function newChat(m) {
   });
 }
 async function approveTool(a, allow, always) {
-  const r = await post('/api/approve', { kind: 'tool', id: a.id, allow: allow, always: always });
+  const r = await post('/api/approve', {
+    kind: 'tool', id: a.id, allow: allow, always: always,
+    summaryHash: a.summaryHash || '',
+  });
   if (r) banner(allow ? 'İzin verildi' : 'Reddedildi');
 }
 async function approvePlan(exec) {
-  const r = await post('/api/approve', { kind: 'plan', exec: exec });
+  const ph = S && S.pending && S.pending.plan ? S.pending.plan.summaryHash : '';
+  const r = await post('/api/approve', { kind: 'plan', exec: exec, summaryHash: ph || '' });
   if (r) banner('Plan onaylandı — koşu başlıyor');
 }
 async function dismissPlan() {
-  const r = await post('/api/approve', { kind: 'plan', exec: '' });
+  const ph = S && S.pending && S.pending.plan ? S.pending.plan.summaryHash : '';
+  const r = await post('/api/approve', { kind: 'plan', exec: '', summaryHash: ph || '' });
   if (r) banner('Plan kapatıldı');
 }
 
@@ -2120,6 +2180,7 @@ function stateSignature(j) {
     chats.length, chats.map((c) => c.id + ':' + (c.updatedAt || 0) + ':' + (c.running ? 1 : 0) + ':' + (c.pinned ? 1 : 0) + ':' + (c.archived ? 1 : 0) + ':' + (c.unread ? 1 : 0)).join(','),
     JSON.stringify(j.config || {}),
     JSON.stringify(j.pending || {}),
+    JSON.stringify(j.evidence || {}),
     pending,
   ].join('|');
 }

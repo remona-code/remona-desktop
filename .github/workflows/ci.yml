@@ -6,7 +6,9 @@ on:
   pull_request:
 
 jobs:
-  desktop-checks:
+  # Hızlı kademe: her push/PR'da electron-free, çevrimdışı, deterministik denetimler.
+  # Kademe/sahip/kritik kaydı tools/ci-tiers.json'dadır; citiers-check bu kaydı doğrular.
+  fast:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,31 +29,14 @@ jobs:
             node --check "$f"
           done
 
-      - name: unit checks (electron-free)
-        run: |
-          node tools/toolparse-check.mjs
-          node tools/gateway-check.mjs
-          node tools/agentprompt-check.mjs
-          node tools/skills-check.mjs
-          node tools/mcp-check.mjs
-          node tools/cost-check.mjs
-          node tools/agentctx-check.mjs
-          node tools/platform-check.mjs
-          node tools/plangate-check.mjs
-          node tools/oauth-check.mjs
-          node tools/logger-check.mjs
-          node tools/stop-check.mjs
-          node tools/automations-check.mjs
-          node tools/provider-io-check.mjs
-          node tools/stats-check.mjs
-          node tools/nobridge-check.mjs
-          node tools/update-check.mjs
-          node tools/agentbrowser-check.mjs
-          node tools/computer-check.mjs
+      - name: kademe manifesti
+        run: node tools/citiers-check.mjs
 
-      - name: no orphaned check harnesses
-        run: node tools/wiring-check.mjs
+      - name: hızlı kademe (electron-free)
+        run: node tools/ci-tier.mjs fast
 
+  # Kullanıcının Windows UI işi AYNEN korunur: live kademesindeki üç betiği
+  # gerçek pencerede koşar (fast kademesi bunları koşmaz).
   desktop-ui:
     runs-on: windows-latest
     timeout-minutes: 15

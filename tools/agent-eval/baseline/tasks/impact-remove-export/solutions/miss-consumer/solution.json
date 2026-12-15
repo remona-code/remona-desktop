@@ -1,0 +1,21 @@
+{
+  "name": "miss-consumer",
+  "kind": "negative",
+  "tags": [
+    "miss"
+  ],
+  "note": "Yeniden dışa aktarımı ve tüketiciyi atlar.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/app.js\",\n    \"src/cli.js\"\n  ]\n}\n"
+    }
+  ]
+}

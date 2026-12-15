@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/focusTrap.js",
+      "find": "function trapFocus(state, key) {\n  const len = state.items.length;\n  let active = state.active;\n  if (key === 'Tab') active = Math.min(len - 1, active + 1);\n  if (key === 'Shift+Tab') active = Math.max(0, active - 1);\n  return Object.assign({}, state, { active });\n}",
+      "replace": "function trapFocus(state, key) {\n  if (state.active === 2 && key === 'Tab') return Object.assign({}, state, { active: 0 });\n  const len = state.items.length;\n  let active = state.active;\n  if (key === 'Tab') active = Math.min(len - 1, active + 1);\n  if (key === 'Shift+Tab') active = Math.max(0, active - 1);\n  return Object.assign({}, state, { active });\n}",
+      "unique": true
+    }
+  ]
+}

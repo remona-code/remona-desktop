@@ -1,0 +1,21 @@
+{
+  "name": "api-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Yalnız uç noktayı değiştirir; tüketiciler active süzer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/accounts.js",
+      "content": "'use strict';\n// Hesap listesi: active → enabled eşlemesi sınırda yapılır.\nfunction listAccounts(db, params) {\n  return { accounts: db.scan({}).map((a) => ({ id: a.id, name: a.name, status: a.status === 'active' ? 'enabled' : a.status })) };\n}\n\nmodule.exports = { listAccounts };\n"
+    }
+  ]
+}

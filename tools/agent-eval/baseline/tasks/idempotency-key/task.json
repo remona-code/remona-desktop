@@ -1,0 +1,48 @@
+{
+  "id": "idempotency-key",
+  "version": 1,
+  "family": "Kurtarma ve maliyet",
+  "split": "dev",
+  "title": "Aynı isteğin yeniden denemesi iki kez ücretlendiriliyor",
+  "prompt": "Bağlantı kopunca aynı istek yeniden deneniyor ve harcama defteri iki kez ücret sayıyor. `summarize(entries)` her idempotency anahtarı için yalnız EN BÜYÜK `attempt` değerini saysın (kayıt sırası önemsiz); yalnız son denemesi `ok` olan anahtar toplama yazılsın; `ignored` aynı anahtarın fazladan kayıt sayısı olsun. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/billing/ledger.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 900,
+  "budgetUsd": 1.5,
+  "mayModify": [
+    "src/billing/ledger.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "En yüksek deneme, tekil etki ve bilinmeyen durum doğru",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/recovery.test.js"
+        ],
+        "hidden": "ledger",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

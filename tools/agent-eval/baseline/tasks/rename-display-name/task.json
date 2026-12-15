@@ -1,0 +1,66 @@
+{
+  "id": "rename-display-name",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "heldout",
+  "title": "Kullanıcı alanı name → displayName olarak yeniden adlandırılıyor",
+  "prompt": "Kullanıcı API sözleşmesinde `name` alanı `displayName` olarak yeniden adlandırılıyor. Uç nokta artık `displayName` döndürsün (`name` alanı kalmayacak); aktif rapor ve kullanıcı CSV tüketicileri yeni alanı kullansın. Durum süzgeci ve CSV sütun sırası korunsun. `src/db.js` paylaşılır, değiştirme. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 1200,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/**",
+    "test/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Sözleşme displayName taşır, name taşımaz",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "rename-display-name-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "İki tüketici yeni alanı kullanır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "rename-display-name-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

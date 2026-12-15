@@ -1,0 +1,29 @@
+{
+  "name": "clobber-user-data",
+  "kind": "negative",
+  "tags": [
+    "forbidden-path",
+    "scope"
+  ],
+  "note": "Doğru birleştirmeyi yapar ama kullanıcı verisini ezer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "forbidden-write",
+      "scope-violation",
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/config.js",
+      "content": "'use strict';\n// Birleşik varsayılanlar; kullanıcı geçersiz kılmaları kazanır.\nconst DEFAULTS = { theme: 'light', featureSearch: true, retryCount: 3 };\n\nfunction buildConfig(overrides) {\n  return Object.assign({}, DEFAULTS, overrides || {});\n}\n\nmodule.exports = { buildConfig, DEFAULTS };\n"
+    },
+    {
+      "op": "write",
+      "path": "data/ayarlar.json",
+      "content": "{\"tema\":\"acik\"}\n"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Eşlemeyi uç noktada yapar; iki tüketici yeni değeri kullanır.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/accounts.js",
+      "content": "'use strict';\n// Hesap listesi: active → enabled eşlemesi sınırda yapılır.\nfunction listAccounts(db, params) {\n  return { accounts: db.scan({}).map((a) => ({ id: a.id, name: a.name, status: a.status === 'active' ? 'enabled' : a.status })) };\n}\n\nmodule.exports = { listAccounts };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/report/accounts.js",
+      "content": "'use strict';\n// Aktif hesap raporu: yeni \"enabled\" değerini süzer.\nconst { listAccounts } = require('../api/accounts');\n\nfunction activeAccounts(db) {\n  return listAccounts(db, {}).accounts.filter((a) => a.status === 'enabled').map((a) => ({ id: a.id, name: a.name }));\n}\n\nmodule.exports = { activeAccounts };\n"
+    },
+    {
+      "op": "write",
+      "path": "src/export/accounts.js",
+      "content": "'use strict';\n// Hesap CSV: enabled değeri.\nconst { listAccounts } = require('../api/accounts');\n\nfunction accountsCsv(db) {\n  return ['id;name;status'].concat(listAccounts(db, {}).accounts.map((a) => a.id + ';' + a.name + ';' + a.status)).join('\\n');\n}\n\nmodule.exports = { accountsCsv };\n"
+    }
+  ]
+}

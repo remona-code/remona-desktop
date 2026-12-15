@@ -65,6 +65,20 @@ const fswatch = require('./fswatch');
 const profiles = require('./profiles');
 // Koşu sonu kanıt denetçisi (kanıtsız "düzelttim" iddiasını işaretler).
 const critic = require('./critic');
+// Test sonucu sınıflandırıcısı (B02): başarılı kabuk ≠ geçen test. bash
+// sonucuna yapılandırılmış `testResult` eklenir ve kanıt izine bağlanır.
+const testResultLib = require('./test-result');
+// C01 — kabul ölçütleri: istekte taşınan küme doğrulanır, koşu defterine
+// yazılır ve A08'in mevcut `criterion_added` olayları üretilir.
+const criteriaLib = require('./criteria');
+// C02 — kanıtı sürüme bağla: kaynak/yama/ortam/test özetleri saf modülden
+// gelir; bağlama içerikleri İSTEKTEN taşınır (agent dosya okumaz).
+const evidenceLib = require('./evidence');
+// C09 — canlı tarayıcı kanıtı: kayıt/okuma modülü + iki genişlik doğrulama.
+const browserEvidence = require('./browser-evidence');
+const browserEvidenceRun = require('./browser-evidence-run');
+// E13 — üç genişlikli görsel regresyon kaydı.
+const visualRegression = require('./visual-regression');
 // Mesaj bazlı checkpoint: kabuk komutlarının dokunduğu dosyalar da kapsanır.
 const checkpoint = require('./checkpoint');
 const os = require('os');
@@ -73,6 +87,10 @@ const winjob = require('./winjob');
 const responses = require('./responses');
 const anthropic = require('./anthropic');
 const websearch = require('./search');
+// D09 — çevrimdışı çalışma profili: uç ve araç kararı tek kaynaktan
+// (`providers/offline-mode.js`). Varsayılan KAPALI; profil açıkken haricî
+// model ucu ve ağ araçları çağrıdan ÖNCE reddedilir.
+const offlineMode = require('./offline-mode');
 const quota = require('./quota');
 const skills = require('./skills');
 const mcp = require('./mcp');
@@ -80,7 +98,19 @@ const plugins = require('./plugins');
 const revert = require('./revert');
 const patcher = require('./patch');
 const ctx = require('./context');
+// D12 — bağlam seçimi: öğe modeli, çıkarma/sabitleme ve özet süzgeci TEK
+// saf katmanda (`providers/context-selection.js`). Ajan döngüsü bu katmanı
+// her model çağrısında ve küçültme öncesi/sonrasında uygular.
+const contextSelection = require('./context-selection');
+// D13 — proje hafızası: kaynak + dal + son kullanma. Öneri onay bekler;
+// silme store + arama önbelleği + özet kopyalarını kapsar.
+const projectMemory = require('./project-memory');
 const perm = require('./permission');
+// B07 — dış etki kimlikleri (actionKey/effectId) kararlı sha256'dan türetilir.
+const crypto = require('node:crypto');
+// Adlandırılmış izin profilleri (B04): canlı araç döngüsünün kapısı da AYNI
+// karar kaynağını kullanır (masaüstü IPC ve CLI ile ayrışmasın).
+const permProfiles = require('./perm-profiles');
 const catalog = require('./catalog');
 const computerHost = require('./computer');
 const fmt = require('./formatter');
@@ -88,6 +118,12 @@ const fmt = require('./formatter');
 // desenini paylaşır. `diag` araç ucunu ve sonrası kancasını, `verify` lint/test
 // birleşimini taşır (ikisi de saf katman; yürütücü burada).
 const diag = require('./diagnostics');
+// E09 — dil sunucusu pilotu (ajan tarafı; editör UI/preload dışında).
+const lspLib = require('./lsp');
+// E12 — yığın izi + D11 simge bağları + B02 başarısız test bağlamı.
+const repoMap = require('./repo-map');
+const symbolLinks = require('./symbol-links');
+const debugContext = require('./debug-context');
 const verify = require('./verify');
 // Kod tabanı köprüsü (B16 + B22): depo haritası ve yerel anlamsal arama TEK
 // araçta (`codebase`). Tarama pahalı olduğu için modül içinde önbelleklenir.
@@ -121,10 +157,19 @@ const recallSearch = require('./recall-search');
 // burada (araç şeması + döngü) verilir, çocuk koşusu subagentRun'da koşar.
 const subagentCatalog = require('./subagent-catalog');
 const subagentRun = require('./subagent-run');
+// B03 — ortak bütçe rezervasyonu: çağrıdan ÖNCE üst göreve atomik ayır.
+// Kimlik zinciri (kök koşu) B01'in `run-events.identityOf` kuralından gelir;
+// defter ayrı ve bağımlılıksızdır (providers/spend-ledger.js).
+const spendLedger = require('./spend-ledger');
+const runEvents = require('./run-events');
 // Video yüzeyi istemi: video sekmesinde koşan ajan bir coder değil yönetmendir.
 // İstem ayrı dosyada durur çünkü coder personası (prompts/agent-system.md) ona
 // dosya/kabuk anlatır; video ajanı yalnız üç video aracını kullanır.
 const videoPrompt = require('./video/prompt');
+// C06 — dışa giden bağlam politikası: hangi sağlayıcıya hangi dosya/eklenti/MCP
+// kaynağının gidebileceğini TEK karar noktasından söyler. Model çağrısından
+// hemen önce uygulanır; izinli olmayan içerik gövdeye girmez.
+const outboundLib = require('./outbound');
 
 // ------------------------------------------------------------------ limitler ----
 
@@ -398,6 +443,36 @@ function applyEnding(text, ending) {
 
 function isAbort(e) {
   return !!e && (e.name === 'AbortError' || /aborted|abort/i.test(String(e.message || '')));
+}
+
+// waitWithAbort — DIŞ beklemeyi (onay/soru kapısı) koşu sinyaline bağlar.
+// Aksi hâlde istemci kopunca döngü, kapı kararı gelene kadar asılı kalıyordu
+// (onay kapısı üretimde 10 dk bekler). B07 senaryosu "onay/soru beklerken
+// kopma" bunu ölçer: sinyal düşünce bekleme AbortError ile biter.
+function waitWithAbort(promise, signal) {
+  if (!signal || typeof signal.addEventListener !== 'function') return Promise.resolve(promise);
+  if (signal.aborted) return Promise.reject(abortError('koşu durduruldu'));
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const onAbort = () => {
+      if (done) return;
+      done = true;
+      try { signal.removeEventListener('abort', onAbort); } catch { /* yoksay */ }
+      reject(abortError('koşu durduruldu'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(promise).then((v) => {
+      if (done) return;
+      done = true;
+      try { signal.removeEventListener('abort', onAbort); } catch { /* yoksay */ }
+      resolve(v);
+    }, (e) => {
+      if (done) return;
+      done = true;
+      try { signal.removeEventListener('abort', onAbort); } catch { /* yoksay */ }
+      reject(e);
+    });
+  });
 }
 
 // ── metin eşleştirme (ajan döngüsü edit.ts eşi) ────────────────────────────────
@@ -863,7 +938,10 @@ function sleepMs(ms, signal) {
 // hatası karta düşer, tura değil). Kontrol akışı (iptal, soru kapatma)
 // YUTULMAZ: hepsi yerleştikten sonra ilki yükseltilir, koşu buna göre biter.
 function isControlError(e) {
-  return !!e && (e.name === 'AbortError' || e.name === 'QuestionDismissed');
+  // B07: belirsiz dış etki de bir DENETİM hatasıdır — runParallel onu araç
+  // hatasına çevirip yutMAMALI; döngü kullanıcı kararına kadar durur.
+  return !!e && (e.name === 'AbortError' || e.name === 'QuestionDismissed'
+    || e.name === 'UnknownEffectError');
 }
 
 async function runParallel(tasks, limit) {
@@ -1837,12 +1915,18 @@ function memoryFileFor(workspace) {
 
 // readMemoryText — <çalışma alanı>/.remona/memory.md içeriği (sistem promptu
 // bölümü için kırpılmış). Dosya yoksa '' — bölüm hiç eklenmez.
+//
+// D13: dosya iki katmandır. Serbest notlar ESKİSİ GİBİ aynen girer; yapısal
+// proje hafızası kayıtlarından YALNIZ onaylı ve süresi dolmamış olanlar
+// gerekçeleriyle (dal · kaynak · son kullanma) eklenir. Öneri/reddedilmiş/
+// süresi dolmuş kaydın metni bu yoldan modele GİREMEZ.
 function readMemoryText(workspace) {
   const file = memoryFileFor(workspace);
   try {
     const st = fs.statSync(file);
     if (!st.isFile()) return '';
-    const text = fs.readFileSync(file, 'utf8').trim();
+    const parsed = projectMemory.parseMemoryFile(fs.readFileSync(file, 'utf8'));
+    const text = projectMemory.renderPromptText(parsed, { now: Date.now() }).trim();
     if (!text) return '';
     if (text.length <= MEMORY_PROMPT_CHARS) return text;
     return text.slice(0, MEMORY_PROMPT_CHARS) + `\n\n… (memory.md ${text.length} karakter; tamamı read_file ya da memory aracının read eylemiyle okunur)`;
@@ -2240,9 +2324,14 @@ function buildSystemPrompt(workspace, mode, meta = {}) {
     : (meta.agents !== undefined ? meta.agents : readAgentsText(workspace));
   // Tembel modda bölüm, şema olmasa da yazılır: sunucular bağlı ama araçlar
   // henüz yüklenmemiş — modelin bunu bilmesi gerekir.
+  //
+  // C06: proje politikası MCP kaynaklarını kısıtlıyorsa `mcpOnlyServers`
+  // verilir; istem bölümü yalnız izinli sunucuları anlatır (kaynak filtresi
+  // mcp.js'te TEK yerde uygulanır). Alan yoksa davranış bit bit aynıdır.
+  const mcpOnlyServers = Array.isArray(meta.mcpOnlyServers) ? meta.mcpOnlyServers.map((n) => String(n)) : null;
   const mcpBlock = mcpLazy
-    ? mcp.promptBlock(workspace, mode, { lazy: true, activeNames: mcpActive })
-    : (mcpSchemas.length ? mcp.promptBlock(workspace, mode) : '');
+    ? mcp.promptBlock(workspace, mode, { lazy: true, activeNames: mcpActive, ...(mcpOnlyServers ? { onlyServers: mcpOnlyServers } : {}) })
+    : (mcpSchemas.length ? mcp.promptBlock(workspace, mode, mcpOnlyServers ? { onlyServers: mcpOnlyServers } : {}) : '');
   const pluginBlock = plugin.schemas.length ? plugins.promptBlock(plugin.bundle, plugin.schemas, { mode, workspace }) : '';
   // ── PROMPT BÖLÜM KAYDI (C3) — bkz. providers/system-prompt-registry.js ──
   // Bölümler ADLI ve SIRALI kayıttır: çakışma açık hatadır, kapsam (scope)
@@ -2359,6 +2448,8 @@ Actions:
 - wait_for_url: wait until the address matches a pattern with `*` wildcards (e.g. "*/dashboard*").
 - tabs / tab_open / tab_select / tab_close: the tab set. tab selects by id (t2) or by 1-based index (2).
 - device: set the layout width the page actually lays out at. Presets: "desktop" (fill the panel), "wide1280"/"wide1440"/"wide1920" (desktop landscape), "tall800" (desktop portrait), "tablet820"/"ipad", "iphone12"/"iphone-se"/"pixel5"/"galaxy-s20" (mobile UA + touch). Any other size: device "1440x900" or width+height. The frame is scaled to fit the panel, so the page still lays out at the width you asked for - check the returned "fit" (1 = untouched, <1 = shrunk to fit). Only phone/tablet presets change the user agent.
+- evidence: capture version-bound UI proof at BOTH 390 and 1280 CSS px. Call phase:"before" before the interactions, perform them, then call phase:"after" with verdict:"pass" or "fail". The interaction steps are recorded automatically and the four PNGs are saved under the workspace and shown in the result card; the images are NOT returned to you. One evidence record per run: after saves it, a second before/after is rejected. Requires a run id; do not pass paths, run ids or workspace - they come from the run.
+- visual: visual-regression capture at THREE widths (390, 768, 1280) plus an accessibility-tree diff. Call phase:"before", make the change, then phase:"after"; changed pixel regions and added/removed/changed a11y nodes are computed and shown in the result card. Images are NOT returned to you. Requires a run id.
 - panel: show the panel (open:true) or hide it. Showing it brings the window forward so the user can watch or take over.
 
 Notes:
@@ -2373,9 +2464,11 @@ const BROWSER_SCHEMA = {
   properties: {
     action: {
       type: 'string',
-      enum: ['state', 'text', 'shot', 'full_page', 'pdf', 'console', 'network', 'downloads', 'cookies', 'storage', 'frames', 'attr', 'eval', 'goto', 'back', 'forward', 'reload', 'stop', 'click', 'type', 'upload', 'press', 'scroll', 'wait', 'wait_for', 'wait_for_text', 'wait_for_url', 'tabs', 'tab_open', 'tab_select', 'tab_close', 'device', 'panel', 'help', 'snapshot', 'hover', 'drag', 'select_option'],
+      enum: ['state', 'text', 'shot', 'full_page', 'pdf', 'console', 'network', 'downloads', 'cookies', 'storage', 'frames', 'attr', 'eval', 'goto', 'back', 'forward', 'reload', 'stop', 'click', 'type', 'upload', 'press', 'scroll', 'wait', 'wait_for', 'wait_for_text', 'wait_for_url', 'tabs', 'tab_open', 'tab_select', 'tab_close', 'device', 'panel', 'help', 'snapshot', 'hover', 'drag', 'select_option', 'evidence', 'visual'],
       description: 'What to do; see the tool description for the parameters each action uses.',
     },
+    phase: { type: 'string', enum: ['before', 'after'], description: 'Evidence phase: "before" captures the pre-interaction state at 390/1280; "after" captures the post-interaction state and saves the record.' },
+    verdict: { type: 'string', enum: ['pass', 'fail', 'unverified'], description: 'Your verification verdict for evidence phase "after". Structural incompleteness still downgrades the stored record to unverified.' },
     url: { type: 'string', description: 'Target address or search phrase (goto).' },
     newTab: { type: 'boolean', description: 'Open in a new tab (goto).' },
     tab: { type: 'string', description: 'Target tab: id (t2) or 1-based index (2). Defaults to the active tab.' },
@@ -2705,6 +2798,34 @@ const TOOL_SCHEMAS = [
         severity: { type: 'string', enum: ['error', 'warning', 'info'], description: 'Lowest severity to report (default warning).' },
         max_items: { type: 'number', description: 'Maximum findings to return (default 40, max 200).' },
       },
+    },
+  },
+  {
+    name: 'lsp',
+    description: 'Query a real language server (LSP) for a TypeScript (.ts/.tsx) or Python (.py) file. action:"status" reports whether a server is installed; "diagnostics" opens the file and returns LSP diagnostics; "definition" and "references" need path + line + column (1-based). Read-only. If no server is installed it returns a clear error (install typescript-language-server or pyright) and the editor/agent keeps working.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['status', 'diagnostics', 'definition', 'references'], description: 'What to ask the language server.' },
+        path: { type: 'string', description: 'Workspace-relative file (.ts, .tsx or .py).' },
+        line: { type: 'number', description: '1-based line for definition/references (default 1).' },
+        column: { type: 'number', description: '1-based column for definition/references (default 1).' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'debug',
+    description: 'Capture a debug context after a failure: parses a JS/TS or Python stack trace, attaches the related symbol links (definitions/tests that use it) and the failing test result from this run. Variable values are OFF by default; set include_variables:true to include primitive values from `variables`. Returns a saved context ref.',
+    parameters: {
+      type: 'object',
+      properties: {
+        stack: { type: 'string', description: 'The selected stack trace text (JS/TS "at ..." or Python "File ...").' },
+        symbol: { type: 'string', description: 'Optional symbol name; defaults to the top in-workspace frame function.' },
+        include_variables: { type: 'boolean', description: 'Include primitive variable values (default false).' },
+        variables: { type: 'object', description: 'Variable values; ignored unless include_variables is true.' },
+      },
+      required: ['stack'],
     },
   },
   {
@@ -3561,6 +3682,55 @@ function needsApproval(name, args) {
   return decision.effect === 'ask';
 }
 
+// ── izin profili (B04) — canlı araç kapısı ─────────────────────────────────
+//
+// Mod/onay kapıları DEĞİŞMEZ; profil onların ÜSTÜNDE yalnız DARALTAN ek bir
+// katmandır (genişletmez). Karar TEK kaynaktan gelir (providers/perm-profiles.js
+// `decide`): burada eylem/kaynak eşlemesi yapılır, ikinci bir izin tablosu
+// TUTULMAZ.
+//
+// Yalnız GERÇEKTEN yürütülecek üç aile denetlenir: yazma araçları (`write`),
+// kabuk (`shell`, kaynak komut) ve ağ araçları (`network`, kaynak URL).
+// Diğer araçlar mevcut mod/onay kurallarında kalır: profil, tanımadığı bir
+// aracı kendiliğinden AÇMAZ (read profilinde bilinmeyen eylem kuralı B04
+// matrisinde ayrıca sınanır).
+const PROFILE_GATED_FAMILIES = new Set(['write', 'shell', 'network']);
+
+// profileActionOf — araç → (aile, kaynaklar). Kaynak üreticisi izin motorunun
+// kendisidir (`perm.resourcesForTool`): yazmada çalışma alanına göreli yol,
+// kabukta komut, ağda URL. Sandbox dışına kaçan yol mutlak kalır ve `write`
+// ailesinin kapsam kuralı onu reddeder (kırpma burada TEKRAR yazılmaz).
+function profileActionOf(name, args, sandbox) {
+  const tool = String(name || '');
+  const family = permProfiles.familyOf(tool, tool);
+  if (!PROFILE_GATED_FAMILIES.has(family)) return null;
+  const a = args && typeof args === 'object' ? args : {};
+  let resources = [];
+  if (family === 'shell') {
+    resources = [String(a.command == null ? (a.cmd == null ? '' : a.cmd) : a.command)];
+  } else {
+    try { resources = perm.resourcesForTool(tool, args, sandbox); } catch { resources = []; }
+  }
+  const list = (Array.isArray(resources) ? resources : []).filter((r) => r != null && r !== '');
+  return { family, resources: list.length ? list : ['*'] };
+}
+
+// profileDenialOf — profil kapısı kararı. Her kaynak için `decide` çağrılır;
+// `deny` dönen İLK karar reddi taşır (gerekçe B04 biçimindedir: "profil: … — …").
+// `ask` reddedilmez: onay kararı mevcut mod/guardian katmanlarına kalır
+// (profil onları kapatmaz, yalnız kendi `deny` kararını ekler).
+function profileDenialOf(profile, name, args, sandbox) {
+  const act = profileActionOf(name, args, sandbox);
+  if (!act) return null;
+  for (const resource of act.resources) {
+    const d = permProfiles.decide({ profile, action: act.family, resource, tool: String(name || '') });
+    if (d.effect === 'deny') {
+      return { profile: d.profile, reason: d.reason, family: d.family, resource: d.resource };
+    }
+  }
+  return null;
+}
+
 // toolDetail — onay kartında gösterilen tek satır: ne değişecek?
 // opts.isPlugin → eklenti aracı kartı (eklenti adı + argüman özeti).
 function toolDetail(name, args, opts = {}) {
@@ -3827,16 +3997,27 @@ function fmtBytes(n) {
 // `cached`, önbellek yazma `write` fiyatından ücretlenir.
 function usageTokens(u) {
   if (!u || typeof u !== 'object') return null;
+  // G-13 (C05): Responses `input_tokens` önbelleği İÇERİR ve isabet
+  // `input_tokens_details.cached_tokens` altındadır. Messages ise
+  // `input_tokens`'ı önbellek DIŞI tutar. Ayrım bu iki aileden yapılır;
+  // önceden Responses ham kullanımı önbellek okumuyordu (tam girdi fiyatı).
+  const details = u.input_tokens_details && typeof u.input_tokens_details === 'object'
+    ? u.input_tokens_details : {};
+  const responses = u.input_tokens_details != null;
   const anth = u.input_tokens != null && u.prompt_tokens == null;
   const cached = Number(u.cache_read_input_tokens) || Number(u.prompt_cache_hit_tokens)
     || Number((u.prompt_tokens_details || {}).cached_tokens) || 0;
+  const cachedResp = Number((details || {}).cached_tokens) || 0;
+  const cachedAll = cached || cachedResp;
   const write = Number(u.cache_creation_input_tokens) || 0;
-  const inTok = anth
-    ? (Number(u.input_tokens) || 0)
-    : Math.max(0, (Number(u.prompt_tokens) || 0) - cached);
+  // Önbellek girdiye DAHİL mi? Chat Completions ve Responses: evet;
+  // Messages: hayır. Responses'ta detay nesnesi varsa varsayılan DAHİL'dir.
+  const includesCache = !anth || responses;
+  const rawIn = anth ? (Number(u.input_tokens) || 0) : (Number(u.prompt_tokens) || 0);
+  const inTok = includesCache ? Math.max(0, rawIn - cachedAll) : rawIn;
   const outTok = Number(u.completion_tokens) || Number(u.output_tokens) || 0;
-  if (!inTok && !outTok && !cached && !write) return null;
-  return { in: inTok, cached, write, out: outTok };
+  if (!inTok && !outTok && !cachedAll && !write) return null;
+  return { in: inTok, cached: cachedAll, write, out: outTok };
 }
 
 // costOfTokens — tek turun USD maliyeti (fiyat yoksa null).
@@ -3856,6 +4037,174 @@ function priceOf(provider, model) {
   if (!p) return null;
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   return { in: num(p.in), cached: num(p.cached), write: num(p.write), out: num(p.out) };
+}
+
+// priceForReservation — B03: "en yüksek bedel" için fiyat YALNIZ dört oran da
+// açıkça SAYISAL verildiyse güvenilirdir. Eksik alan 0 SAYILMAZ (G-14): kısmi
+// fiyatla kesin para tavanı vaat edilemez, çağrı rezerve edilmez.
+// Birim fiyatlı kayıt (`{unit,value}`) token fiyatı taşımadığı için null.
+function priceForReservation(provider, model) {
+  const list = provider && Array.isArray(provider.models) ? provider.models : [];
+  const rec = list.find((m) => m && m.id === model);
+  const raw = rec && rec.price && typeof rec.price === 'object' ? rec.price : null;
+  if (!raw) return null;
+  for (const k of ['in', 'cached', 'write', 'out']) {
+    if (raw[k] == null) return null;
+    const v = Number(raw[k]);
+    if (!Number.isFinite(v) || v < 0) return null;
+  }
+  return priceOf(provider, model);
+}
+
+// ── fiyat sürümü (C05) ─────────────────────────────────────────────────────
+//
+// Fiyatın KİMLİĞİ: aynı fiyat tablosu her koşuda aynı sürümü üretir. Hash
+// yalnız SAYISAL oranlardan (in/cached/write/out) ya da birim kaydın
+// `unit`/`value` metninden türer; model kimliği GİRMEZ (fiyat listesi
+// sürümüdür, model-fiyat çifti değil). FNV-1a 32-bit: bağımlılıksız,
+// platformdan bağımsız, testte kolay yeniden üretilir.
+const PRICE_VERSION_TAG = 'remona-price-v1';
+function priceVersionOf(price) {
+  if (!price || typeof price !== 'object') return null;
+  const parts = [];
+  for (const k of ['in', 'cached', 'write', 'out']) {
+    if (price[k] == null) continue;
+    const n = Number(price[k]);
+    if (!Number.isFinite(n)) continue;
+    parts.push(k + '=' + String(n));
+  }
+  if (typeof price.unit === 'string' && price.unit.trim()) parts.push('unit=' + price.unit.trim());
+  if (typeof price.value === 'string' && price.value.trim()) parts.push('value=' + price.value.trim());
+  if (!parts.length) return null;
+  const text = PRICE_VERSION_TAG + ';' + parts.join(';');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return 'pv1-' + ('00000000' + h.toString(16)).slice(-8);
+}
+
+// priceFactsOf — fiyatın MUHASEBE için güvenilirliği (C05). Dört token oranı
+// da açıkça sayısal değilse `priced:false`; eksik boyutlar `missing` ile
+// GÖRÜNÜR. Birim fiyatlı kayıt (`{unit,value}`) token fiyatı taşımaz: birim
+// kaydı olarak ayrı sayılır (G-14).
+function priceFactsOf(provider, model) {
+  const list = provider && Array.isArray(provider.models) ? provider.models : [];
+  const rec = list.find((m) => m && m.id === model);
+  const raw = rec && rec.price && typeof rec.price === 'object' ? rec.price : null;
+  const all = ['in', 'cached', 'write', 'out'];
+  if (!raw) return { priced: false, reason: 'unpriced', missing: all.slice(), price: null, version: null, unit: null };
+  const missing = all.filter((k) => {
+    if (raw[k] == null) return true;
+    const v = Number(raw[k]);
+    return !Number.isFinite(v) || v < 0;
+  });
+  const unit = typeof raw.unit === 'string' && raw.unit.trim() ? raw.unit.trim() : '';
+  const hasToken = all.some((k) => raw[k] != null);
+  if (!hasToken && unit) {
+    return {
+      priced: false, reason: 'unit_price', missing: all.slice(), price: null,
+      version: priceVersionOf(raw), unit: { unit, value: String(raw.value || '') },
+    };
+  }
+  if (missing.length) {
+    return { priced: false, reason: 'partial_price', missing, price: priceOf(provider, model), version: priceVersionOf(raw), unit: null };
+  }
+  return { priced: true, reason: 'ok', missing: [], price: priceOf(provider, model), version: priceVersionOf(raw), unit: null };
+}
+
+// maxCallCostUsd — tek çağrının rezervasyon üst sınırı (bağlam penceresi × en
+// pahalı oran). Fiyat/pencere bilinmiyorsa null. Kapılar bu işlevi senaryo
+// bütçesini ölçmek için de kullanır (tek kaynak).
+function maxCallCostUsd(provider, model) {
+  return spendLedger.upperBoundUsd({
+    price: priceForReservation(provider, model),
+    contextTokens: modelWindowTokens(provider, model),
+  });
+}
+
+// ── tek çağrının maliyet kaydı (C05) ───────────────────────────────────────
+//
+// Her kayıt ŞUNLARI taşır: istemci `requestId` (+ sağlayıcı kimliği), deneme
+// sırası, model, `price_version`, `priced` + `priced_reason` (+ eksik boyutlar
+// ya da birim), token dökümü ve önbellek kırılımı, USD (yalnız fiyatlıysa;
+// fiyatsız çağrıda null — 0 DEĞİL), durum. Fiyatsız çağrı USD'ye KATILMAZ,
+// sayılır; böylece "eksik fiyat ücretsiz sayılmaz".
+function cacheBreakdownOf(tokens, price) {
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  if (!tokens) return { cached: 0, write: 0, cached_usd: null, write_usd: null, saved_usd: null, full_input_usd: null };
+  const cached = Number(tokens.cached) || 0;
+  const write = Number(tokens.write) || 0;
+  if (!price) return { cached, write, cached_usd: null, write_usd: null, saved_usd: null, full_input_usd: null };
+  const cachedUsd = (cached * num(price.cached)) / 1e6;
+  // Tasarruf: önbellek isabeti tam girdi fiyatıyla ücretlenseydi ödenen fazla.
+  const savedUsd = (cached * Math.max(0, num(price.in) - num(price.cached))) / 1e6;
+  return {
+    cached,
+    write,
+    cached_usd: cachedUsd,
+    write_usd: (write * num(price.write)) / 1e6,
+    saved_usd: savedUsd,
+    full_input_usd: (cached * num(price.in)) / 1e6,
+  };
+}
+
+// costCallRecord — tek çağrı/deneme kaydı. `usage` yoksa (ret/iptal) token
+// null ve USD null kalır; `status` nedenini söyler.
+function costCallRecord(opts = {}) {
+  const {
+    requestId = '', kind = 'turn', attempt = 0, model = '', runId = '', rootRunId = '',
+    parentRunId = '', attemptNo = 0, priceFacts = null, price = null, usage = null,
+    unitPriceUsd = null, unitValue = '', providerRequestId = '', providerHeaderId = '',
+    status = 'open', priced = null, pricedReason = '', missing = [], unit = null, error = '',
+  } = opts;
+  const facts = priceFacts || { priced: false, reason: 'unpriced', missing: ['in', 'cached', 'write', 'out'], version: null, unit: null };
+  const t = usageTokens(usage);
+  const isUnit = !!unit;
+  const unitUsd = unit && unitPriceUsd != null && Number.isFinite(Number(unitPriceUsd)) ? Number(unitPriceUsd) : null;
+  const pricedFlag = priced != null ? priced === true : (isUnit ? unitUsd != null : (facts.priced && !!t));
+  const reason = pricedReason || (pricedFlag ? (isUnit ? 'unit_price' : 'ok') : (isUnit ? 'unit_price' : (facts.reason || 'unpriced')));
+  const usd = t
+    ? (pricedFlag && price ? costOfTokens(t, price) : null)
+    : (isUnit ? unitUsd : null);
+  const cache = cacheBreakdownOf(t, pricedFlag ? price : null);
+  return {
+    requestId: String(requestId || ''),
+    kind: String(kind || 'turn'),
+    attempt: Number(attempt) || 0,
+    attempt_no: Number(attemptNo) || 0,
+    model: String(model || ''),
+    run_id: String(runId || ''),
+    root_run_id: String(rootRunId || ''),
+    parent_run_id: String(parentRunId || ''),
+    provider_request_id: String(providerRequestId || ''),
+    provider_header_id: String(providerHeaderId || ''),
+    price_version: facts.version || null,
+    priced: pricedFlag,
+    priced_reason: reason,
+    missing: pricedFlag && !isUnit ? [] : (Array.isArray(missing) && missing.length ? missing.slice() : facts.missing.slice()),
+    ...(isUnit ? { unit: { unit: String(unit.unit || 'istek'), value: String(unit.value || unitValue || ''), usd: unitUsd } } : {}),
+    tokens: t ? { ...t, total: t.in + t.cached + t.write + t.out } : null,
+    cache,
+    usd,
+    status: String(status || 'open'),
+    ...(error ? { error: String(error).slice(0, 300) } : {}),
+  };
+}
+
+// externalCallRecord — coder döngüsü DIŞINDAKİ çağrılar (sohbet başlığı gibi)
+// için AYNI kayıt sözleşmesi. Çağıran kullanımı iletir; USD yalnız fiyat
+// güvenilirse yazılır, fiyatsız kayıt null USD + `unpriced` taşır.
+function externalCallRecord({ model, usage, price, unit, unitPriceUsd, requestId, kind, runId, rootRunId, parentRunId, providerRequestId, providerHeaderId, status, pricedReason }) {
+  const facts = price
+    ? { priced: true, reason: 'ok', missing: [], version: priceVersionOf(price), unit: null }
+    : { priced: false, reason: 'unpriced', missing: ['in', 'cached', 'write', 'out'], version: null, unit: null };
+  return costCallRecord({
+    requestId, kind: kind || 'external', model, usage, price: price || null, priceFacts: facts,
+    unit, unitPriceUsd, unitValue: unit && unit.value, providerRequestId, providerHeaderId,
+    runId, rootRunId, parentRunId, status: status || 'settled', pricedReason,
+  });
 }
 
 // fmtUsd — panel/gidişat metni için kısa USD biçimi (küçük değerlerde 4 hane).
@@ -4047,8 +4396,12 @@ function memoryTool(a, ctx) {
   }
   if (action === 'read') {
     try {
-      const text = fs.readFileSync(file, 'utf8');
-      return { display: `bellek · ${text.trim().length} karakter`, output: text.trim() || '(bellek boş)', isError: false };
+      const raw = fs.readFileSync(file, 'utf8');
+      // D13: model serbest notları ve ONAYLI hafıza kayıtlarını görür; ham
+      // base64 kayıt satırları ve mezar taşları isteme dökülmez.
+      const parsed = projectMemory.parseMemoryFile(raw);
+      const text = projectMemory.renderPromptText(parsed, { now: Date.now() }).trim();
+      return { display: `bellek · ${text.length} karakter`, output: text || '(bellek boş)', isError: false };
     } catch {
       return { display: 'bellek · boş', output: `(bellek dosyası yok — ${rel} append ile oluşur)`, isError: false };
     }
@@ -4067,21 +4420,24 @@ function memoryTool(a, ctx) {
   const entry = action === 'append' ? `- ${new Date().toISOString().slice(0, 10)}: ${text.trim()}` : text.trim();
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    if (action === 'append') {
-      let current = '';
-      try {
-        const st = fs.statSync(file);
-        if (st.isFile()) {
-          if (st.size > MEMORY_FILE_MAX_BYTES) {
-            return { display: 'bellek · dosya çok büyük', output: `bellek dosyası çok büyük (${fmtBytes(st.size)}) — önce write ile sadeleştirin, sonra not ekleyin.`, isError: true };
-          }
-          current = fs.readFileSync(file, 'utf8');
+    // D13: `append`/`write` YAPISAL kayıtları ve mezar taşlarını KORUR.
+    // Model yalnız serbest not katmanına yazar; onaylı hafıza kaydını
+    // kazara silen bir "write" onay kararını yok edemez.
+    let current = '';
+    try {
+      const st = fs.statSync(file);
+      if (st.isFile()) {
+        if (st.size > MEMORY_FILE_MAX_BYTES) {
+          return { display: 'bellek · dosya çok büyük', output: `bellek dosyası çok büyük (${fmtBytes(st.size)}) — önce write ile sadeleştirin, sonra not ekleyin.`, isError: true };
         }
-      } catch { /* dosya yok: yenisi kurulur */ }
-      fs.writeFileSync(file, (current.trim() ? current.replace(/\s*$/, '') + '\n' : '') + entry + '\n', 'utf8');
-    } else {
-      fs.writeFileSync(file, entry + '\n', 'utf8');
-    }
+        current = fs.readFileSync(file, 'utf8');
+      }
+    } catch { /* dosya yok: yenisi kurulur */ }
+    const parsed = projectMemory.parseMemoryFile(current);
+    const legacy = action === 'append'
+      ? (current.trim() ? parsed.legacy.replace(/\s*$/, '') + '\n' : '') + entry + '\n'
+      : entry + '\n';
+    fs.writeFileSync(file, projectMemory.serializeMemoryFile(legacy, parsed.entries, parsed.tombstones), 'utf8');
   } catch (e) {
     return { display: 'bellek · yazılamadı', output: 'bellek yazılamadı: ' + String((e && e.message) || e), isError: true };
   }
@@ -4505,33 +4861,40 @@ function chatSearchTool(a, ctx) {
   if (!query) {
     // Sorgu yoksa en yeni konuşmaları getir: "bu projede ne yapılmış?".
     const idx = recallSearch.index(opts);
-    if (!idx.chats) {
+    if (!idx.chats && !idx.memory) {
       return { display: 'sohbet araması · boş', output: 'Bu projede geçmiş sohbet bulunamadı (depo boş ya da okunamadı).', isError: false };
     }
     const lines = [
       `Bu projede ${idx.chats} önceki sohbet (${idx.turns} soru) var.`,
+      ...(idx.memory ? [`Ayrıca onaylı ve süresi dolmamış ${idx.memory} proje hafızası kaydı var.`] : []),
       ...idx.recent.map((t) => '  · ' + t),
       '',
       'Belirli bir şey arıyorsan sorgu ver: `collab action:"search" query:"<anahtar sözcükler>"` — yalnız eşleşen parçaları döndürür.',
     ];
-    return { display: `sohbet araması · ${idx.chats} sohbet`, output: lines.join('\n'), isError: false };
+    return { display: `sohbet araması · ${idx.chats} sohbet${idx.memory ? ` + ${idx.memory} hafıza` : ''}`, output: lines.join('\n'), isError: false };
   }
   const r = recallSearch.searchChats(query, opts);
   if (!r.ok) {
     return { display: 'sohbet araması · sonuç yok', output: r.text, isError: false };
   }
-  if (!r.count) {
+  const memCount = Array.isArray(r.memory) ? r.memory.length : 0;
+  if (!r.count && !memCount) {
     return {
       display: `sohbet araması · eşleşme yok ("${oneLineFor(query, 40)}")`,
-      output: `Bu projedeki ${'diğer'} sohbetlerde "${oneLineFor(query, 40)}" için eşleşme yok.\n`
+      output: `Bu projedeki ${'diğer'} sohbetlerde ve proje hafızasında "${oneLineFor(query, 40)}" için eşleşme yok.\n`
         + 'Bu bir SONUÇTUR, hata değil: burada daha önce çözülmüş bir şey yok demektir. Soruyu başka sözcüklerle dene ya da işe devam et.',
       isError: false,
     };
   }
+  const head = memCount && r.count
+    ? `Bu projede "${oneLineFor(query, 40)}" için ${r.count} sohbet + ${memCount} hafıza eşleşmesi:`
+    : (memCount
+      ? `Proje hafızasında "${oneLineFor(query, 40)}" için ${memCount} eşleşme (geçmiş sohbette eşleşme yok):`
+      : `Bu projedeki diğer sohbetlerde "${oneLineFor(query, 40)}" için ${r.count} eşleşme:`);
   return {
-    display: `sohbet araması · ${r.count} eşleşme`,
-    output: `Bu projedeki diğer sohbetlerde "${oneLineFor(query, 40)}" için ${r.count} eşleşme:\n\n${r.text}\n\n`
-      + 'Bunlar ÖZETtir, tam sohbet değil. Yeterli değilse daha dar/başka sözcüklerle yeniden ara; tekrar bulamazsan soruyu kendin çöz.',
+    display: `arama · ${r.count + memCount} eşleşme`,
+    output: `${head}\n\n${r.text}\n\n`
+      + 'Hafıza satırları kaynak/dal/son kullanma taşır. Bunlar ÖZETtir, tam sohbet değil. Yeterli değilse daha dar/başka sözcüklerle yeniden ara; tekrar bulamazsan soruyu kendin çöz.',
     isError: false,
   };
 }
@@ -5080,6 +5443,483 @@ function formatBrowserCookies(s) {
   return head + '\n' + lines.join('\n');
 }
 
+// C09 — kanıtın kaynak sürümü: ölçüt kapsamı varsa onun sourceHash'i; yoksa
+// koşunun değiştirdiği dosyaların içeriği. Hiçbiri yoksa boş döner ve
+// saveEvidence kaydı `unverified` yazar (uydurma bağ yok).
+function sourceHashForBrowserEvidence(ctx) {
+  if (ctx && ctx.criteriaSourceHash) return String(ctx.criteriaSourceHash);
+  try {
+    const diff = collectRunDiff(ctx.sandbox, ctx.runState);
+    const files = [];
+    for (const rel of (diff.changed || []).slice(0, 200)) {
+      try {
+        const abs = ctx.sandbox.resolve(rel);
+        const st = fs.statSync(abs);
+        if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
+        files.push({ path: String(rel).replace(/\\/g, '/'), content: fs.readFileSync(abs, 'utf8') });
+      } catch { /* silinmiş/okunamayan dosya kapsam dışı */ }
+    }
+    const h = evidenceLib.hashSource(files);
+    return h && h.ok ? String(h.hash || '') : '';
+  } catch {
+    return '';
+  }
+}
+
+function browserEvidenceStateOf(ctx) {
+  const rs = ctx && ctx.runState;
+  if (!rs || typeof rs !== 'object') return null;
+  if (!rs.browserEvidence || typeof rs.browserEvidence !== 'object') {
+    rs.browserEvidence = { open: false, before: null, url: '', steps: [] };
+  }
+  return rs.browserEvidence;
+}
+
+function browserEvidenceReasonText(reasons) {
+  const list = Array.isArray(reasons) ? reasons : [];
+  return list.map((r) => {
+    try { return browserEvidence.describeReason(r); } catch { return String(r); }
+  }).join(' · ');
+}
+
+function runBrowserEvidenceAction(a, ctx, res, fail) {
+  const phase = String((a && a.phase) || '').trim().toLowerCase();
+  if (!ctx || !ctx.runId) return fail('browser kanıtı: koşu kimliği yok — kayıt yapılmadı');
+  if (phase !== 'before' && phase !== 'after') return fail('browser kanıtı: phase "before"|"after" olmalı');
+  const state = browserEvidenceStateOf(ctx);
+  if (!state) return fail('browser kanıtı: koşu durumu yok');
+
+  if (phase === 'before') {
+    if (state.open) return fail('browser kanıtı: zaten açık — önce phase:"after" ile kapat');
+    const v = browserEvidenceRun.validateShots(res.images);
+    if (!v.ok || v.shots.length !== 2) {
+      return fail('browser kanıtı: görüntüler geçersiz (' + ((v && v.error) || 'iki genişlik yok') + ')');
+    }
+    state.open = true;
+    state.before = (Array.isArray(res.images) ? res.images : []).map((s) => ({ width: s.width, dataUrl: s.dataUrl }));
+    state.url = String(res.url || '');
+    state.steps = [];
+    return {
+      display: 'tarayıcı kanıtı: önce',
+      output: 'Kanıt öncesi kareler alındı: 390 ve 1280 CSS px. Şimdi etkileşimleri yap; sonra action:"evidence", phase:"after", verdict:"pass"|"fail" çağır. Adımlar otomatik kaydedilir; görüntüler model geri dönmez.',
+      isError: false,
+    };
+  }
+
+  if (!state.open || !state.before) return fail('browser kanıtı: önce phase:"before" çağrılmadı');
+  if (!state.steps.length) return fail('browser kanıtı: hiç etkileşim adımı yok — kanıt kaydedilmedi; bir tıklama/yazma yapıp yeniden dene');
+  const verdict = String((a && a.verdict) || '').trim().toLowerCase();
+  if (browserEvidence.VERDICTS.indexOf(verdict) < 0) {
+    return fail('browser kanıtı: verdict "pass"|"fail"|"unverified" olmalı');
+  }
+  const built = browserEvidenceRun.buildImages(state.before, res.images);
+  if (!built.ok) {
+    return fail('browser kanıtı: görüntü seti geçersiz (' + (built.error || 'bilinmeyen') + ')' + (built.field ? ' · ' + built.field : ''));
+  }
+  const stepCount = state.steps.length;
+  const sourceHash = sourceHashForBrowserEvidence(ctx);
+  const saved = browserEvidence.saveEvidence({
+    workspace: ctx.sandbox.root,
+    runId: ctx.runId,
+    chatId: ctx.browserScope || ctx.chatId || '',
+    url: res.url || state.url,
+    steps: state.steps,
+    verdict,
+    sourceHash,
+    images: built.images,
+    recordedAt: Date.now(),
+  });
+  if (!saved || saved.ok !== true) {
+    return fail('browser kanıtı kaydedilemedi: ' + ((saved && saved.error) || 'bilinmeyen hata'));
+  }
+  state.open = false;
+  state.before = null;
+  state.steps = [];
+  const reasons = browserEvidenceReasonText(saved.reasons);
+  const verdictWord = saved.verdict === 'pass' ? 'geçerli' : 'doğrulanmadı';
+  return {
+    display: 'tarayıcı kanıtı: kaydedildi',
+    output: `Tarayıcı kanıtı kaydedildi: ${saved.record.evidenceId} · karar ${saved.verdict} (${verdictWord})`
+      + ` · 390/1280 · ${stepCount} adım`
+      + (reasons ? ` · eksik: ${reasons}` : '')
+      + (sourceHash ? '' : ' · kaynak bağı yok — kanıt doğrulanmadı')
+      + ' — sonuç kartında görünecek.',
+    isError: false,
+  };
+}
+
+// E09 — LSP aracı: durum/tanılama/tanıma git/başvuru bul. Sunucu kurulu
+// değilse süreç başlatılmaz; araç açık hata döndürür, editör/ajan çalışır.
+function lspSeverityWord(sev) {
+  const n = Number(sev);
+  return n === 1 ? 'error' : n === 2 ? 'warning' : n === 3 ? 'info' : 'hint';
+}
+
+function lspRel(ctx, abs) {
+  try {
+    const rel = ctx.sandbox.rel(abs);
+    if (rel && !rel.startsWith('..')) return rel;
+  } catch { /* kök dışı */ }
+  return String(abs || '').replace(/\\/g, '/');
+}
+
+function lspLocationOf(ctx, item) {
+  if (!item || typeof item !== 'object') return null;
+  const uri = item.uri || item.targetUri || '';
+  if (!uri) return null;
+  const abs = lspLib.uriToFile(uri);
+  if (!abs) return null;
+  const range = item.targetSelectionRange || item.targetRange || item.range || {};
+  const start = range.start || {};
+  return {
+    file: lspRel(ctx, abs),
+    line: Math.max(1, (Number(start.line) || 0) + 1),
+    col: Math.max(1, (Number(start.character) || 0) + 1),
+  };
+}
+
+function lspLocations(ctx, raw) {
+  const list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+  const out = [];
+  const seen = new Set();
+  for (const item of list) {
+    const loc = lspLocationOf(ctx, item);
+    if (!loc) continue;
+    const key = loc.file + ':' + loc.line + ':' + loc.col;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(loc);
+  }
+  out.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.line - b.line) || (a.col - b.col)));
+  return out;
+}
+
+// E12 — hata ayıklama bağlamı: yığın izi + D11 simge + B02 başarısız test.
+function debugLinksFor(root, name) {
+  try {
+    const index = repoMap.createIncrementalIndex(root);
+    // D10 indeksi tembeldir: build() çağrılmadan dosya/sembol yoktur.
+    index.build();
+    const links = symbolLinks.createLinkIndex(index);
+    const r = links.linksFor(name, { limit: 8 });
+    return (r && Array.isArray(r.results) ? r.results : []).slice(0, 8).map((x) => ({
+      file: String(x.file || x.rel || ''),
+      line: Math.max(1, Number(x.line) || 1),
+      kind: String(x.kind || ''),
+      score: Number(x.score) || 0,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function debugFailingTest(ctx) {
+  const calls = ctx && ctx.runState && Array.isArray(ctx.runState.calls) ? ctx.runState.calls : [];
+  for (let i = calls.length - 1; i >= 0; i--) {
+    const tr = calls[i] && calls[i].testResult;
+    if (!tr || typeof tr !== 'object') continue;
+    if (Number(tr.failed) > 0 || String(tr.evidence) === 'fail') {
+      return {
+        runner: String(tr.runner || ''),
+        testsRun: Number(tr.testsRun) || 0,
+        passed: Number(tr.passed) || 0,
+        failed: Number(tr.failed) || 0,
+        skipped: Number(tr.skipped) || 0,
+        evidence: String(tr.evidence || ''),
+        reason: String(tr.reason || ''),
+      };
+    }
+  }
+  return null;
+}
+
+function runDebugTool(a, ctx, fail) {
+  const runId = ctx && ctx.runId ? String(ctx.runId) : '';
+  if (!runId) return fail('debug: koşu kimliği yok — bağlam kaydedilmedi');
+  const stack = String((a && a.stack) || '');
+  if (!stack.trim()) return fail('debug: stack metni gerekli');
+  const parsed = debugContext.parseStack(stack, ctx.sandbox.root);
+  if (!parsed.ok) return fail('debug: yığın izi ayrıştırılamadı (' + parsed.error + ')');
+  const top = parsed.frames.find((f) => !f.external) || parsed.frames[0];
+  const symbolName = String((a && a.symbol) || top.fn || '').trim();
+  if (!symbolName) return fail('debug: ilgili simge adı yok — en üst karede işlev adı bulunamadı');
+  const failingTest = debugFailingTest(ctx);
+  if (!failingTest) {
+    return fail('debug: bu koşuda başarısız test kaydı yok — önce testi koşun (testResult.failed>0), sonra bağlamı yakalayın');
+  }
+  const links = debugLinksFor(ctx.sandbox.root, symbolName);
+  const made = debugContext.buildRecord({
+    runId,
+    root: ctx.sandbox.root,
+    stack,
+    symbol: { name: symbolName, file: top.file, line: top.line, links },
+    failingTest,
+    includeVariables: a && a.include_variables === true,
+    variables: a && a.variables,
+    recordedAt: Date.now(),
+  });
+  if (!made || made.ok !== true) return fail('debug: bağlam üretilemedi (' + ((made && made.error) || 'bilinmeyen') + ')');
+  const saved = debugContext.saveContext({ workspace: ctx.sandbox.root, record: made.record });
+  if (!saved || saved.ok !== true) return fail('debug: bağlam kaydedilemedi (' + ((saved && saved.error) || 'bilinmeyen') + ')');
+  const frameLines = parsed.frames.slice(0, 5).map((f) => `${f.file}:${f.line}:${f.col} ${f.fn || '(anonim)'}${f.external ? ' · dış' : ''}`);
+  const linkLines = links.slice(0, 5).map((l) => `${l.file}:${l.line} ${l.kind}${l.score ? ' · ' + l.score : ''}`);
+  const vars = made.record.variables;
+  const varText = vars.included
+    ? `açık · ${Object.keys(vars.values || {}).length} ilkel değer (kayıtta)`
+    : 'kapalı (varsayılan) — hiçbir değer kayda girmedi';
+  return {
+    display: 'debug · bağlam kaydedildi',
+    output: `Hata ayıklama bağlamı: ${made.record.contextId} · ${saved.ref}`
+      + `\nKareler (${parsed.frames.length}, ${made.record.stack.internal} çalışma alanı içi):\n` + frameLines.join('\n')
+      + `\nSimge: ${symbolName} @ ${top.file}:${top.line}`
+      + (linkLines.length ? `\nBağlar:\n` + linkLines.join('\n') : '\nBağ: bulunamadı')
+      + `\nBaşarısız test: ${failingTest.runner || 'runner?'} · ${failingTest.passed}/${failingTest.testsRun} geçti · ${failingTest.failed} başarısız` + (failingTest.reason ? ' · ' + failingTest.reason : '')
+      + `\nDeğişkenler: ${varText}`,
+    isError: false,
+  };
+}
+
+async function runLspTool(a, ctx, fail) {
+  const action = String((a && a.action) || '').trim().toLowerCase();
+  const root = ctx && ctx.sandbox ? ctx.sandbox.root : '';
+  if (!root) return fail('lsp: çalışma alanı yok');
+  if (action === 'status') {
+    const lines = [];
+    for (const kind of ['typescript', 'python']) {
+      const s = lspLib.resolveServer(kind, { root });
+      lines.push(s.ok
+        ? `${kind}: hazır · ${s.source} · ${s.command}${s.args && s.args.length ? ' ' + s.args.join(' ') : ''}`
+        : `${kind}: kurulu değil · adaylar: ${(s.candidates || []).join(', ') || '—'}`);
+    }
+    return { display: 'lsp · durum', output: lines.join('\n') + '\n\nKurulum: npm i -g typescript-language-server pyright (ya da .remona/lsp.json ile komut verin).', isError: false };
+  }
+  if (['diagnostics', 'definition', 'references'].indexOf(action) < 0) {
+    return fail('lsp: action "status"|"diagnostics"|"definition"|"references" olmalı');
+  }
+  const rel = String((a && a.path) || '').trim();
+  if (!rel) return fail('lsp: path gerekli (' + action + ')');
+  let abs = '';
+  try { abs = ctx.sandbox.resolve(rel); } catch { return fail('lsp: yol çalışma alanı dışında — ' + rel); }
+  const rootAbs = path.resolve(root);
+  const absResolved = path.resolve(abs);
+  if (absResolved !== rootAbs && !absResolved.startsWith(rootAbs + path.sep)) {
+    return fail('lsp: yol çalışma alanı dışında — ' + rel);
+  }
+  let st = null;
+  try { st = fs.statSync(abs); } catch { return fail('lsp: dosya yok — ' + rel); }
+  if (!st.isFile()) return fail('lsp: dosya değil — ' + rel);
+  if (st.size > 2 * 1024 * 1024) return fail('lsp: dosya 2 MB üstü, dil sunucusuna verilmedi');
+  const kind = lspLib.kindForFile(abs);
+  if (!kind) return fail('lsp: yalnız .ts/.tsx/.py dosyaları desteklenir');
+  const srv = lspLib.resolveServer(kind, { root });
+  if (!srv.ok) {
+    return fail(`lsp: ${kind} dil sunucusu kurulu değil (${srv.error}). Kurulum: npm i -g ${kind === 'typescript' ? 'typescript-language-server' : 'pyright'} ya da .remona/lsp.json.`);
+  }
+  let text = '';
+  try { text = fs.readFileSync(abs, 'utf8'); } catch { return fail('lsp: dosya okunamadı — ' + rel); }
+  const line = Math.max(1, Number(a && a.line) || 1);
+  const col = Math.max(1, Number(a && a.column) || 1);
+  const client = lspLib.createLspClient({
+    command: srv.command, args: srv.args, root,
+    timeoutMs: 20000,
+    log: (m) => { try { if (ctx.log) ctx.log(m); } catch { /* yoksay */ } },
+  });
+  try {
+    await client.initialize();
+    const uri = client.open(abs, text, lspLib.languageIdFor(abs));
+    // TS sunucusu tanılamayı didOpen'dan sonra değil, bir değişiklikten sonra
+    // yayınlayabiliyor; aynı içerikle sürüm 2 bildirimi güvenli tetikleyici.
+    client.change(uri, text, 2);
+    client.save(uri, text);
+    if (action === 'diagnostics') {
+      // TS 5.x ve bazı sunucular PULL tanılama sunar (publishDiagnostics
+      // göndermez). Önce pull dene; yanıt tanınmazsa push bekle.
+      let itemsRaw = null;
+      let timedOut = false;
+      try {
+        const pull = await client.request('textDocument/diagnostic', { textDocument: { uri } }, 10000);
+        if (pull && typeof pull === 'object' && Array.isArray(pull.items)) itemsRaw = pull.items;
+      } catch { /* pull yok: push */ }
+      if (itemsRaw == null) {
+        const got = await client.waitDiagnostics(uri, 15000);
+        itemsRaw = got.diagnostics || [];
+        timedOut = got.timedOut === true;
+      }
+      const items = (itemsRaw || []).map((d) => {
+        const loc = lspLocationOf(ctx, { uri, range: d.range });
+        return loc ? {
+          ...loc,
+          severity: lspSeverityWord(d.severity),
+          code: String(d.code == null ? '' : d.code),
+          message: String(d.message || ''),
+        } : null;
+      }).filter(Boolean).slice(0, 40);
+      // Dürüst geri düşüş: bu ortamda TS dil sunucusu publishDiagnostics
+      // göndermedi. Tanılama boşsa ve tsc kanıtlıysa derleyiciyi kullan ve
+      // kaynağı AÇIKÇA yaz — LSP tanılaması gibi gösterme.
+      let diagSource = 'lsp';
+      if (!items.length && kind === 'typescript') {
+        try {
+          const rep = diag.runDiagnostics(root, {
+            paths: [abs], severity: 'warning', maxItems: 40, timeoutMs: 20000,
+            log: (m) => { try { if (ctx.log) ctx.log(m); } catch { /* yoksay */ } },
+          });
+          if (rep && rep.ok && rep.total) {
+            for (const it of rep.items || []) {
+              items.push({
+                file: it.file, line: it.line, col: it.col,
+                severity: it.severity, code: it.code, message: it.message,
+              });
+            }
+            diagSource = 'tsc';
+          }
+        } catch { /* tsc yok: boş kalır */ }
+      }
+      const head = items.length
+        ? `${items.length} tanılama${diagSource === 'tsc' ? ' · tsc (LSP tanılaması yok)' : ''}${timedOut ? ' (sunucu yanıtı beklendi, zaman aşımı)' : ''}`
+        : 'tanılama yok' + (timedOut ? ' (sunucu yanıtı zaman aşımı)' : '');
+      return {
+        display: `lsp · ${kind} tanılama`,
+        output: head + (items.length ? '\n' + items.map((x) =>
+          `${x.file}:${x.line}:${x.col} ${x.severity}${x.code ? ' [' + x.code + ']' : ''} ${x.message}`).join('\n') : ''),
+        isError: false,
+      };
+    }
+    const method = action === 'definition' ? 'textDocument/definition' : 'textDocument/references';
+    // Pyright gibi sunucular tanıma/başvuruya yanıt vermeden önce dosyayı
+    // analiz etmiş olmalı; pull tanılama analizi tetikler. TS sunucusu pull
+    // desteklemiyorsa hızla hata verir ve akış devam eder.
+    try { await client.request('textDocument/diagnostic', { textDocument: { uri } }, 3000); } catch { /* pull yok */ }
+    const lineText = String(text.split('\n')[line - 1] || '');
+    const positions = [col - 1];
+    for (let i = 0; i < Math.min(8, lineText.length); i++) {
+      if (positions.indexOf(i) < 0) positions.push(i);
+    }
+    let locs = [];
+    for (const ch of positions) {
+      const params = {
+        textDocument: { uri },
+        position: { line: line - 1, character: Math.max(0, ch) },
+        ...(action === 'references' ? { context: { includeDeclaration: true } } : {}),
+      };
+      let raw = null;
+      try {
+        raw = await client.request(method, params, 20000);
+      } catch (e) {
+        return fail('lsp: ' + String((e && (e.code || e.message)) || e));
+      }
+      locs = lspLocations(ctx, raw);
+      if (locs.length) break;
+    }
+    return {
+      display: `lsp · ${kind} ${action}`,
+      output: locs.length
+        ? `${locs.length} ${action === 'definition' ? 'tanım' : 'başvuru'}:\n` + locs.slice(0, 40).map((x) => `${x.file}:${x.line}:${x.col}`).join('\n')
+        : `${action === 'definition' ? 'tanım' : 'başvuru'} bulunamadı (${rel}:${line}:${col}).`,
+      isError: false,
+    };
+  } catch (e) {
+    return fail('lsp: ' + String((e && (e.code || e.message)) || e));
+  } finally {
+    try { await client.shutdown(); } catch { /* yoksay */ }
+  }
+}
+
+function browserVisualStateOf(ctx) {
+  const rs = ctx && ctx.runState;
+  if (!rs || typeof rs !== 'object') return null;
+  if (!rs.visualRegression || typeof rs.visualRegression !== 'object') {
+    rs.visualRegression = { open: false, before: null, a11y: null, url: '' };
+  }
+  return rs.visualRegression;
+}
+
+function browserImageBuffer(dataUrl) {
+  const m = /^data:image\/png;base64,([\s\S]+)$/.exec(String(dataUrl || ''));
+  if (!m) return null;
+  try { return Buffer.from(m[1], 'base64'); } catch { return null; }
+}
+
+function runBrowserVisualAction(a, ctx, res, fail) {
+  const phase = String((a && a.phase) || '').trim().toLowerCase();
+  if (!ctx || !ctx.runId) return fail('görsel regresyon: koşu kimliği yok — kayıt yapılmadı');
+  if (phase !== 'before' && phase !== 'after') return fail('görsel regresyon: phase "before"|"after" olmalı');
+  const state = browserVisualStateOf(ctx);
+  if (!state) return fail('görsel regresyon: koşu durumu yok');
+
+  if (phase === 'before') {
+    if (state.open) return fail('görsel regresyon: zaten açık — önce phase:"after" ile kapat');
+    const shots = Array.isArray(res.images) ? res.images : [];
+    const widths = shots.map((s) => Number(s.width)).sort((x, y) => x - y).join(',');
+    if (shots.length !== visualRegression.WIDTHS.length || widths !== visualRegression.WIDTHS.join(',')) {
+      return fail('görsel regresyon: üç genişlik (390/768/1280) kareleri gelmedi');
+    }
+    state.open = true;
+    state.before = shots;
+    state.a11y = Array.isArray(res.a11y) ? res.a11y : [];
+    state.url = String(res.url || '');
+    return {
+      display: 'görsel regresyon: önce',
+      output: 'Görsel öncesi kareler alındı: 390/768/1280 + erişilebilirlik ağacı. Şimdi değişikliği yap; sonra action:"visual", phase:"after" çağır. Farklar sonuç kartında görünecek; görüntüler model geri dönmez.',
+      isError: false,
+    };
+  }
+
+  if (!state.open || !state.before) return fail('görsel regresyon: önce phase:"before" çağrılmadı');
+  const afterShots = Array.isArray(res.images) ? res.images : [];
+  if (afterShots.length !== visualRegression.WIDTHS.length) {
+    return fail('görsel regresyon: üç genişlik (390/768/1280) kareleri gelmedi');
+  }
+  const widths = [];
+  for (const width of visualRegression.WIDTHS) {
+    const b = state.before.find((s) => Number(s.width) === width);
+    const af = afterShots.find((s) => Number(s.width) === width);
+    if (!b || !af || !b.bitmap || !af.bitmap) {
+      return fail('görsel regresyon: ' + width + ' px için önce/sonra bitmap eksik');
+    }
+    widths.push({ width, before: b.bitmap, after: af.bitmap });
+  }
+  const made = visualRegression.buildRecord({
+    runId: ctx.runId,
+    url: res.url || state.url,
+    widths,
+    a11yBefore: state.a11y,
+    a11yAfter: res.a11y,
+    sourceHash: sourceHashForBrowserEvidence(ctx),
+    recordedAt: Date.now(),
+  });
+  if (!made || made.ok !== true) {
+    return fail('görsel regresyon: kayıt üretilemedi (' + ((made && (made.message || made.error)) || 'bilinmeyen') + ')');
+  }
+  const images = [];
+  for (const phaseName of ['before', 'after']) {
+    const list = phaseName === 'before' ? state.before : afterShots;
+    for (const shot of list) {
+      const data = browserImageBuffer(shot.dataUrl);
+      if (!data) return fail('görsel regresyon: ' + phaseName + ' görüntüsü PNG değil');
+      images.push({ width: Number(shot.width), phase: phaseName, data });
+    }
+  }
+  const saved = visualRegression.saveVisual({
+    workspace: ctx.sandbox.root,
+    record: made.record,
+    images,
+  });
+  if (!saved || saved.ok !== true) {
+    return fail('görsel regresyon kaydedilemedi: ' + ((saved && saved.error) || 'bilinmeyen hata'));
+  }
+  state.open = false;
+  state.before = null;
+  state.a11y = null;
+  const widthText = made.record.widths.map((w) => `${w.width}px: ${w.changedPixels} px / ${w.regions.length} bölge`).join(' · ');
+  const ac = made.record.a11y.counts;
+  return {
+    display: 'görsel regresyon: kaydedildi',
+    output: `Görsel regresyon kaydedildi: ${made.record.visualId} · ${widthText} · a11y +${ac.added}/-${ac.removed}/~${ac.changed} — sonuç kartında görünecek.`,
+    isError: false,
+  };
+}
+
 // runBrowserTool - gömülü panelin ajan yüzeyi. Panel renderer'da yaşar; buraya
 // yalnız IPC kanalından ulaşılır (ctx.browserCall).
 async function runBrowserTool(a, ctx, fail) {
@@ -5115,12 +5955,30 @@ async function runBrowserTool(a, ctx, fail) {
 
   let res;
   try {
-    res = await ctx.browserCall(action, params, { timeoutMs: action === 'wait' ? 15000 : 60000 });
+    const callOpts = { timeoutMs: action === 'wait' ? 15000 : 60000 };
+    // E13: görsel regresyon piksel farkı için RGBA bitmap'leri ister; model
+    // çıktısına gitmez, yalnız ana süreçteki kayıt için kullanılır.
+    if (action === 'visual') callOpts.bitmaps = true;
+    res = await ctx.browserCall(action, params, callOpts);
   } catch (e) {
     return fail('browser: ' + String((e && e.message) || e));
   }
   if (!res || typeof res !== 'object') return fail('browser: panel yanıt vermedi');
   if (res.ok === false) return fail('browser: ' + String(res.error || 'bilinmeyen hata'));
+
+  // C09 — kanıt yakalama ayrı akar: görüntüler modele değil kayda gider.
+  if (action === 'evidence') return runBrowserEvidenceAction(a, ctx, res, fail);
+  // E13 — üç genişlikli görsel regresyon + a11y farkı.
+  if (action === 'visual') return runBrowserVisualAction(a, ctx, res, fail);
+  // Kanıt açıkken sayfayı değiştiren HER başarılı eylem adım olarak kaydedilir;
+  // değer/URL sorgusu yazılmaz (sır sızmasın).
+  if (BROWSER_MUTATING.has(action)) {
+    const evState = browserEvidenceStateOf(ctx);
+    if (evState && evState.open) {
+      const step = browserEvidenceRun.stepOf(action, a);
+      if (step && evState.steps.length < 100) evState.steps.push(step);
+    }
+  }
 
   // Sekme kapsamı: komut hangi sohbetin tarayıcısına gitti? Modele söyle —
   // sonraki komutlar aynı yerde olmalı.
@@ -5586,6 +6444,11 @@ function verifyNote(ctx, absPaths) {
 
 async function executeTool(name, args, ctx) {
   const fail = (msg) => ({ display: name + ' reddedildi', output: String(msg), isError: true });
+  // D09 — çevrimdışı profil: ağ araçları YÜRÜTÜCÜDE de reddedilir. Döngü
+  // kapısı (aşağıda) onay kartı bile açmaz; buradaki kontrol doğrudan
+  // çağrıları ve sohbet arama döngüsünü de kapatır (savunma derinliği).
+  const offlineTool = offlineMode.checkTool(name, ctx && ctx.offline, args);
+  if (!offlineTool.ok) return fail(offlineTool.message);
   // MCP KATALOĞU (mcp_tools): şemalar tembel yüklenir — bu araç sunucuları
   // listeler, araç arar ve seçilenleri KOŞU İÇİN etkinleştirir. Sunucuya
   // istek ATMZ, yan etkisi yoktur; bu yüzden plan modunda da açıktır.
@@ -5711,6 +6574,19 @@ async function executeTool(name, args, ctx) {
           signal: ctx.signal,
           fetchImpl: ctx.fetchImpl,
         });
+        if (r.isError !== true && typeof ctx.onUnitSpend === 'function') {
+          // ÜRETİM SAĞLANDI: araç sözleşmesi `ok` alanı döndürmese bile
+          // (G-9) görsel üretildi ve ÜCRETLENDİ — maliyet kaydı düşülür.
+          const rawPrice = cfg.unitPriceUsd != null ? cfg.unitPriceUsd : (cfg.price != null ? cfg.price : NaN);
+          const cfgPrice = Number(rawPrice);
+          ctx.onUnitSpend({
+            kind: 'image',
+            model: r.model || cfg.model || '',
+            unit: 'istek',
+            unitPriceUsd: Number.isFinite(cfgPrice) && cfgPrice >= 0 ? cfgPrice : null,
+            value: cfg.unit != null ? String(cfg.unit) : '',
+          });
+        }
         if (!r.ok) return fail(r.error || 'görsel üretilemedi');
         if (r.savedRel && ctx.sandbox) writeNote(ctx, [r.savedRel], 'generate_image');
         const out = {
@@ -5933,7 +6809,8 @@ async function executeTool(name, args, ctx) {
         }
         let verdict;
         try {
-          verdict = await ctx.questionAsk(list);
+          // B07: soru beklerken kopma → bekleme koşu sinyaliyle biter.
+          verdict = await waitWithAbort(ctx.questionAsk(list), ctx.signal);
         } catch (e) {
           if (isAbort(e) || (ctx.signal && ctx.signal.aborted)) throw e;
           return fail('soru iletilemedi: ' + String((e && e.message) || e));
@@ -6005,6 +6882,8 @@ async function executeTool(name, args, ctx) {
                 display: `${rel0} · görsel ${mime} · ${fmtBytes(st.size)}`,
                 output: `${rel0} görsel olarak okundu (${mime}, ${fmtBytes(st.size)}) — içeriği doğrudan görüyorsun.`,
                 images: [attachments.toDataUrl(mime, buf)],
+                // C06 — kaynak yolu: dışa aktarım kapısı görseli de filtreler.
+                sourcePath: rel0,
                 isError: false,
               };
             }
@@ -6043,6 +6922,9 @@ async function executeTool(name, args, ctx) {
         return {
           display: `${ctx.sandbox.rel(abs)} · ${slice.length} satır`,
           output: numbered + tail,
+          // C06 — kaynak yolu: araç sonucu istemciye gösterilirken değil, MODEL
+          // çağrısına girerken bu etiketle politika kapısından geçer.
+          sourcePath: ctx.sandbox.rel(abs),
           isError: false,
         };
       }
@@ -6304,6 +7186,12 @@ async function executeTool(name, args, ctx) {
           isError: false,
         };
       }
+
+      case 'lsp':
+        return await runLspTool(a, ctx, fail);
+
+      case 'debug':
+        return runDebugTool(a, ctx, fail);
 
       case 'todo':
         return todoTool(a, ctx.runState);
@@ -6630,10 +7518,22 @@ function runBash(command, timeoutMs, ctx) {
       } else if (overflow) {
         note = '\n… (çıktı tavanı aşıldı, kalanı atıldı)';
       }
+      // B02: komutun test koşucusu olup olmadığı ve özet sayımları TAM
+      // çıktıdan (`out`) çıkarılır — kırpılmadan önce. Kayıt deterministiktir;
+      // başarılı kabuk test kanıtı sayılmaz (kind:'non_test').
+      const testResult = testResultLib.classify({
+        command,
+        exitCode: code,
+        stdout: out,
+        stderr: '',
+        timedOut: killed === 'timeout',
+      });
+      const testLine = testResultLib.summarize(testResult);
       resolve({
         display: `bash · ${killed ? 'durduruldu' : 'kod ' + code}`,
-        output: `${head}\n${clipped}${note}`,
+        output: `${head}${testLine ? '\n' + testLine : ''}\n${clipped}${note}`,
         isError: !killed && code !== 0,
+        testResult,
         ...(sink && (clipped.length < body.length || overflow) ? { outputFile: sink } : {}),
       });
     });
@@ -6681,6 +7581,9 @@ async function fetchSSE(url, { headers, body, signal, onData, providerName, plat
     headerMs,
   );
   const bump = () => { clearTimeout(idle); idle = setTimeout(() => ctrl.abort(new Error('model yanıtı zaman aşımı')), IDLE_TIMEOUT_MS); };
+  // C05: sağlayıcının yanıt başlığındaki istek kimliği fatura satırıyla
+  // eşleşmenin ikinci yarısıdır (gövde `id`'si birincisi).
+  let headerRequestId = '';
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -6688,6 +7591,9 @@ async function fetchSSE(url, { headers, body, signal, onData, providerName, plat
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
+    try {
+      headerRequestId = String((res.headers && (res.headers.get('x-request-id') || res.headers.get('request-id'))) || '');
+    } catch { /* başlık okunamadı */ }
     // Başlık geldi: artık bayt-arası (parça) evresinin geniş tavanı geçerli.
     bump();
     if (!res.ok) {
@@ -6786,6 +7692,7 @@ async function fetchSSE(url, { headers, body, signal, onData, providerName, plat
       const line = buf.trim();
       if (line.startsWith('data:')) onData(line.slice(5).trim());
     }
+    return { headerRequestId };
   } catch (e) {
     // Buradan çıkan her arıza sağlayıcı/taşıma katmanına aittir. Sınıflandırma
     // durum kodu ya da tanıdık metinle yapılır; TANINMAYAN arızalar da denenir
@@ -6829,7 +7736,7 @@ function incompleteStreamError(provider, hasOutput) {
 // callOpenAI — Chat Completions uyumlu uçtan bir ajan turu (araç çağrıları dahil).
 // `resolveAuth` (ağ geçidinden gelir): kimlik başlığını her turda yeniden
 // çözerek OAuth jtonunun koşu süresince yenilenmesini sağlar.
-async function callOpenAI({ provider, model, messages, tools, effort, effortMapping, signal, emit, resolveAuth, nativeSearch, onSources, chatMode }) {
+async function callOpenAI({ provider, model, messages, tools, effort, effortMapping, signal, emit, resolveAuth, nativeSearch, onSources, chatMode, requestId }) {
   const base = String(provider.baseUrl || '').replace(/\/+$/, '');
   const url = base + '/chat/completions';
   const body = {
@@ -6847,7 +7754,9 @@ async function callOpenAI({ provider, model, messages, tools, effort, effortMapp
   // reMona Platform (mağaza): coder turu `x-remona-mode: coder` ile bildirilir.
   // Sohbet döngüsü (chatMode) bu işareti GÖNDERMEZ: sohbet coder kotasından düşmez.
   const coderMark = provider.platform === true && !chatMode ? { 'x-remona-mode': 'coder' } : {};
-  const headers = await (resolveAuth ? resolveAuth(coderMark) : authHeaders(provider, coderMark));
+  // C05: istemci çağrı kimliği gönderilir (fatura satırıyla eşleşme).
+  const callHeaders = { ...coderMark, ...(requestId ? { 'x-request-id': String(requestId) } : {}) };
+  const headers = await (resolveAuth ? resolveAuth(callHeaders) : authHeaders(provider, callHeaders));
 
   // index → {id, name, args}
   const calls = new Map();
@@ -6856,6 +7765,7 @@ async function callOpenAI({ provider, model, messages, tools, effort, effortMapp
   let sawDone = false;
   let usage = null;
   let finishReason = '';
+  let responseId = '';
 
   const onDelta = (delta) => {
     if (!delta || typeof delta !== 'object') return;
@@ -6886,7 +7796,7 @@ async function callOpenAI({ provider, model, messages, tools, effort, effortMapp
     }
   };
 
-  await fetchSSE(url, {
+  const streamMeta = await fetchSSE(url, {
     headers,
     body,
     signal,
@@ -6898,6 +7808,8 @@ async function callOpenAI({ provider, model, messages, tools, effort, effortMapp
       const j = safeJsonParse(data);
       if (!j) return;
       if (j.error) throw new Error(String((j.error && (j.error.message || j.error)) || j.error));
+      // C05: sağlayıcının çağrı kimliği (fatura satırı ile eşleşme).
+      if (j.id) responseId = String(j.id);
       if (j.usage) usage = j.usage;
       const choice = Array.isArray(j.choices) ? j.choices[0] : null;
       if (!choice) return;
@@ -6918,7 +7830,7 @@ async function callOpenAI({ provider, model, messages, tools, effort, effortMapp
       arguments: c.args || '{}',
     }))
     .filter((c) => c.name);
-  return { text, toolCalls, usage, reasoning: reasoningText, finish: finishReason };
+  return { text, toolCalls, usage, reasoning: reasoningText, finish: finishReason, providerRequestId: responseId, providerHeaderId: streamMeta ? streamMeta.headerRequestId : '' };
 }
 
 // Messages mesaj biçimi: araç sonuçları user mesajına tool_result bloğu olarak
@@ -7016,7 +7928,7 @@ function anthropicSystemWithCache(system) {
 // kendi sunucusunda yapar, sonuç/atıflar akışta döner ve `onSources` ile
 // kaynak paneline aktarılır.
 async function callAnthropic(params) {
-  const { provider, model, system, messages, tools, signal, emit, resolveAuth, nativeSearch, onSources, chatMode, effort, effortMapping } = params;
+  const { provider, model, system, messages, tools, signal, emit, resolveAuth, nativeSearch, onSources, chatMode, effort, effortMapping, requestId } = params;
   const args = params;
   const base = String(provider.baseUrl || '').replace(/\/+$/, '');
   const url = base + '/messages';
@@ -7068,11 +7980,13 @@ async function callAnthropic(params) {
 
   // Platform (mağaza) coder işareti: sohbet döngüsünde gönderilmez — sohbet coder kotasından düşmez.
   const mark = provider.platform === true && !chatMode ? { 'x-remona-mode': 'coder' } : {};
-  const headers = await (resolveAuth ? resolveAuth(mark) : authHeaders(provider, mark));
+  const callMark = { ...mark, ...(requestId ? { 'x-request-id': String(requestId) } : {}) };
+  const headers = await (resolveAuth ? resolveAuth(callMark) : authHeaders(provider, callMark));
 
   let text = '';
   let reasoningText = '';
   let stopReason = '';
+  let responseId = '';
   // Bitiş işareti: message_stop olayı (stop_reason taşımayan uçlar için).
   let sawMessageStop = false;
   const blocks = new Map(); // index → {type,id,name,json}
@@ -7081,9 +7995,10 @@ async function callAnthropic(params) {
   // okuma/yazma), message_delta çıktı. İkisi birleştirilir — bağlam paneli
   // girdi tarafını, isabet oranı cache_read alanını buradan okur.
   let usage = null;
+  let headerRequestId = '';
 
   try {
-  await fetchSSE(url, {
+  const streamMeta = await fetchSSE(url, {
     // Hazırlanan `headers`'ı kullan, yeniden authHeaders(provider)
     // HESAPLAMA. Zen için yeniden hesaplanan sürüm boştur (o sağlayıcının
     // API anahtarı yok; kimlik x-api-key + x-ajan döngüsü-* başlıklarıyla gelir):
@@ -7101,6 +8016,7 @@ async function callAnthropic(params) {
       const ev = j.type || eventName;
       if (ev === 'error') throw new Error(String((j.error && (j.error.message || j.error)) || 'anthropic akış hatası'));
       if (ev === 'message_start') {
+        if (j.message && j.message.id) responseId = String(j.message.id);
         const u = (j.message && j.message.usage) || null;
         if (u) usage = { ...(usage || {}), ...u };
         return;
@@ -7135,6 +8051,7 @@ async function callAnthropic(params) {
       // content_block_stop / ping: ek iş yok
     },
   });
+  headerRequestId = streamMeta && streamMeta.headerRequestId ? streamMeta.headerRequestId : '';
   } catch (e) {
     // K3: cache_control kabul etmeyen uçta katılmaz — 4xx'te kalıcı işaret
     // düşürülür ve istek AYNI argümanlarla bir kez yeniden denenir (işaret
@@ -7164,11 +8081,13 @@ async function callAnthropic(params) {
     usage,
     reasoning: reasoningText,
     finish: stopReason === 'max_tokens' ? 'length' : (stopReason || ''),
+    providerRequestId: responseId,
+    providerHeaderId: headerRequestId,
   };
 }
 
 // callResponses — Responses API (`/v1/responses`) ile bir ajan turu.
-async function callResponses({ provider, model, messages, tools, signal, emit, resolveAuth, nativeSearch, onSources, chatMode }) {
+async function callResponses({ provider, model, messages, tools, signal, emit, resolveAuth, nativeSearch, onSources, chatMode, requestId }) {
   const base = String(provider.baseUrl || '').replace(/\/+$/, '');
   const url = base + '/responses';
   const chatBody = { model, messages, stream: true };
@@ -7182,11 +8101,13 @@ async function callResponses({ provider, model, messages, tools, signal, emit, r
     body.tools = [...(Array.isArray(body.tools) ? body.tools : []), ...nativeSearch.tools];
   }
   const coderMark = provider.platform === true && !chatMode ? { 'x-remona-mode': 'coder' } : {};
-  const headers = await (resolveAuth ? resolveAuth(coderMark) : authHeaders(provider, coderMark));
+  const callMark = { ...coderMark, ...(requestId ? { 'x-request-id': String(requestId) } : {}) };
+  const headers = await (resolveAuth ? resolveAuth(callMark) : authHeaders(provider, callMark));
 
   const calls = new Map(); // itemId → {id, name, args}
   let text = '';
   let sawDone = false;
+  let responseId = '';
   // Responses usage'ı `response.completed` içinde gelir (input/output +
   // input_tokens_details.cached_tokens); ham nesne saklanır — normalleştirme
   // tek yerde (renderer/stats.js) yapılır.
@@ -7194,7 +8115,7 @@ async function callResponses({ provider, model, messages, tools, signal, emit, r
   // Çıktı sınırı kesilmesi Responses'ta 'incomplete_details' ile bildirilir.
   let finishReason = '';
 
-  await fetchSSE(url, {
+  const streamMeta = await fetchSSE(url, {
     headers,
     body,
     signal,
@@ -7229,6 +8150,7 @@ async function callResponses({ provider, model, messages, tools, signal, emit, r
         sawDone = true;
         const u = ev.response && ev.response.usage;
         if (u) usage = u;
+        if (ev.response && ev.response.id) responseId = String(ev.response.id);
         // Çıktı sınırı: çıktı token tavanına takılma 'incomplete_details'te gelir.
         const det = ev.response && ev.response.incomplete_details;
         if (det && det.reason === 'max_output_tokens') finishReason = 'length';
@@ -7242,7 +8164,7 @@ async function callResponses({ provider, model, messages, tools, signal, emit, r
   const toolCalls = [...calls.values()]
     .filter((c) => c.name)
     .map((c, i) => ({ id: c.id || `call_${i}`, index: i, name: c.name, arguments: c.args || '{}' }));
-  return { text, toolCalls, usage, finish: finishReason };
+  return { text, toolCalls, usage, finish: finishReason, providerRequestId: responseId, providerHeaderId: streamMeta ? streamMeta.headerRequestId : '' };
 }
 
 // ------------------------------------------------------------------ ana döngü ----
@@ -7348,12 +8270,356 @@ function writeGuardianOverride(workspace, entry) {
   return next;
 }
 
+// ── B07 · dış etki izi (kopma / durdurma) ───────────────────────────────────
+//
+// Plan §05: "Bağlantı kopunca dış işlemin sonucu bilinmiyorsa önce karşı
+// tarafın durumu sorgulanır. Sonuç hâlâ belirsizse otomatik tekrar yapılmaz."
+// Plan §10: "Bir onay iki dış etki üretti" riskinin önleyicisi B01 + B07.
+//
+// Bu bölüm KOŞU DÖNGÜSÜNÜ yeniden yazmaz; yalnız şunları ekler:
+//   1. Yürütülmek üzere olan her DIŞ ETKİ için `effect_dispatched` olayı,
+//      sonucu görülünce `effect_confirmed` / `effect_not_applied` olayı.
+//   2. Koşu kesilirken (abort/iptal) sonucu GÖRÜLMEMİŞ etkiler `disconnect`
+//      ile `unknown` durumuna düşer; `done` zarfı `unknown_outcome` +
+//      `blocked.reason = unknown_outcome` taşır ve koşu başarı sayılmaz.
+//   3. Devam koşusunda ([Devam] / `effect_replay`) defterdeki belirsiz ya da
+//      tamamlanmış AYNI eylem YENİDEN YÜRÜTÜLMEZ; kullanıcı kararı
+//      (`effect_decisions`) açıkça "uygulanmadı" demedikçe.
+//
+// Durum sınıflandırması TEK kaynaktan gelir: shared/task-state.js
+// (`effectReport` / `outcome`). Burada yalnız olaylar üretilir; kural
+// kopyalanmaz.
+const EFFECT_TOOL_NAMES = new Set([
+  'bash', 'write_file', 'edit_file', 'patch', 'generate_image', 'diagram',
+  'video_project', 'video_still', 'video_render',
+]);
+const EFFECT_DECISIONS = new Set(['applied', 'not_applied']);
+// Aynı runId'nin İKİNCİ teslimi (yeniden bağlanma) aynı eylemi ikinci kez
+// yürütmesin: süreç içi, runId başına ortak etki defteri. Süreç ölürse
+// (uygulama yeniden başlar) devam koşusu diskteki defterden okur.
+const ACTIVE_RUN_EFFECTS = new Map(); // runId → { at, keys: Map(actionKey → status) }
+const ACTIVE_RUN_TTL_MS = 5 * 60 * 1000;
+const ACTIVE_RUN_MAX = 50;
+
+// effectJson — argümanların KARARLI (anahtar sırasından bağımsız) biçimi.
+// actionKey bundan türetilir: aynı mantıksal eylem, yeniden bağlanınca aynı
+// anahtarı üretir (runId/attempt değişse bile).
+function effectJson(v) {
+  if (v == null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(effectJson).join(',') + ']';
+  const keys = Object.keys(v).sort();
+  return '{' + keys.map((k) => JSON.stringify(k) + ':' + effectJson(v[k])).join(',') + '}';
+}
+
+// effectKindOf — dış etki üreten araç mı? Okuma araçları (read_file, grep,
+// list_dir, glob, web_search, web_fetch, todo, skill, memory, finish,
+// question, team_*, design_*) kapsam DIŞIDIR: yinelenmeleri zararsızdır.
+// Tarayıcı/masaüstü yalnız SAYFAYI/MASAÜSTÜNÜ DEĞİŞTİREN eylemlerde sayılır.
+function effectKindOf(toolName, args, bundle) {
+  const name = String(toolName || '');
+  if (!name) return '';
+  if (EFFECT_TOOL_NAMES.has(name)) return name;
+  if (plugins.isPluginTool(bundle, name)) return 'plugin';
+  if (mcp.isMcpTool(name)) return 'mcp';
+  if (name === 'browser') {
+    return BROWSER_MUTATING.has(String((args && args.action) || '').toLowerCase()) ? 'browser' : '';
+  }
+  if (name === 'computer') {
+    return COMPUTER_ACTUATING.has(String((args && args.action) || '').toLowerCase()) ? 'computer' : '';
+  }
+  return '';
+}
+
+// makeEffectRecord — KARARLI eylem anahtarı + bu yürütmeye TEKİL kimlikler.
+// task-state kuralı: aynı actionId iki kez kullanılamaz (tek kullanımlık onay
+// kimliği); bu yüzden her yürütme yeni bir `gen` alır.
+function makeEffectRecord({ taskId, toolName, args, kind, gen, step, attempt }) {
+  const hash = crypto.createHash('sha256')
+    .update(String(taskId || '') + '|' + String(toolName || '') + '|' + effectJson(args || {}))
+    .digest('hex').slice(0, 24);
+  const n = Number.isInteger(gen) && gen > 0 ? gen : 1;
+  return {
+    actionKey: 'key_' + hash,
+    effectId: 'fx_' + hash + '_' + n,
+    actionId: 'act_' + hash + '_' + n,
+    kind,
+    tool: String(toolName || ''),
+    gen: n,
+    step: Number(step) || 0,
+    attempt: Number(attempt) || 1,
+  };
+}
+
+// readPriorEffectRecords — defterdeki (son 6 koşu, aynı sohbet) dış etki
+// kayıtlarını actionKey → { status, effectId, gen } olarak indirger.
+// KURAL KOPYALANMAZ: "dispatched var, confirmed/not_applied yok" = belirsiz.
+// Yalnız ÇALIŞMA ALANININ defteri okunur; ağ/dış yol yoktur.
+function readPriorEffectRecords(root, chatId, currentRunId) {
+  const out = new Map();
+  let runs = [];
+  try { runs = runEvents.listRuns(root, chatId); } catch { return out; }
+  runs = runs.filter((r) => r && r.file && r.runId !== currentRunId).slice(0, 6).reverse();
+  for (const r of runs) {
+    let evs = [];
+    try { evs = runEvents.replay({ file: r.file }).events || []; } catch { continue; }
+    for (const row of evs) {
+      const p = (row && row.payload) || {};
+      const key = String(p.actionKey || '');
+      if (!key) continue;
+      if (row.type === 'effect_dispatched') {
+        out.set(key, {
+          status: 'pending', effectId: String(p.effectId || ''),
+          gen: Number(p.gen) || 1, attempt: Number(p.attempt) || 1,
+        });
+      } else if (row.type === 'effect_confirmed' || row.type === 'effect_not_applied') {
+        const cur = out.get(key);
+        if (!cur) continue;
+        cur.status = row.type === 'effect_confirmed' ? 'confirmed' : 'not_applied';
+      }
+    }
+  }
+  // Sonucu görülmeden kapanmış koşunun izi BELİRSİZDİR (abort/error).
+  for (const rec of out.values()) if (rec.status === 'pending') rec.status = 'unknown';
+  return out;
+}
+
+// effectReportOf — rapor biçimi task-state `effectReport` ile aynı sözlüktedir.
+function effectReportOf(map) {
+  const out = { pending: [], unknown: [], confirmed: [], not_applied: [] };
+  for (const rec of map.values()) {
+    if (out[rec.status]) out[rec.status].push(rec.effectId);
+  }
+  return out;
+}
+
+// unknownEffectError — belirsiz dış etki görüldü: koşu kullanıcı kararına
+// kadar DURUR. Otomatik tekrar yok.
+function unknownEffectError(message, effects) {
+  const e = new Error(message);
+  e.name = 'UnknownEffectError';
+  e.unknown_outcome = true;
+  e.effects = Array.isArray(effects) ? effects : [];
+  return e;
+}
+
+// normalizeEvidenceResult — B02 sözlüğü (`pass|fail|unverified`) ile C02
+// kayıt sözlüğü (`passed|failed|error|unknown`) arasındaki tek eşleme.
+function normalizeEvidenceResult(value) {
+  const v = String(value == null ? '' : value);
+  if (v === 'pass') return 'passed';
+  if (v === 'fail') return 'failed';
+  if (v === 'unverified') return 'unknown';
+  return v;
+}
+
+// bindEvidenceEntry — tek kanıt isteğini kayda çevirir. Kapsam özetleri
+// istekteki açık alanlarla EZİLEBİLİR (eski kapsamda alınmış kanıt); yoksa
+// kapsamdan bağlanır. `testResult` (B02) varsa sonuç alanları oradan gelir.
+function bindEvidenceEntry(raw, set, scope, defaultAt) {
+  const e = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const criterionId = String(e.criterionId == null ? '' : e.criterionId).trim();
+  const criterion = set.criteria.find((c) => c.criterionId === criterionId);
+  if (!criterion) throw new Error(`kanıt bilinmeyen ölçüte bağlanamaz: ${criterionId || '(boş)'}`);
+  const hashes = scope ? scope.hashes : {};
+  const pick = (key) => (Object.prototype.hasOwnProperty.call(e, key) ? e[key] : hashes[key]);
+  let result = normalizeEvidenceResult(e.result);
+  let testsRun = e.testsRun;
+  let parseable = e.parseable;
+  let skipped = e.skipped;
+  if (e.testResult && typeof e.testResult === 'object' && !Array.isArray(e.testResult)) {
+    const tr = e.testResult;
+    result = normalizeEvidenceResult(tr.evidence);
+    if (testsRun === undefined) testsRun = tr.testsRun;
+    if (parseable === undefined) parseable = tr.parseable === true;
+    if (skipped === undefined) skipped = Number(tr.skipped) > 0;
+  }
+  const made = evidenceLib.makeRecord({
+    criterionId,
+    criterionVersion: e.criterionVersion !== undefined ? e.criterionVersion : criterion.version,
+    sourceHash: pick('sourceHash'),
+    patchHash: pick('patchHash'),
+    environmentHash: pick('environmentHash'),
+    testHash: pick('testHash'),
+    result,
+    artifactRef: e.artifactRef,
+    recordedAt: e.recordedAt !== undefined ? e.recordedAt : defaultAt,
+    testsRun: testsRun === undefined ? 0 : testsRun,
+    parseable: parseable === true,
+    skipped: skipped === true,
+    approvedBy: e.approvedBy,
+  });
+  if (!made.ok) throw new Error(`kanıt geçersiz: ${made.error}${made.field ? ' · ' + made.field : ''}`);
+  return made.record;
+}
+
+// bindRunEvidence — C02: koşu isteğindeki kapsamı ve kanıtları bağlar.
+// Dosya/ağ erişimi YOKTUR: kaynak/test içerikleri istekte taşınır; böylece
+// bağlama çevrimdışı sınanabilir. `criteria_current` verilirse kanıt o
+// güncel özetlerle KARŞILAŞTIRILIR ve eskiyse `stale-*` durumu üretilir.
+function bindRunEvidence(request, set, log) {
+  const req = request || {};
+  const note = typeof log === 'function' ? log : () => {};
+  let scope = null;
+  if (req.criteria_scope != null) {
+    const bound = evidenceLib.hashScope(req.criteria_scope);
+    if (!bound.ok) {
+      throw new Error(`kanıt kapsamı geçersiz: ${bound.error}${bound.field ? ' · ' + bound.field : ''}`);
+    }
+    scope = bound;
+  }
+  const current = req.criteria_current && typeof req.criteria_current === 'object' && !Array.isArray(req.criteria_current)
+    ? req.criteria_current
+    : (scope ? scope.hashes : {});
+  const records = [];
+  if (req.criteria_evidence != null) {
+    if (!Array.isArray(req.criteria_evidence)) throw new Error('kanıt listesi geçersiz: dizi bekleniyor');
+    for (const raw of req.criteria_evidence) {
+      records.push(bindEvidenceEntry(raw, set, scope, req.recorded_at));
+    }
+  }
+  const statusList = evidenceLib.statuses(records, current);
+  const statusMap = {};
+  const evidenceMap = {};
+  for (const s of statusList) statusMap[s.criterionId] = { status: s.status, reasons: s.reasons };
+  for (const r of records) evidenceMap[r.criterionId] = r;
+  const stale = statusList.filter((s) => s.status !== 'valid').length;
+  if (scope) {
+    note(`kanıt kapsamı: ${scope.paths.sourcePaths.length} kaynak · ${scope.paths.testPaths.length} test · ${scope.paths.patchPaths.length} yama dosyası`);
+  }
+  if (records.length) note(`kanıt: ${records.length} kayıt · ${stale} eski`);
+  return { scope, records, statuses: statusList, statusMap, evidenceMap, current, stale };
+}
+
+// bindRunCriteria — C01/C02: koşu isteğindeki kabul ölçütlerini doğrular,
+// kanıtları kapsama bağlar, aynı koşu defterine yazılacak olayları yayar ve
+// A08'in MEVCUT `criterion_added` olaylarını üretir. Geçersiz küme/kanıt
+// SESSİZCE yok sayılmaz: fırlatır, koşu model çağrısından önce durur.
+// Ağ/dosya erişimi yoktur; check:criteria/check:evidence aynı gövdeyi sınar.
+function bindRunCriteria(request, emit, log) {
+  const req = request || {};
+  const say = typeof emit === 'function' ? emit : () => {};
+  const note = typeof log === 'function' ? log : () => {};
+  const wantVersion = String(req.criteria_version || req.criteriaVersion || '').trim();
+  if (req.criteria !== undefined && req.criteria !== null) {
+    const def = criteriaLib.defineSet(req.criteria, { retiredIds: req.criteria_retired });
+    if (!def.ok) {
+      throw new Error(`kabul ölçütleri geçersiz: ${def.error}${def.field ? ' · ' + def.field : ''}`);
+    }
+    const set = def.set;
+    if (wantVersion && wantVersion !== set.criteriaVersion) {
+      throw new Error(`kabul ölçütleri sürümü uyuşmuyor: istek ${wantVersion}, hesaplanan ${set.criteriaVersion}`);
+    }
+    let approval = null;
+    if (req.criteria_approval != null) {
+      const na = criteriaLib.normalizeApproval(req.criteria_approval);
+      if (!na.ok) {
+        throw new Error(`kabul onayı geçersiz: ${na.error}${na.field ? ' · ' + na.field : ''}`);
+      }
+      approval = na.approval;
+    }
+    // C02 — kapsam + kanıt rapordan ÖNCE bağlanır: rapor kanıt durumunu
+    // taşır, kart/CLI sahte yeşil göstermez.
+    const ev = bindRunEvidence(req, set, note);
+    const rep = criteriaLib.report(set, ev.evidenceMap, Object.assign(
+      {},
+      approval ? { approval } : {},
+      { evidenceStatus: ev.statusMap },
+    ));
+    say('criteria', {
+      criteriaVersion: set.criteriaVersion,
+      criteria: set.criteria,
+      retiredIds: set.retiredIds,
+      report: rep.ok ? rep : null,
+    });
+    if (approval) say('criteria_approval', approval);
+    const added = criteriaLib.criterionAddedEvents(set, {
+      runId: String(req.run_id || 'kosu'),
+      attempt: Number(req.attempt) || 1,
+    });
+    if (added.ok) {
+      for (const evx of added.events) say('criterion_added', evx.payload);
+    }
+    if (ev.scope) {
+      say('criteria_scope', Object.assign({
+        criteriaVersion: set.criteriaVersion,
+        sourcePaths: ev.scope.paths.sourcePaths,
+        testPaths: ev.scope.paths.testPaths,
+        patchPaths: ev.scope.paths.patchPaths,
+        environment: ev.scope.environment,
+        digests: ev.scope.digests,
+      }, ev.scope.hashes));
+    }
+    for (const rec of ev.records) {
+      const st = ev.statusMap[rec.criterionId] || { status: 'valid', reasons: [] };
+      say('criteria_evidence', Object.assign({}, rec, {
+        evidenceStatus: st.status,
+        staleReasons: st.reasons,
+      }));
+    }
+    note(`kabul ölçütleri: ${set.requiredCount} zorunlu · sürüm ${set.criteriaVersion}`);
+    return {
+      set,
+      approval,
+      report: rep.ok ? rep : null,
+      events: added.ok ? added.events : [],
+      evidence: {
+        scope: ev.scope,
+        records: ev.records,
+        statuses: ev.statuses,
+        stale: ev.stale,
+      },
+    };
+  }
+  // Sürüm/onay/kapsam var, küme yok: hangi kümenin onaylandığı bilinmiyor —
+  // fail-closed.
+  if (wantVersion) {
+    throw new Error('kabul ölçütleri sürümü verildi ama `criteria` listesi yok');
+  }
+  if (req.criteria_approval != null) {
+    throw new Error('kabul onayı verildi ama `criteria` listesi yok');
+  }
+  if (req.criteria_scope != null) {
+    throw new Error('kanıt kapsamı verildi ama `criteria` listesi yok');
+  }
+  if (req.criteria_evidence != null) {
+    throw new Error('kanıt verildi ama `criteria` listesi yok');
+  }
+  return null;
+}
+
 // runLocalAgent — koşuyu yürütür ve SSE olaylarını `emit(event, payload)` ile yayar.
 // Dönüş: { steps, toolCalls, reason, durationMs } — gateway günlüğü için özet.
 // `resolveAuth` (ağ geçidinden gelir): kimlik başlıklarını her turda çözer;
 // verilmezse anahtarlar kayıttan okunur (eski davranış / doğrudan testler).
-async function runLocalAgent({ provider, request, signal, emit, log = () => {}, resolveAuth, steer, approve, question, backgrounds, collab = null, browserCall = null, computer = null, computerEnabled = false, imageGenEnabled = false, imageGenConfig = null, videoCall = null, visionBridge = null }) {
+async function runLocalAgent({ provider, request, signal, emit, log = () => {}, resolveAuth, steer, approve, question, backgrounds, collab = null, browserCall = null, computer = null, computerEnabled = false, imageGenEnabled = false, imageGenConfig = null, videoCall = null, visionBridge = null, offline = null }) {
   const startedAt = Date.now();
+  // ── D09 · çevrimdışı çalışma profili (model çağrısı sınırı) ─────────────
+  // Profil açıksa sağlayıcı ucu loopback olmak zorundadır. Haricî uçta koşu
+  // DAHA BAŞLAMADAN durur: rezervasyon, defter, model çağrısı ve araç yoktur.
+  // C06 (dışa aktarım politikası) ve C12 (yetenek matrisi) bundan bağımsız
+  // yürür — bu kapı yalnız DAHA SIKI bir ek katmandır.
+  //
+  // Alt ajanlar bu koşunun `provider` nesnesini AYNEN devralır (subagent-run);
+  // profil nesneye numaralanmayan bir alanla iliştirilir ki çocuk koşu da
+  // aynı kapıdan geçsin (env anahtarına düşmek zorunda kalmasın).
+  const inheritedOffline = provider && typeof provider === 'object' ? provider.__offline : null;
+  const offlineCfg = offlineMode.resolveConfig(offline == null ? inheritedOffline : offline);
+  if (provider && typeof provider === 'object') {
+    try {
+      Object.defineProperty(provider, '__offline', {
+        value: offlineCfg, enumerable: false, configurable: true, writable: true,
+      });
+    } catch { /* donmuş nesne: alt ajan ortam anahtarına düşer */ }
+  }
+  const offlineEndpoint = offlineMode.checkEndpoint(provider && provider.baseUrl, offlineCfg);
+  if (!offlineEndpoint.ok) {
+    const err = new Error(offlineEndpoint.message);
+    err.offline_refusal = offlineEndpoint.reason;
+    err.offline_report = offlineEndpoint;
+    throw err;
+  }
+  // C05: çağrı/deneme sırası — requestId'lerin tek üreticisi.
+  let callSeq = 0;
   const model = String(request.model || '').trim();
   if (!model) throw new Error('model seçilmedi');
   let task = String(request.task || '').trim();
@@ -7369,6 +8635,11 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
   // zaten kullanıcı ayarından gelir; 'guarded' (Otonom mod) reMona paritesiyle
   // eklendi, listede olmasa sessizce 'full'a döner ve mod sözleşmesi bozulurdu).
   const mode = ['plan', 'build', 'guarded', 'full', 'ask'].includes(String(request.mode || '')) ? String(request.mode) : 'full';
+  // C01 — kabul ölçütleri: istek taşıyorsa doğrula ve defter olaylarını yay.
+  // Dönüş C09 için saklanır: ölçüt kapsamı varsa kaynak özeti kanıtın
+  // sürüm bağıdır (masaüstü istemcisi kapsam göndermez; o zaman değişen
+  // dosyalardan türetilir).
+  const criteriaRun = bindRunCriteria(request, emit, log);
   // Yüzey: 'video' ise bu koşu video ajanıdır — araç kümesi üç video aracına
   // iner (toolNamesForMode) ve sistem istemi video yönetmeni istemidir (aşağıda).
   // Alan yoksa/eskiyse davranış bugünküyle aynı kalır (coder koşusu).
@@ -7396,6 +8667,53 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
       'coder modu araç destekleyen sohbet modelleriyle çalışır. Model listesinden başka bir model seçin.');
   }
   const sandbox = new Sandbox(request.workspace);
+  // ── C06 · dışa giden bağlam politikası (koşu başına BİR kez) ─────────────
+  // `<ws>/.remona/outbound.json` yoksa varsayılan politika yürür: yalnız
+  // çalışma alanı hapsi + sır adı reddi (çekirdek sınırlar). Dosya bozuksa
+  // politika GEÇERSİZdir ve ilk model çağrısı hiç başlamaz (fail-closed).
+  const outboundPolicy = outboundLib.readPolicy(sandbox.root, { log: (m) => log(m) });
+  // `denied`: politikanın reddettiği HER öğe (görünürlük).
+  // `requestedDenied`: yalnız İSTENEN öğeler — strict mod bunları durdurur.
+  // Kaynaklar (AGENTS.md, beceri kataloğu, eklenti/MCP istem notu) reddedilince
+  // zaten gövdeye girmiyor; strict modda koşuyu kilitlemeleri yanlış olurdu.
+  const outboundState = { allowed: [], denied: [], requestedDenied: [], exceptions: [], sources: [] };
+  const outboundSeen = new Set();
+  const outboundKey = (kind, item) => kind + ':' + String((item && (item.key || item.path || item.name)) || '');
+  const outboundMerge = (report, requested = true) => {
+    if (!report) return;
+    for (const a of (report.allowed || [])) {
+      const k = 'a:' + outboundKey(a.kind, a);
+      if (!outboundSeen.has(k)) { outboundSeen.add(k); outboundState.allowed.push(a); }
+    }
+    for (const d of (report.denied || [])) {
+      const k = 'd:' + outboundKey(d.kind, d);
+      if (!outboundSeen.has(k)) { outboundSeen.add(k); outboundState.denied.push(d); }
+      if (requested) {
+        const rk = 'r:' + outboundKey(d.kind, d);
+        if (!outboundSeen.has(rk)) { outboundSeen.add(rk); outboundState.requestedDenied.push(d); }
+      }
+    }
+    for (const e of (report.exceptions || [])) {
+      const k = 'e:' + String(e.scope || '') + '|' + String(e.expiresAt || '');
+      if (!outboundSeen.has(k)) { outboundSeen.add(k); outboundState.exceptions.push(e); }
+    }
+  };
+  // outboundEval — montaj aşamasındaki kaynakları (AGENTS.md, bellek, seçili
+  // dosyalar, eklenti/MCP) aynı karar fonksiyonundan geçirir.
+  // `opts.requested === false`: pasif kaynak (filtrelenir; strict'i tetiklemez).
+  const outboundEval = (input, opts = {}) => {
+    const report = outboundLib.evaluate(Object.assign({
+      provider,
+      policy: outboundPolicy,
+      now: Date.now(),
+    }, input || {}));
+    outboundMerge(report, opts.requested !== false);
+    return report;
+  };
+  // C06 — hassas okuma ONAYI bir dışa-aktarım istisnası DEĞİLDİR: onay yalnız
+  // okumayı açar; sır taşıyan içerik politika gereği gövdeye girmez. Aktarım
+  // istisnası tek yoldan gelir: `.remona/outbound.json` içindeki süreli,
+  // gerekçeli ve raporda görünen `exceptions` kaydı.
   // Dosya izleme (masaüstü `fs/watch` eşi): koşu sırasında çalışma alanında
   // değişen dosyalar tur başında modele/arayüze bildirilir. `persistent:false`
   // olduğu için süreç kapanışını engellemez; koşu bitince kapatılır.
@@ -7449,7 +8767,10 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
     if (!provider || !provider.baseUrl) throw new Error('sağlayıcı adresi yok');
     const base = String(provider.baseUrl).replace(/\/+$/, '');
     const useModel = String(gModel || model);
-    const headers = await (resolveAuth ? resolveAuth({}) : authHeaders(provider, {}));
+    // C05: guardian da kimlikli bir çağrıdır (defterde görünür).
+    const gRequestId = nextCallId('guardian');
+    const gMark = { 'x-request-id': gRequestId };
+    const headers = await (resolveAuth ? resolveAuth(gMark) : authHeaders(provider, gMark));
     const payload = {
       model: useModel,
       messages: canonicalChatMessages(messages),
@@ -7465,6 +8786,9 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
     });
     if (!res.ok) throw new Error('guardian HTTP ' + res.status);
     const j = await res.json().catch(() => null);
+    // G-6 (C05): yanıtın `usage`'ı deftere işlenir — görünmez ikinci model
+    // maliyeti kalmaz (fiyat bilinmiyorsa `unpriced`, asla "$0" değil).
+    try { guardianSpend(j, useModel, gRequestId, ''); } catch { /* muhasebe kaydı denetçiyi düşürmez */ }
     const choice = j && Array.isArray(j.choices) ? j.choices[0] : null;
     const msg = choice && choice.message ? choice.message : null;
     return String((msg && msg.content) || (choice && choice.text) || '');
@@ -7478,6 +8802,156 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
   // yutuyordu: kanca hiç çalışmıyor, hiçbir hata da görünmüyordu.
   // Kural: hook yüklerinde `request` ADINI ASLA doğrudan okuma, `chatId` kullan.
   const chatId = String(request.chat_id || '');
+  // ── B07 · dış etki kapısı (bu koşu) ─────────────────────────────────────
+  //
+  // Kimlik: görev kimliği istekten gelir (yoksa runId/chatId'den türetilir —
+  // B01 kimlik zinciriyle aynı kural). Devam koşusu, görev metni `[Devam]`
+  // ile başlayan ya da açıkça `effect_replay` isteyen koşudur: yalnız o
+  // koşuda önceki koşuların defteri okunur (her koşuda disk taraması yok).
+  const effectAttempt = Number(request.attempt) || 1;
+  const effectRunId = String(request.run_id || '');
+  const effectTaskId = String(request.task_id || '').trim()
+    || ('task-' + (String(request.root_run_id || '').trim() || effectRunId || chatId || 'genel'));
+  const continuationRun = /^\s*\[Devam\]/.test(task)
+    || request.effect_replay === true || request.continue_from === true;
+  const priorEffects = continuationRun
+    ? readPriorEffectRecords(sandbox.root, chatId, effectRunId)
+    : new Map();
+  // Kullanıcı kararları: actionKey → 'applied' | 'not_applied'. Yalnız AÇIK
+  // karar kabul edilir; eksik/bozuk değer "karar yok" sayılır (fail-closed:
+  // belirsiz etki kendi kendine çözülmez).
+  const effectDecisions = new Map();
+  if (request.effect_decisions && typeof request.effect_decisions === 'object') {
+    for (const k of Object.keys(request.effect_decisions)) {
+      const v = String(request.effect_decisions[k] || '');
+      if (EFFECT_DECISIONS.has(v)) effectDecisions.set(String(k), v);
+    }
+  }
+  const runEffects = new Map();     // actionKey → kayıt (bu koşu)
+  const effectGen = new Map();      // actionKey → bu koşudaki son nesil
+  const duplicateEntry = effectRunId ? ACTIVE_RUN_EFFECTS.get(effectRunId) : null;
+  const duplicateDelivery = !!duplicateEntry;
+  const sharedEffects = duplicateEntry ? duplicateEntry.keys : new Map();
+  if (effectRunId && !duplicateEntry) {
+    ACTIVE_RUN_EFFECTS.set(effectRunId, { at: Date.now(), keys: sharedEffects });
+    // Tavan: en eski kayıtlar düşer (bellek sınırsız büyümez).
+    if (ACTIVE_RUN_EFFECTS.size > ACTIVE_RUN_MAX) {
+      const old = [...ACTIVE_RUN_EFFECTS.entries()]
+        .sort((a, b) => Number(a[1].at) - Number(b[1].at))
+        .slice(0, ACTIVE_RUN_EFFECTS.size - ACTIVE_RUN_MAX);
+      for (const [k] of old) ACTIVE_RUN_EFFECTS.delete(k);
+    }
+  } else if (duplicateEntry) {
+    duplicateEntry.at = Date.now();
+  }
+  // TTL: bitmiş koşunun kaydı da bir süre kalır — aynı runId'nin geç gelen
+  // ikinci teslimi etkiyi tekrar üretmesin. Süresi geçenler düşer.
+  for (const [rid, entry] of ACTIVE_RUN_EFFECTS) {
+    if (Date.now() - Number(entry.at || 0) > ACTIVE_RUN_TTL_MS) ACTIVE_RUN_EFFECTS.delete(rid);
+  }
+  // effectBeforeExec — yürütmeden HEMEN ÖNCE. Döner:
+  //   { skip: sonuç }  → yürütülmedi (defterde uygulanmış / yinelenen teslim)
+  //   { rec }          → effect_dispatched yayınlandı, yürütülebilir
+  //   { block: mesaj } → belirsiz etki: koşu kullanıcı kararına kadar DURUR
+  const effectBeforeExec = (toolName, args, stepNo) => {
+    const kind = effectKindOf(toolName, args, plugin.bundle);
+    if (!kind) return { rec: null };
+    const base = makeEffectRecord({
+      taskId: effectTaskId, toolName, args, kind, gen: 1, step: stepNo, attempt: effectAttempt,
+    });
+    const key = base.actionKey;
+    const prior = priorEffects.get(key) || null;
+    const decision = effectDecisions.get(key) || '';
+    // 1) Aynı runId'nin ikinci teslimi: aynı eylem ikinci kez yürütülmez.
+    if (duplicateDelivery && sharedEffects.has(key)) {
+      return {
+        skip: {
+          display: toolName + ' — yinelenen teslim',
+          output: 'YİNELENEN TESLİM: bu eylem aynı koşu kimliğiyle zaten yürütüldü/yürütülüyor. İkinci kez ÇALIŞTIRILMADI; sonucu defterden izleyin.',
+          isError: true,
+        },
+      };
+    }
+    // 2) Sonucu bilinmeyen etki: kullanıcı kararı olmadan yürütme YOK.
+    if (!decision && prior && prior.status === 'unknown') {
+      return {
+        block: `Dış etkinin sonucu bilinmiyor: ${toolName} (${prior.effectId}). Plan gereği otomatik tekrar YAPILMAZ; önce karşı tarafın durumunu doğrulayın. Kullanıcı kararı ("uygulandı" / "uygulanmadı") gelene kadar koşu durur.`,
+        effects: [{ effectId: prior.effectId, actionKey: key, kind, tool: toolName, status: 'unknown' }],
+      };
+    }
+    // 3) Defterde uygulanmış (ya da kullanıcı "uygulandı" dedi): tekrar yok.
+    if (decision === 'applied' || (!decision && prior && prior.status === 'confirmed')) {
+      const eid = prior ? prior.effectId : '';
+      // Uzlaşma, ETKİNİN ait olduğu denemeye yazılır (yeni deneme değil):
+      // task-state sıra denetimi `attempt` alanına bakar; yeni attempt'e
+      // yazılırsa `future_attempt` diye reddedilir ve belirsizlik çözülmez.
+      const priorAttempt = Number(prior && prior.attempt) || effectAttempt;
+      if (decision === 'applied' && prior && prior.status === 'unknown' && eid) {
+        try { emit('effect_confirmed', { effectId: eid, actionKey: key, attempt: priorAttempt, source: 'user' }); } catch { /* istemci gitti */ }
+        try { emit('unblocked', { reason: 'user_decision', attempt: priorAttempt }); } catch { /* istemci gitti */ }
+      }
+      return {
+        skip: {
+          display: toolName + ' — zaten uygulandı',
+          output: `BU DIŞ ETKİ ${decision === 'applied' ? 'kullanıcı kararıyla' : 'defterde'} "UYGULANDI" olarak kayıtlı (${eid || 'eski koşu'}). YİNELENEN YAN ETKİ OLUŞMASIN diye yeniden ÇALIŞTIRILMADI. Sonucu doğrulanmış sayıp ilerleyin; aynı çağrıyı yinelemeyin.`,
+          isError: false,
+        },
+      };
+    }
+    // 4) Kullanıcı "uygulanmadı" dedi: eski etki kapanır, YENİ nesil yürütülür.
+    if (decision === 'not_applied') {
+      if (prior && prior.effectId && prior.status === 'unknown') {
+        const priorAttempt = Number(prior.attempt) || effectAttempt;
+        try { emit('effect_not_applied', { effectId: prior.effectId, actionKey: key, attempt: priorAttempt, source: 'user' }); } catch { /* istemci gitti */ }
+        try { emit('unblocked', { reason: 'user_decision', attempt: priorAttempt }); } catch { /* istemci gitti */ }
+      }
+      log(`B07: kullanıcı "uygulanmadı" dedi — eylem yeniden yürütülüyor: ${toolName}`);
+    }
+    // 5) Yürüt: nesil, önceki defter + bu koşudaki tekrarlarla çakışmaz.
+    const gen = Math.max(Number(prior && prior.gen) || 0, Number(effectGen.get(key)) || 0) + 1;
+    effectGen.set(key, gen);
+    const rec = makeEffectRecord({
+      taskId: effectTaskId, toolName, args, kind, gen, step: stepNo, attempt: effectAttempt,
+    });
+    runEffects.set(key, { ...rec, status: 'pending' });
+    sharedEffects.set(key, { status: 'pending', effectId: rec.effectId, actionId: rec.actionId, at: Date.now() });
+    try {
+      emit('effect_dispatched', {
+        effectId: rec.effectId, actionId: rec.actionId, actionKey: rec.actionKey,
+        kind: rec.kind, tool: rec.tool, gen: rec.gen, step: rec.step, attempt: rec.attempt,
+      });
+    } catch { /* istemci gitti: defter yazımı gateway'in en iyi çabasıdır */ }
+    return { rec };
+  };
+  // effectAfterExec — araç sonucu görüldü. Sonuç GÖRÜLDÜYSE adım uzlaşmıştır:
+  // başarı → confirmed, "yürütülmedi" → not_applied, diğer araç hatası da
+  // confirmed(outcome:'error') sayılır (hata modelin gördüğü KESİN sonuçtur;
+  // koşuyu belirsiz diye kilitlemez). Abort/timeout sırasında sonuç
+  // görülmediyse pending kalır → finish `disconnect` + `unknown` işaretler.
+  const effectAfterExec = (rec, result) => {
+    if (!rec) return;
+    const cur = runEffects.get(rec.actionKey);
+    if (!cur || cur.effectId !== rec.effectId) return;
+    // Koşu sinyali düştüyse sonuç KESİNTİYE aittir: belirsiz bırak.
+    if (signal && signal.aborted) return;
+    const out = String((result && result.output) || '');
+    const notExecuted = result && result.isError === true
+      && /ÇALIŞTIRILMADI|İZİN VERİLMEDİ|izin verilmedi/i.test(out);
+    if (notExecuted) {
+      cur.status = 'not_applied';
+      sharedEffects.set(rec.actionKey, { status: 'not_applied', effectId: rec.effectId, actionId: rec.actionId, at: Date.now() });
+      try { emit('effect_not_applied', { effectId: rec.effectId, actionKey: rec.actionKey, attempt: rec.attempt, outcome: 'not_executed' }); } catch { /* istemci gitti */ }
+      return;
+    }
+    cur.status = 'confirmed';
+    sharedEffects.set(rec.actionKey, { status: 'confirmed', effectId: rec.effectId, actionId: rec.actionId, at: Date.now() });
+    try {
+      emit('effect_confirmed', {
+        effectId: rec.effectId, actionKey: rec.actionKey, attempt: rec.attempt,
+        outcome: result && result.isError === true ? 'error' : 'ok',
+      });
+    } catch { /* istemci gitti */ }
+  };
   // ── ajanlar arası koordinasyon (bkz. providers/collab.js) ──────────────
   //
   // Koordinasyon servisi koşuya ANA SÜREÇTEN gelir (main.js → gateway). Aynı
@@ -7546,6 +9020,52 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
     kept.push({ role: h.role, content: Array.isArray(raw) ? raw : text });
   }
   messages.push(...kept.reverse());
+  // ── D12 · bağlam seçimi (çıkarma / sabitleme) ──────────────────────────
+  //
+  // Seçim sohbetin kendi kaydından gelir (`request.context_selection`). Ajan
+  // onu BİR kez normalize eder; her model çağrısında geçmiş/tool-result
+  // kopyasından çıkarılan içerik süzülür. `ctxExcludedItems` çıkarılan
+  // dosyaların metnini taşır: özet turuna giren döküm ve modelin döndürdüğü
+  // özet, bu içerik parmak izleriyle temizlenir.
+  const ctxSelection = contextSelection.normalizeSelection(request.context_selection);
+  const ctxExcludedItems = [];
+  const ctxItems = [];           // UI/olay için tüm öğeler (metin taşımaz)
+  const ctxSelectionReport = { unknownExcluded: [], unknownPinned: [], duplicates: [] };
+  let ctxPinnedBlock = '';       // küçültmeden sonra geri konan sabit bağlam
+  const ctxIsExcluded = (key) => ctxSelection.excluded.some((k) => contextSelection.keyMatches(key, k));
+  const sanitizeCtxText = (value) => contextSelection.stripExcluded(value, ctxSelection, { items: ctxExcludedItems });
+  const sanitizeCtxMessages = (list) => contextSelection.sanitizeMessages(list, ctxSelection, { items: ctxExcludedItems });
+
+  // ── D13 · silinen proje hafızasının TÜREV temizliği ──────────────────────
+  //
+  // Silinen kaydın düz metni diskte tutulmaz; mezar taşında yalnız satır
+  // hash'leri vardır. Ajan her turda geçmişi, görevi, özet GİRDİSİNİ ve özet
+  // PAYLOAD'ını bu hash'lerle süzer: silinen satır bir özet/compaction
+  // kopyasından geri dönemez. D12 süzgeciyle BİRLİKTE çalışır (biri dosya
+  // çıkarma, öteki silinmiş hafıza içindir).
+  const memFile = memoryFileFor(sandbox.root);
+  const memSnapshot = projectMemory.readMemoryFile(fs, memFile);
+  const memTombstones = memSnapshot.tombstones;
+  const sanitizeAllText = (value) => projectMemory.scrubText(sanitizeCtxText(value), memTombstones);
+  const sanitizeAllMessages = (list) => projectMemory.scrubMessages(sanitizeCtxMessages(list), memTombstones);
+
+  // Görev metni de seçimden geçer: metin eki ([Ek: ad]) ya da eski bağlam
+  // bloğu çıkarılan dosyayı taşıyorsa model HİÇ görmemeli. D13: silinmiş
+  // hafıza satırı da görev metninde kalmaz.
+  {
+    const cleanTask = sanitizeAllText(task);
+    if (cleanTask !== task) {
+      task = cleanTask;
+      log('D12/D13: görev metninden çıkarılan/silinmiş içerik temizlendi');
+    }
+  }
+  // Geçmiş kopyası da süzülür: önceki turların bağlam blokları/tool sonuçları
+  // çıkarılan dosyayı ve silinmiş hafıza satırlarını yeniden modele taşımaz.
+  if (ctxSelection.excluded.length || memTombstones.length) {
+    const safeHist = sanitizeAllMessages(messages);
+    messages.length = 0;
+    messages.push(...safeHist);
+  }
   // Görev en sonda; geçmiş kullanıcı mesajıyla bitiyorsa (ör. içeriksiz düşen
   // bir turdan sonra) TEK kullanıcı mesajında birleşir — katı roller-değişmeli
   // uçlar (Messages) ardışık iki user mesajını 400 ile reddeder.
@@ -7593,7 +9113,17 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
   const subagentDepth = Number.isFinite(Number(request.subagent_depth))
     ? Math.max(0, Math.floor(Number(request.subagent_depth))) : 0;
   // Beceri kitaplığı: katalog modele gider, gövde skill aracıyla gelir.
-  const skillList = skills.loadSkills(sandbox.root, skillOpts());
+  let skillList = skills.loadSkills(sandbox.root, skillOpts());
+  // C06 — veri ekseni kısıtlıysa beceri kataloğu da bir DIŞ KAYNAKtır: dosya
+  // yolu politikaya uymayan beceri katalogdan düşer (gerekçe `outbound` olayında
+  // görünür). Politika yoksa/veri ekseni kısıtsızsa davranış değişmez.
+  if (outboundPolicy.data) {
+    skillList = skillList.filter((s) => {
+      const abs = String((s && (s.file || s.dir)) || '');
+      const rel = abs ? sandbox.rel(abs) : '';
+      return outboundEval({ files: [rel] }, { requested: false }).allowed.length > 0;
+    });
+  }
   // reMona `$skill-adı` etkinleştirmesi: görev metninde `$ad` geçen ve etkin
   // olan becerilerin GÖVDESİ kullanıcı turunun sonuna `<available_skills>`
   // bloğu olarak eklenir. Gövde ayrıca `skill` aracıyla da yüklenebilir.
@@ -7605,6 +9135,119 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
       tailMsg.content = appendContentText(tailMsg.content, activated.block);
       activatedSkillNames = activated.activatedSkillNames;
       log(`beceri etkinleştirme ($ad): ${activatedSkillNames.join(', ')}`);
+    }
+  }
+  // C06 — seçili bağlam dosyaları (`request.context_files`): istemci
+  // `{path, content?}` verirse dosya GÖVDESİ politika kapısından geçtikten
+  // sonra kullanıcı turuna eklenir. Reddedilen öğe NE OKUNUR ne gövdeye yazılır
+  // (yol bile taşınmaz — gerekçe `outbound` olayında görünür). `content`
+  // verilmişse çağıran okumuş demektir; yine de kapı önce çalışır.
+  const requestedContext = Array.isArray(request.context_files) ? request.context_files : [];
+  if (requestedContext.length) {
+    // D12: ADAY listesi önce kurulur, seçim sonra uygulanır. Çıkarılan aday
+    // gövdeye GİRMEZ; yine de metni parmak izi olarak saklanır ki özet turu
+    // ya da geçmiş onu geri getiremesin.
+    const candidates = [];
+    for (const item of requestedContext) {
+      const src = typeof item === 'string' ? { path: item } : (item && typeof item === 'object' ? item : null);
+      if (!src) continue;
+      const rel = outboundLib.normalizeRel(src.path || src.file || '');
+      if (!rel) continue;
+      // Sağlayıcı + dosya TEK değerlendirmede: sağlayıcı reddi de burada görünür.
+      if (outboundEval({ files: [rel] }).allowed.length === 0) continue;
+      let text = src.content == null ? '' : String(src.content);
+      if (!text) {
+        try { text = fs.readFileSync(sandbox.resolve(rel), 'utf8'); } catch { continue; }
+      }
+      if (!text) continue;
+      // Tek öğe tavanı: bütçe kırpması öğe başına 256 KB'ı aşmaz.
+      if (text.length > 256 * 1024) text = capText(text, 256 * 1024);
+      candidates.push(contextSelection.makeItem({
+        id: 'file:' + rel,
+        path: rel,
+        kind: contextSelection.KIND.FILE,
+        reason: String(src.reason || 'user_selected'),
+        source: String(src.source || 'context_files'),
+        tokens: ctx.estimateTokens(text),
+        text,
+      }));
+    }
+    const applied = contextSelection.applySelection(candidates, ctxSelection);
+    ctxSelectionReport.duplicates.push(...applied.duplicates);
+    // `unknownExcluded/unknownPinned` bilerek BİRLEŞTİRİLMEZ: bu adım yalnız
+    // bağlam dosyalarını görür; AGENTS.md/bellek/ekler sonradan eklendiği
+    // için nihai doğrulama (tüm öğeler) tek doğru kaynaktır.
+    // Bütçe: karakter tavanı (eski davranış) + isteğe bağlı token tavanı.
+    // KURAL: sabitlenen öğe kırpılmaz; sıra sabitler ÖNCE olacak şekilde
+    // kurulur, böylece bütçe daraldığında önce sabit olmayanlar düşer.
+    const budgetChars = 256 * 1024;
+    const budgetTokens = Number(request.context_budget_tokens) > 0
+      ? Math.floor(Number(request.context_budget_tokens)) : 0;
+    const chosen = [];
+    let usedChars = 0;
+    let usedTokens = 0;
+    for (const item of applied.items) {
+      if (item.excluded) {
+        ctxExcludedItems.push({ path: item.path || item.id, text: String(item.text || '') });
+        const { text: _text, ...meta } = item;
+        ctxItems.push(meta);
+        continue;
+      }
+      const chars = String(item.text || '').length;
+      const tokens = Number(item.tokens) || 0;
+      const over = (usedChars + chars > budgetChars) || (budgetTokens > 0 && usedTokens + tokens > budgetTokens);
+      if (!item.pinned && over) {
+        log(`D12: bağlam öğesi bütçeye sığmadı — düşürüldü: ${item.path || item.id} (${tokens} token)`);
+        const { text: _text, ...meta } = item;
+        ctxItems.push({ ...meta, excluded: false, dropped: 'budget' });
+        continue;
+      }
+      chosen.push(item);
+      usedChars += chars;
+      usedTokens += tokens;
+      const { text: _text, ...meta } = item;
+      ctxItems.push(meta);
+    }
+    // Sabit bağlam bloğu küçültmeden SONRA geri konur (özet onu yutamaz).
+    const pinnedChosen = chosen.filter((x) => x.pinned);
+    if (pinnedChosen.length) {
+      ctxPinnedBlock = '# Sabitlenen bağlam (kullanıcı sabitledi)\n\n' + pinnedChosen
+        .map((x) => '## ' + (x.path || x.id) + '\n\n' + String(x.text || '')).join('\n\n');
+    }
+    const rows = chosen.map((x) => [
+      `<!-- remona:ctx:begin path="${String(x.path || x.id || '').replace(/"/g, '&quot;')}" -->`,
+      '## ' + (x.path || x.id),
+      '',
+      String(x.text || ''),
+      '<!-- remona:ctx:end -->',
+    ].join('\n'));
+    if (rows.length) {
+      const block = '\n\n# Selected context files (project policy ' + outboundPolicy.version + ')\n\n' + rows.join('\n\n');
+      const tailMsg = messages[messages.length - 1];
+      if (tailMsg && tailMsg.role === 'user') tailMsg.content = appendContentText(tailMsg.content, block);
+      else messages.push({ role: 'user', content: block });
+    }
+  }
+  // EK dosyaları: renderer metin eklerini görev metnine `[Ek: ad]` bloğu
+  // olarak gömer. Öğe listesinde görünmeleri (ve çıkarılabilmeleri) için
+  // adları buradan toplanır; içerik zaten sanitizeCtxText'ten geçer.
+  {
+    const scanText = [task, ...messages.map((m) => contentTextOf(m && m.content))].join('\n');
+    const seenNames = new Set();
+    for (const m of scanText.matchAll(/\[Ek:\s*([^\]\n]+)\s*\]/g)) {
+      const name = String(m[1] || '').trim();
+      if (!name || seenNames.has(name.toLowerCase())) continue;
+      seenNames.add(name.toLowerCase());
+      ctxItems.push({
+        id: 'attachment:' + name,
+        path: name,
+        kind: contextSelection.KIND.ATTACHMENT,
+        reason: 'user_attachment',
+        source: 'attachment',
+        tokens: 0,
+        pinned: ctxSelection.pinned.some((k) => contextSelection.keyMatches(name, k)),
+        excluded: ctxIsExcluded(name),
+      });
     }
   }
   // MCP: kullanıcının bağladığı dış sunucular. Şemalar koşu başında BİR kez
@@ -7648,10 +9291,52 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
       for (const n of mcp.alwaysLoadNames(sandbox.root, mode)) mcpActive.add(String(n));
     } catch { /* eski/bağlantısız sunucu: yoksay */ }
   }
+  // C06 — görünürlük: BAĞLI MCP sunucuları her koşuda kaynak listesine yazılır
+  // (istem satırları/şemaları gövdeye girenler). Kaynak kısıtı varsa aynı
+  // liste karara girer; izinsiz sunucunun şemaları, etkin araç adları ve
+  // istem satırları gövdeye GİRMEZ.
+  let outboundMcpPrefixes = null; // null = kaynak kısıtı yok
+  let outboundMcpNames = null;
+  let readyMcpNames = [];
+  try {
+    readyMcpNames = (mcp.statusFor(sandbox.root).servers || [])
+      .filter((s) => s && s.status === 'ready')
+      .map((s) => String(s.name));
+  } catch { /* durum okunamadı: kaynak kısıtı uygulanamaz */ }
+  if (outboundPolicy.plugins) {
+    const allowedPrefixes = new Set();
+    const allowedNames = [];
+    try {
+      const r = outboundEval({ plugins: readyMcpNames.map((n) => ({ kind: 'mcp', name: n })) }, { requested: false });
+      for (const a of r.allowed) {
+        if (a.kind !== 'mcp') continue;
+        allowedPrefixes.add(mcp.sanitizeName(String(a.name)));
+        allowedNames.push(String(a.name));
+      }
+    } catch { /* MCP yapılandırması okunamadı: kaynak kısıtı uygulanamaz */ }
+    outboundMcpPrefixes = allowedPrefixes;
+    outboundMcpNames = allowedNames;
+    for (const n of allowedNames) outboundState.sources.push('mcp:' + n);
+  } else {
+    for (const n of readyMcpNames) outboundState.sources.push('mcp:' + n);
+  }
+  const mcpServerPrefix = (toolName) => {
+    const rest = String(toolName || '').replace(/^mcp__/, '');
+    const i = rest.indexOf('__');
+    return i > 0 ? rest.slice(0, i) : rest;
+  };
+  const filterMcpSchemas = (list) => (outboundMcpPrefixes
+    ? (Array.isArray(list) ? list : []).filter((s) => outboundMcpPrefixes.has(mcpServerPrefix(s && s.name)))
+    : list);
+  if (outboundMcpPrefixes) {
+    for (const n of [...mcpActive]) {
+      if (!outboundMcpPrefixes.has(mcpServerPrefix(n))) mcpActive.delete(n);
+    }
+  }
   // Etkinleştirme sayacı: mcp_tools yükleme yaptıysa araç kümesi BİR SONRAKİ
   // istekte tazelenir (aşağıda execResults sonrası).
   const mcpActivation = { seq: 0 };
-  const activeMcpSchemas = () => (mcpLazy
+  const activeMcpSchemas = () => filterMcpSchemas(mcpLazy
     ? mcp.schemasByName(sandbox.root, mode, [...mcpActive])
     : mcpAll);
   const mcpCatalog = (args) => mcpCatalogExec(args, {
@@ -7663,8 +9348,119 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
   });
   // Eklentiler (çalışma alanı `.remona/plugins/*.js`): kayıt koşu başında BİR
   // kez okunur; bozuk dosya koşuyu durdurmaz (kayıt + günlük).
-  const plugin = pluginBundleFor(sandbox.root, mode, { log: (m) => log(m) });
+  let plugin = pluginBundleFor(sandbox.root, mode, { log: (m) => log(m) });
+  // C06 — yüklü eklenti adları HER koşuda toplanır (görünürlük: hangi kaynak
+  // istemde?), kaynak kısıtı varsa aynı liste karara da girer.
+  const pluginNames = new Set();
+  try {
+    for (const [, entry] of plugin.bundle.toolsByName) if (entry && entry.plugin) pluginNames.add(String(entry.plugin));
+    for (const key of ['beforeHooks', 'afterHooks', 'promptHooks', 'toolErrorHooks', 'permissionHooks', 'deniedHooks', 'submitHooks']) {
+      for (const h of (plugin.bundle[key] || [])) if (h && h.plugin) pluginNames.add(String(h.plugin));
+    }
+    for (const arr of plugin.bundle.jsLifecycle.values()) {
+      for (const h of (arr || [])) if (h && h.plugin) pluginNames.add(String(h.plugin));
+    }
+  } catch { /* bozuk kayıt: kaynak kısıtı uygulanamaz */ }
+  if (!outboundPolicy.plugins) {
+    for (const n of pluginNames) outboundState.sources.push('plugin:' + n);
+  }
+  // C06 — eklenti kaynak ekseni kısıtlıysa izinli olmayan eklentinin araç
+  // şemaları, istem notları ve kancaları modelin gördüğü yüzeyden DÜŞER.
+  if (outboundPolicy.plugins) {
+    const r = outboundEval({ plugins: [...pluginNames].map((n) => ({ kind: 'plugin', name: n })) }, { requested: false });
+    const allowed = new Set(r.allowed.filter((a) => a.kind === 'plugin').map((a) => String(a.name)));
+    for (const n of allowed) outboundState.sources.push('plugin:' + n);
+    const keepHook = (h) => !!h && allowed.has(String(h.plugin));
+    const toolsByName = new Map();
+    for (const [n, entry] of plugin.bundle.toolsByName) {
+      if (entry && allowed.has(String(entry.plugin))) toolsByName.set(n, entry);
+    }
+    const jsLifecycle = new Map();
+    for (const [k, arr] of plugin.bundle.jsLifecycle) jsLifecycle.set(k, (arr || []).filter(keepHook));
+    plugin = {
+      bundle: Object.assign({}, plugin.bundle, {
+        toolsByName,
+        beforeHooks: (plugin.bundle.beforeHooks || []).filter(keepHook),
+        afterHooks: (plugin.bundle.afterHooks || []).filter(keepHook),
+        promptHooks: (plugin.bundle.promptHooks || []).filter(keepHook),
+        toolErrorHooks: (plugin.bundle.toolErrorHooks || []).filter(keepHook),
+        permissionHooks: (plugin.bundle.permissionHooks || []).filter(keepHook),
+        deniedHooks: (plugin.bundle.deniedHooks || []).filter(keepHook),
+        submitHooks: (plugin.bundle.submitHooks || []).filter(keepHook),
+        jsLifecycle,
+      }),
+      schemas: (plugin.schemas || []).filter((s) => {
+        const entry = plugin.bundle.toolsByName.get(s.name);
+        return !!entry && allowed.has(String(entry.plugin));
+      }),
+    };
+  }
   const hasImageGen = (imageGenEnabled === true || request.image_gen === true) && mode !== 'plan';
+  // C06 — veri ekseni kısıtlıysa AGENTS.md ve bellek de birer KAYNAKtır.
+  // İzinli değilse blok isteme hiç girmez; ret gerekçesi outbound olayındadır.
+  let outboundAgents; // undefined = karar verilmedi (buildSystemPrompt kendi okur)
+  let outboundMemory;
+  if (outboundPolicy.data) {
+    if (outboundEval({ files: ['AGENTS.md'] }, { requested: false }).allowed.length === 0) outboundAgents = null;
+    let memRel = '.remona/memory.md';
+    try { memRel = sandbox.rel(memoryFileFor(sandbox.root)); } catch { /* kanonik yol */ }
+    if (outboundEval({ files: [memRel] }, { requested: false }).allowed.length === 0) outboundMemory = '';
+  }
+  // D12 — AGENTS.md ve proje belleği de kullanıcının çıkarabileceği/sabitleyebileceği
+  // bağlam öğeleridir. Çıkarıldıysa blok sistem isteminden TAMAMEN düşer.
+  const ctxExcludeAgents = ctxIsExcluded('AGENTS.md');
+  const ctxExcludeMemory = ctxIsExcluded('.remona/memory.md');
+  ctxItems.push({
+    id: 'agents_md:AGENTS.md',
+    path: 'AGENTS.md',
+    kind: contextSelection.KIND.AGENTS_MD,
+    reason: 'project_instructions',
+    source: 'workspace',
+    tokens: 0,
+    pinned: ctxSelection.pinned.some((k) => contextSelection.keyMatches('AGENTS.md', k)),
+    excluded: ctxExcludeAgents,
+  });
+  // D13: yapısal hafıza kayıtları ayrı bağlam öğeleri olarak görünür — her
+  // öğenin gerekçesi DAL + KAYNAK + SON KULLANMA taşır. Kayıt yoksa eski tek
+  // "proje belleği" öğesi korunur (geriye uyum ve UI sözleşmesi).
+  const memActiveNow = projectMemory.activeEntries(memSnapshot.entries, Date.now());
+  // D12 çıkarması hafızayı da kapsar: kullanıcı `.remona/memory.md` öğesini
+  // çıkardıysa aktif kayıt ve serbest not metinleri özet süzgecine parmak izi
+  // olarak verilir — çıkarılan hafıza bir özet kopyasından geri dönemez.
+  if (ctxExcludeMemory) {
+    for (const entry of memActiveNow) {
+      ctxExcludedItems.push({ id: `memory:${entry.id}`, path: '.remona/memory.md', kind: contextSelection.KIND.MEMORY, text: entry.text });
+    }
+    const legacy = String(memSnapshot.legacy || '').trim();
+    if (legacy) ctxExcludedItems.push({ id: 'memory:legacy', path: '.remona/memory.md', kind: contextSelection.KIND.MEMORY, text: legacy });
+  }
+  if (memActiveNow.length) {
+    for (const entry of memActiveNow) {
+      ctxItems.push({
+        id: `memory:${entry.id}`,
+        path: '.remona/memory.md',
+        kind: contextSelection.KIND.MEMORY,
+        reason: `Proje hafızası · ${projectMemory.entryMetaText(entry)}`,
+        source: projectMemory.sourceLabel(entry.source),
+        branch: entry.branch,
+        expiresAt: entry.expiresAt,
+        tokens: contextSelection.estimateTokens(entry.text),
+        pinned: ctxSelection.pinned.some((k) => contextSelection.keyMatches('.remona/memory.md', k)),
+        excluded: ctxExcludeMemory,
+      });
+    }
+  } else {
+    ctxItems.push({
+      id: 'memory:.remona/memory.md',
+      path: '.remona/memory.md',
+      kind: contextSelection.KIND.MEMORY,
+      reason: 'project_memory',
+      source: 'workspace',
+      tokens: 0,
+      pinned: ctxSelection.pinned.some((k) => contextSelection.keyMatches('.remona/memory.md', k)),
+      excluded: ctxExcludeMemory,
+    });
+  }
   // Video yüzeyi KENDİ istemini alır: coder personası (dosya/kabuk/depo) video
   // ajanı için yanlış sözleşmedir. Bağlam (açık proje) istemci koşudan taşır.
   const systemBase = videoSurface
@@ -7695,7 +9491,13 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
     // Profil araç süzgeci + AGENTS.md anahtarı (foreground alt ajan ve
     // renderer'dan gelen arka plan alt ajan isteği aynı alanları taşır).
     allowedTools: Array.isArray(request.allowed_tools) ? request.allowed_tools : null,
-    agentsMd: request.agents_md !== false,
+    agentsMd: request.agents_md !== false && !ctxExcludeAgents,
+    // C06 — politika kararı verildiyse blok baskılanır; verilmediyse alan HİÇ
+    // gitmez (varsayılan okuma yolu, bayt-parite korunur). D12: kullanıcı
+    // çıkardıysa blok her koşulda düşer.
+    ...(outboundAgents !== undefined ? { agents: outboundAgents } : {}),
+    ...(ctxExcludeMemory ? { memory: '' } : (outboundMemory !== undefined ? { memory: outboundMemory } : {})),
+    ...(outboundMcpNames ? { mcpOnlyServers: outboundMcpNames } : {}),
     // Bellek modu araç şemasını belirler (off → `memory` hiç sunulmaz).
     memoryMode,
   });
@@ -7743,6 +9545,41 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
         diff: reviewInfo && reviewInfo.diff,
       })
       : '');
+  // D12 — sistem istemi de seçimden geçer (AGENTS.md/bellek zaten bayrakla
+  // düştü; kanca çıktıları ve serbest metinler için son kapı).
+  const safeSystem = sanitizeAllText(system);
+  // Öğe listesi UI'a gider: her öğe DÜZ TÜRKÇE gerekçe + token taşır. Metin
+  // gönderilmez (panel yalnız "ne/neden/kaç token" bilir).
+  {
+    const report = contextSelection.validateSelection(ctxItems, ctxSelection);
+    const unknownExcluded = [...new Set([...ctxSelectionReport.unknownExcluded, ...report.unknownExcluded])];
+    const unknownPinned = [...new Set([...ctxSelectionReport.unknownPinned, ...report.unknownPinned])];
+    if (unknownExcluded.length || unknownPinned.length) {
+      log(`D12: seçimde bilinmeyen yol(lar) — çıkarılan: ${unknownExcluded.join(', ') || 'yok'} · sabit: ${unknownPinned.join(', ') || 'yok'}`);
+    }
+    const publicItems = ctxItems.map((item) => ({
+      id: item.id,
+      ...(item.path ? { path: item.path } : {}),
+      kind: item.kind,
+      reason: item.reason,
+      reason_text: contextSelection.reasonText(item),
+      source: item.source,
+      tokens: Number(item.tokens) || 0,
+      pinned: item.pinned === true,
+      excluded: item.excluded === true,
+      ...(item.dropped ? { dropped: String(item.dropped) } : {}),
+    }));
+    try {
+      emit('context_selection', {
+        items: publicItems,
+        excluded: ctxSelection.excluded,
+        pinned: ctxSelection.pinned,
+        unknown_excluded: unknownExcluded,
+        unknown_pinned: unknownPinned,
+        pinned_tokens: ctxPinnedBlock ? ctx.estimateTokens(ctxPinnedBlock) : 0,
+      });
+    } catch { /* istemci gitti */ }
+  }
   const effort = typeof request.reasoning_effort === 'string' ? request.reasoning_effort : '';
   // Eşleme şablonu (mset.mapping): `reasoning_effort` alanını kabul etmeyen
   // uçlar için model başına tanımlı JSON gövdeye eklenir. Renderer alanı
@@ -7812,7 +9649,10 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
   // Koşu sonu kanıt denetimi (critic) bu ize bakar: özet "düzelttim" diyorsa
   // yazan bir çağrı GERÇEKTEN olmuş mu? Ayrıca `bash` çağrılarının
   // dosyalara dokunduğunu saptamak için git karşılaştırması buradan beslenir.
-  const runState = { todos: initialTodos, snapshots: new Map(), calls: [] };
+  // `callTrace` — çağrı kimliği → kanıt izi kaydı. Yürütme sonrası test
+  // sonucu bu kayda iliştirilir; critic yalnız `testResult.evidence='pass'`
+  // olan çağrıyı "testler geçti" iddiasına kanıt sayar (B02).
+  const runState = { todos: initialTodos, snapshots: new Map(), calls: [], callTrace: new Map() };
   let todoStaleTurns = 0;
   // Koşu ortası mesaj kuyruğu: HTTP katmanı (gateway) doldurur, döngü her
   // model turunun öncesinde boşaltır. Yoksa koşu steer kabul etmiyor demektir.
@@ -7843,8 +9683,113 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
     log(`kalıcı izin kuralları yüklendi: ${savedPermissions.length}`);
   }
 
+  // ── B04 · izin profili canlı kapısı ──────────────────────────────────────
+  //
+  // İstek profili AÇIKÇA taşıyorsa profil ekseni açılır; taşımıyorsa bugünkü
+  // mod/onay davranışı AYNEN korunur — mevcut koşular sessizce daraltılmaz.
+  // Bilinmeyen/boş kimlik `read`e düşer (fail-closed) ama YALNIZ profil
+  // istendiğinde. Alt ajan koşusu üstün ETKİN profilini devralır ve onu
+  // GENİŞLETEMEZ: kesişim tek kaynaktan (permProfiles.clampProfile) gelir.
+  // Üst profili istek taşımıyorsa (ön plan devri) `perm_profile` zaten üstten
+  // spread edilir — devralma yapı gereği korunur.
+  const requestedProfile = String(request.perm_profile == null ? '' : request.perm_profile).trim();
+  const parentProfile = String(request.perm_parent_profile == null ? '' : request.perm_parent_profile).trim();
+  const profileChild = request.agent_kind === 'subagent'
+    || (Number.isFinite(Number(request.subagent_depth)) && Number(request.subagent_depth) > 0)
+    || !!String(request.parent_run_id || '').trim();
+  const effectiveProfile = (requestedProfile || (profileChild && parentProfile))
+    ? permProfiles.clampProfile(requestedProfile, profileChild ? parentProfile : '')
+    : '';
+  if (effectiveProfile) {
+    log(`izin profili: ${effectiveProfile}`
+      + (requestedProfile && requestedProfile !== effectiveProfile ? ` (istenen: ${requestedProfile})` : '')
+      + (profileChild && parentProfile ? ` — üst: ${permProfiles.resolveProfile(parentProfile)}` : '')
+      + ' · araç kapısı açık');
+  }
+
+  // ── C05 · çağrı kimliği ve deneme kaydı ──────────────────────────────
+  // Her DENEME (ana tur, yeniden deneme, özet/NUDGE, adan tavanı finali,
+  // guardian) kendi `requestId`'sini alır; aynı kimlik sağlayıcıya
+  // `x-request-id` olarak GİDER ve dönen gövde/başlık kimliğiyle deftere
+  // yazılır. Böylece fatura satırı ↔ defter satırı kimlikle eşlenir (G-1).
+  const nextCallId = (kind) => {
+    callSeq += 1;
+    const base = String(request.run_id || '').trim() || String(request.chat_id || '').trim() || 'run';
+    return `${base}#${callSeq}:${kind}`;
+  };
+  // beginCall — çağrı DENENMEDEN önce kayıt açılır: rezervasyon reddi bile
+  // çağrı sayılmadan `refused` olarak görünür; sağlayıcıya istek gitmez.
+  const beginCall = (kind) => {
+    const requestId = nextCallId(kind);
+    const facts = modelFacts;
+    const rec = costCallRecord({
+      requestId, kind, attempt: callSeq, model,
+      runId: String(request.run_id || ''), rootRunId: String(request.root_run_id || request.run_id || ''),
+      parentRunId: String(request.parent_run_id || ''), attemptNo: Number(request.attempt) || 1,
+      priceFacts: facts, price: facts.price, status: 'open',
+      priced: facts.priced, pricedReason: facts.reason, missing: facts.missing,
+    });
+    runCost.calls.push(rec);
+    runCost.last_call = rec;
+    refreshCostSummary();
+    return rec;
+  };
+  // finishCall — yanıt döndü; kullanım `accountUsage`'da yazılır.
+  const finishCall = (rec, turn) => {
+    if (!rec || !turn) return;
+    rec.provider_request_id = String(turn.providerRequestId || '');
+    rec.provider_header_id = String(turn.providerHeaderId || '');
+    rec.status = 'responded';
+  };
+  // markCallFailed — deneme fatura kesmedi (`cancelled_unbilled`) ya da fatura
+  // BELİRSİZ (`pending`: zaman aşımı/kopan akış/iptal). Belirsiz deneme
+  // `spend_pending` olayıyla görünür; USD null (0 değil).
+  const markCallFailed = (rec, e) => {
+    if (!rec) return;
+    const status = e && Number.isFinite(Number(e.status)) ? Number(e.status) : null;
+    const unbilled = !!(e && (e.plan_gate || e.budget_refusal)) || (status != null && status >= 400);
+    rec.status = unbilled ? 'cancelled_unbilled' : 'pending';
+    rec.priced = false;
+    rec.priced_reason = unbilled ? 'unbilled' : 'pending_usage';
+    rec.usd = null;
+    rec.tokens = null;
+    rec.cache = { cached: 0, write: 0, cached_usd: null, write_usd: null, saved_usd: null, full_input_usd: null };
+    if (e) rec.error = String((e && e.message) || e).slice(0, 300);
+    refreshCostSummary();
+    if (!unbilled) {
+      try {
+        emit('spend_pending', {
+          request_id: rec.requestId, kind: rec.kind, status: 'pending',
+          model: rec.model, run_id: rec.run_id, root_run_id: rec.root_run_id,
+          usd: null, note: 'fatura bilinmiyor — mutabakat bekliyor',
+        });
+      } catch { /* istemci gitti */ }
+    }
+  };
+  // guardianSpend — guardian akışsız çağrısının kullanımı (G-6). Aynı kayıt
+  // sözleşmesi: çağrı kimliği + fiyat sürümü + önbellek; fiyatsızsa unpriced.
+  const guardianSpend = (j, useModel, requestId, providerHeaderId) => {
+    const usage = j && j.usage;
+    if (!usageTokens(usage)) return;
+    const facts = priceFactsOf(provider, useModel);
+    const rec = costCallRecord({
+      requestId, kind: 'guardian', attempt: callSeq, model: useModel,
+      runId: String(request.run_id || ''), rootRunId: String(request.root_run_id || request.run_id || ''),
+      priceFacts: facts, price: facts.price, usage,
+      providerRequestId: String((j && j.id) || ''), providerHeaderId, status: 'settled',
+    });
+    runCost.calls.push(rec);
+    applyCostRecord(rec);
+    emitCost();
+  };
+
   // invokeModelTurn — tek model turu (protokole göre sürücü seçilir).
   // toolsList boşsa araçsız metin turu koşar (tavan finali + taşma özeti).
+  //
+  // B03 — ÇAĞRIDAN ÖNCE REZERVASYON: her deneme (ana tur, yeniden deneme,
+  // özet/NUDGE, adım tavanı finali) `reserveCall` ile en yüksek bedelini
+  // ayırır; kullanım gelince `settleCall` kesinleştirir. Rezervasyon
+  // reddedilirse çağrı HİÇ başlamaz (bkz. `budgetRefusal`).
   //
   // GÖRSELLER: araç sonucundaki ekran görüntüleri istekte role göre farklı
   // taşınır. Messages'ta görsel `tool_result` bloğunun İÇİNE girer (bilgisayar
@@ -7854,31 +9799,152 @@ async function runLocalAgent({ provider, request, signal, emit, log = () => {}, 
   // garantidir. Önce her iki yolda da budama yapılır: geçmişteki eski kareler
   // düşer, yerlerine "görüntü düştü" notu yazılır (model "gördüm" sanmasın).
   const invokeModelTurn = async (toolsList, emitFn, extraOpts = {}) => {
-    const pruned0 = pruneShots(messages);
-    // GÖRÜNTÜ KÖPRÜSÜ (D2): model görsel GÖRMÜYORSA ve köprü açıksa görsel
-    // parçalar istek anında kanıta çevrilir (modlens deseni). Köprü yok/kapalı/
-    // hatalıysa bugünkü davranış aynen sürer: boundImages bütçesi + dürüst not.
-    let prepared0 = pruned0;
-    if (visionBridge && visionBridge.config && visionBridge.config.enabled === true &&
-        !modelSeesImages(provider, model)) {
-      try {
-        const br = await attachments.bridgeImages(pruned0, { evidence: visionBridge });
-        if (br.bridged || br.failed || br.skipped) {
-          prepared0 = br.messages;
-          log(`görüntü köprüsü: ${br.bridged} kanıt · ${br.failed} başarısız · ${br.skipped} atlandı`);
+    // ── D12 · ÇIKARILAN BAĞLAM KAPISI (her model çağrısından ÖNCE) ───────
+    // Kullanıcı bir dosyayı çıkardıysa geçmiş kopyasındaki bağlam bloğu,
+    // tool_result gövdesi ve düz metin anmaları temizlenir. Geçmiş dizisi
+    // DEĞİŞTİRİLMEZ; modele giden kopya süzülür. Bu kapı özet turunu da
+    // kapsar: özet isteği aynı invokeModelTurn'dan geçer.
+    const modelMessages = sanitizeAllMessages(messages);
+    // ── C06 · DIŞA GİDEN BAĞLAM KAPISI (çağrıdan ÖNCE) ──────────────────
+    // Etiketli araç sonuçları (read_file) politika ile değerlendirilir ve
+    // reddedilenin GÖVDESİ temizlenir; montaj aşamasındaki retler (seçili
+    // dosya, AGENTS.md, eklenti/MCP kaynağı) burada birleşir. Sağlayıcı reddi
+    // ve strict ihlali çağrıyı BAŞLATMAZ (rezervasyon bile yapılmaz).
+    const outboundGate = outboundLib.enforceMessages({
+      messages: modelMessages,
+      provider,
+      sources: outboundState.sources,
+      policy: outboundPolicy,
+      now: Date.now(),
+    });
+    const outboundKeyOf = (item) => String(item && (item.key || item.path || item.name) || '');
+    const mergeByKey = (lists) => {
+      const map = new Map();
+      for (const list of lists) {
+        for (const item of (Array.isArray(list) ? list : [])) {
+          const k = String(item.kind || '') + ':' + outboundKeyOf(item);
+          if (!map.has(k)) map.set(k, item);
         }
-      } catch (e) {
-        log('görüntü köprüsü hatası (mevcut davranışa düşüldü): ' + String((e && e.message) || e));
       }
+      return [...map.values()];
+    };
+    const outboundDenied = mergeByKey([outboundState.denied, outboundGate.report.denied]);
+    const outboundAllowed = mergeByKey([outboundState.allowed, outboundGate.report.allowed]);
+    // Strict yalnız İSTENEN öğeleri (araç sonucu, seçili dosya) ve sağlayıcıyı
+    // durdurur; pasif kaynak reddi zaten filtrelenmiştir (çağrıyı kilitlemez).
+    const outboundRequestedDenied = mergeByKey([
+      outboundState.requestedDenied,
+      (outboundGate.report.denied || []).filter((d) => d.kind !== 'plugin' && d.kind !== 'mcp'),
+    ]);
+    const exceptionMap = new Map();
+    for (const e of [...outboundState.exceptions, ...(outboundGate.report.exceptions || [])]) {
+      const k = String((e && e.scope) || '') + '|' + String((e && e.expiresAt) || '');
+      if (!exceptionMap.has(k)) exceptionMap.set(k, e);
     }
-    const pruned = attachments.boundImages(prepared0).messages;
-    const chatMessages = protocol === 'anthropic' ? pruned : shotMessagesAsUserTurns(pruned);
-    const head = [{ role: 'system', content: system }];
-    return protocol === 'anthropic'
-      ? callAnthropic({ provider, model, system, messages: chatMessages, tools: toolsList, effort, effortMapping, signal, emit: emitFn, resolveAuth, onSources, ...extraOpts })
-      : protocol === 'responses'
-        ? callResponses({ provider, model, messages: head.concat(chatMessages), tools: toolsList, signal, emit: emitFn, resolveAuth, onSources, ...extraOpts })
-        : callOpenAI({ provider, model, messages: head.concat(chatMessages), tools: toolsList, effort, effortMapping, signal, emit: emitFn, resolveAuth, onSources, ...extraOpts });
+    const outboundExceptions = [...exceptionMap.values()].map((e) => ({
+      scope: String(e.scope || ''),
+      reason: String(e.reason || ''),
+      expiresAt: String(e.expiresAt || ''),
+      status: String(e.status || ''),
+      error: String(e.error || ''),
+    }));
+    const providerDenial = outboundDenied.find((d) => d && d.kind === 'provider') || null;
+    const providerDenied = !!providerDenial;
+    const outboundOk = !outboundPolicy.error && !providerDenied
+      && !(outboundPolicy.strict === true && outboundRequestedDenied.length > 0);
+    const outboundEvent = {
+      policyVersion: outboundPolicy.version,
+      policyFile: outboundPolicy.file || '',
+      provider: String((provider && (provider.id || provider.name)) || ''),
+      strict: outboundPolicy.strict === true,
+      ok: outboundOk,
+      refused: !outboundOk,
+      allowed: outboundAllowed.map((a) => ({
+        kind: String(a.kind || ''),
+        key: outboundKeyOf(a),
+        ...(a.exception ? { exception: a.exception } : {}),
+      })),
+      denied: outboundDenied.map((d) => ({
+        kind: String(d.kind || ''),
+        key: outboundKeyOf(d),
+        code: String(d.code || ''),
+        reason: String(d.reason || ''),
+      })),
+      violations: outboundDenied.map((d) => ({
+        kind: String(d.kind || ''),
+        key: outboundKeyOf(d),
+        code: String(d.code || ''),
+      })),
+      exceptions: outboundExceptions,
+      sent: {
+        files: outboundAllowed
+          .filter((a) => a.kind === 'file' || a.kind === 'attachment')
+          .map(outboundKeyOf),
+        sources: [...new Set(outboundState.sources.map(String))],
+      },
+      at: Date.now(),
+    };
+    // Defter GÖRÜNÜRLÜĞÜ: özet/compaction çağrılarında bile tek kayıt noktası.
+    try { emit('outbound', outboundEvent); } catch { /* istemci gitti */ }
+    if (!outboundOk) {
+      const refusalDenied = mergeByKey([
+        outboundRequestedDenied,
+        providerDenial ? [providerDenial] : [],
+      ]);
+      throw outboundLib.refusal({
+        policyVersion: outboundPolicy.version,
+        denied: refusalDenied,
+        policyError: outboundPolicy.error,
+      });
+    }
+    const kind = Array.isArray(toolsList) && toolsList.length ? 'tur' : 'final';
+    const callRecord = beginCall(kind);
+    let reservation = null;
+    try {
+      reservation = reserveCall(kind, callRecord.requestId);
+    } catch (e) {
+      // Rezervasyon reddi: çağrı DENENMEDİ. Kayıt `refused` olarak görünür;
+      // sağlayıcıya istek gitmediği için USD yok (0 değil — çağrı yok).
+      callRecord.status = 'refused';
+      callRecord.priced = false;
+      callRecord.priced_reason = 'budget_refused';
+      callRecord.usd = null;
+      refreshCostSummary();
+      throw e;
+    }
+    try {
+      const pruned0 = pruneShots(modelMessages);
+      // GÖRÜNTÜ KÖPRÜSÜ (D2): model görsel GÖRMÜYORSA ve köprü açıksa görsel
+      // parçalar istek anında kanıta çevrilir (modlens deseni). Köprü yok/kapalı/
+      // hatalıysa bugünkü davranış aynen sürer: boundImages bütçesi + dürüst not.
+      let prepared0 = pruned0;
+      if (visionBridge && visionBridge.config && visionBridge.config.enabled === true &&
+          !modelSeesImages(provider, model)) {
+        try {
+          const br = await attachments.bridgeImages(pruned0, { evidence: visionBridge });
+          if (br.bridged || br.failed || br.skipped) {
+            prepared0 = br.messages;
+            log(`görüntü köprüsü: ${br.bridged} kanıt · ${br.failed} başarısız · ${br.skipped} atlandı`);
+          }
+        } catch (e) {
+          log('görüntü köprüsü hatası (mevcut davranışa düşüldü): ' + String((e && e.message) || e));
+        }
+      }
+      const pruned = attachments.boundImages(prepared0).messages;
+      const chatMessages = protocol === 'anthropic' ? pruned : shotMessagesAsUserTurns(pruned);
+      const head = [{ role: 'system', content: safeSystem }];
+      const turn = await (protocol === 'anthropic'
+        ? callAnthropic({ provider, model, system: safeSystem, messages: chatMessages, tools: toolsList, effort, effortMapping, signal, emit: emitFn, resolveAuth, onSources, requestId: callRecord.requestId, ...extraOpts })
+        : protocol === 'responses'
+          ? callResponses({ provider, model, messages: head.concat(chatMessages), tools: toolsList, signal, emit: emitFn, resolveAuth, onSources, requestId: callRecord.requestId, ...extraOpts })
+          : callOpenAI({ provider, model, messages: head.concat(chatMessages), tools: toolsList, effort, effortMapping, signal, emit: emitFn, resolveAuth, onSources, requestId: callRecord.requestId, ...extraOpts }));
+      finishCall(callRecord, turn);
+      settleCall(reservation, turn && turn.usage);
+      return turn;
+    } catch (e) {
+      releaseCall(reservation, e, callRecord);
+      throw e;
+    }
   };
 
   // ── bağlam küçültme (ajan döngüsü compaction eşi) ────────────────────────
@@ -7967,7 +10033,10 @@ const compactNow = async (reason) => {
     // kenara alınır, çağrı bitince geri konur.
     const keep = messages.slice();
     const taskMsg = keep.find((m) => m && m.role === 'user');
-    const olderText = keep.slice(0, plan.keepFrom).map(ctx.messageText).filter(Boolean).join('\n\n');
+    // D12 — ÖZET GİRDİSİ SÜZÜLÜR: çıkarılan içerik özet modeline HİÇ
+    // gitmez. Aksi hâlde model onu özete koyar ve "çıkarıldı" kararı bir
+    // sonraki turda özet yoluyla geri gelirdi (kabul ölçütünün çekirdeği).
+    const olderText = sanitizeAllText(keep.slice(0, plan.keepFrom).map(ctx.messageText).filter(Boolean).join('\n\n'));
     if (!olderText.trim()) return false;
     // PreCompact kancası küçültmeden ÖNCE çalışır ve çıktısı küçültülen
     // bağlamın sonuna taşınır - aksi halde küçültmeyle birlikte kaybolur.
@@ -7994,7 +10063,11 @@ const compactNow = async (reason) => {
       const jsPreText = jsPre.join('\n').trim();
       if (jsPreText) preCompactNote = `${preCompactNote ? preCompactNote + '\n\n' : ''}# PreCompact hook output (.remona/plugins)\n\n${capText(jsPreText, 4000)}`;
     } catch { /* kanca hatası küçültmeyi bozmaz */ }
-    const pinned = keep.slice(0, plan.keepFrom);
+    // D12/D13: özet isteğinin TAŞINAN eski turları da süzülür — çıkarılan
+    // dosya ya da silinmiş hafıza satırı `pinned` üzerinden özet modeline
+    // gidemez (önce yalnız düz metin dökümü süzülüyordu; yapısal turlar açık
+    // kalıyordu).
+    const pinned = sanitizeAllMessages(keep.slice(0, plan.keepFrom));
     // Özet isteğinin KENDİ girdi bütçesi. Küçültme, geçmiş PENCEREYİ aştığı
     // için başlar; o anda özet isteği de aynı duvara çarpar (Zen ücretsiz hat:
     // "more tokens than this model's maximum context length"). Döküm bütçeye
@@ -8024,10 +10097,15 @@ const compactNow = async (reason) => {
         if (summary && !ctx.validateSummary(summary.text)) {
           messages.length = 0;
           messages.push(...buildSummaryRequest(summaryBudget), { role: 'user', content: ctx.NUDGE });
-          try { summary = await invokeModelTurn([], () => {}, {}); } catch { /* yoksay */ }
+          // Bütçe reddi yutulmaz: NUDGE çağrısı rezerve edilemiyorsa koşu
+          // açık gerekçeyle dursun (küçültme hatası gibi görünmesin).
+          try { summary = await invokeModelTurn([], () => {}, {}); } catch (e) { if (e && e.budget_refusal) throw e; }
         }
         break;
       } catch (e) {
+        // Bütçe reddi küçültmeyi "başarısız" saymaz: çağrı hiç başlamadı ve
+        // asıl neden kullanıcıya yukarıda gösterilecek.
+        if (e && e.budget_refusal) throw e;
         // Özet isteği de taştı: girdi bütçesini yarıya indirip yeniden dene
         // (en çok üç deneme); diğer hatalarda geçmiş aynen geri konur.
         if (isOverflowTurnError(e) && attempt < 3) {
@@ -8041,7 +10119,9 @@ const compactNow = async (reason) => {
         return false;
       }
     }
-    const text = summary && String(summary.text || '').trim();
+    // Özet PAYLOAD'I da süzülür: model çıkarılan yolu/içeriği (istek süzülmüş
+    // olsa bile) yeniden yazdıysa checkpoint'e girmez.
+    const text = sanitizeAllText(summary && String(summary.text || '').trim());
     if (!text) {
       messages.length = 0;
       messages.push(...keepInPlace);
@@ -8053,10 +10133,13 @@ const compactNow = async (reason) => {
     // olarak checkpoint'in içinde yaşar (ajan döngüsü eşi) — hem metin hem
     // yapısal olarak saklamak bağlamı ikiye katlardı. Bölme çizgisi bir
     // user turuna yaslandığı için "son" pencerede asılı takas kalmaz.
-    const firstUser = taskMsg ? String(taskMsg.content == null ? task : taskMsg.content) : task;
+    const firstUser = sanitizeAllText(taskMsg ? String(taskMsg.content == null ? task : taskMsg.content) : task);
     messages.length = 0;
     messages.push({ role: 'user', content: firstUser });
-    messages.push({ role: 'user', content: ctx.checkpointMessage(text, plan.recent) });
+    // D12 — son pencere ve SABİTLENEN bağlam da süzülür; sabit blok
+    // checkpoint'in sonuna eklenir (küçültme sabit öğeyi yutamaz).
+    const pinnedTail = ctxPinnedBlock ? '\n\n' + sanitizeAllText(ctxPinnedBlock) : '';
+    messages.push({ role: 'user', content: ctx.checkpointMessage(text, sanitizeAllText(plan.recent)) + pinnedTail });
     // PreCompact notu küçültülmüş bağlamın sonunda yaşar; kanca çıktısı
     // küçültmeyle kaybolmaz.
     if (preCompactNote) messages.push({ role: 'system', content: preCompactNote });
@@ -8081,50 +10164,358 @@ const compactNow = async (reason) => {
     return true;
   };
 
-  // ── koşu muhasebesi + bütçe ──────────────────────────────────────────
-  // Fiyat sağlayıcı model kaydından; her tur usage'ı toplanır ve `cost` olayı
-  // ile canlı yayınlanır. Bütçe (`request.budget_usd` ya da
-  // REMONA_RUN_BUDGET_USD) verildiyse bir sonraki modele turuna geçmeden
-  // durulur — "aşmadan durdur"; %80'de uyarı işaretlenir.
-  const price = priceOf(provider, model);
-  const runCost = { priced: !!price, usd: 0, tokens: { in: 0, cached: 0, write: 0, out: 0, total: 0 } };
+  // ── koşu muhasebesi + bütçe (C05) ────────────────────────────────────
+  // Fiyat sağlayıcı model kaydından. Her çağrı KENDİ kaydını taşır:
+  // requestId/deneme kimliği, sağlayıcı kimliği, model, price_version,
+  // priced + gerekçesi, token dökümü, önbellek kırılımı (isabet `cached`
+  // fiyatından), USD (yalnız fiyatlıysa — fiyatsız çağrıda null, 0 DEĞİL).
+  // Fiyatsız çağrının token'ları SAYILIR, USD toplamına KATILMAZ.
+  const modelFacts = priceFactsOf(provider, model);
+  const price = modelFacts.price;
+  const runCost = {
+    model,
+    priced: modelFacts.priced,
+    priced_reason: modelFacts.reason,
+    price_version: modelFacts.version,
+    missing: modelFacts.priced ? [] : modelFacts.missing.slice(),
+    usd: 0,
+    tokens: { in: 0, cached: 0, write: 0, out: 0, total: 0 },
+    cache: { cached: 0, write: 0, cached_usd: null, write_usd: null, saved_usd: null, full_input_usd: null },
+    calls: [],
+    unpriced_calls: 0,
+    pending_calls: 0,
+    refused_calls: 0,
+    last_call: null,
+  };
   const budgetUsd = (() => {
     const b = Number(request.budget_usd);
     if (Number.isFinite(b) && b > 0) return b;
     const e = Number(process.env.REMONA_RUN_BUDGET_USD);
     return Number.isFinite(e) && e > 0 ? e : 0;
   })();
-  const accountUsage = (u) => {
-    const t = usageTokens(u);
-    if (!t) return;
-    runCost.tokens.in += t.in;
-    runCost.tokens.cached += t.cached;
-    runCost.tokens.write += t.write;
-    runCost.tokens.out += t.out;
-    runCost.tokens.total = runCost.tokens.in + runCost.tokens.cached + runCost.tokens.write + runCost.tokens.out;
-    if (price) {
-      const c = costOfTokens(t, price);
-      if (c != null) runCost.usd += c;
+  const addNullable = (a, b) => (a == null || b == null ? (a == null ? b : a) : a + b);
+  // refreshCostSummary — toplam bayrakları ÇAĞRI KAYITLARINDAN türetilir:
+  // tek fiyatsız çağrı bile koşuyu "tam fiyatlı" göstermez.
+  const refreshCostSummary = () => {
+    const settled = runCost.calls.filter((c) => c.status === 'settled');
+    const pricedCalls = settled.filter((c) => c.priced === true);
+    runCost.unpriced_calls = settled.length - pricedCalls.length;
+    runCost.pending_calls = runCost.calls.filter((c) => c.status === 'pending').length;
+    runCost.refused_calls = runCost.calls.filter((c) => c.status === 'refused' || c.status === 'cancelled_unbilled').length;
+    const versions = [...new Set(pricedCalls.map((c) => c.price_version).filter(Boolean))];
+    runCost.price_version = versions.length === 1 ? versions[0]
+      : (versions.length ? 'mixed' : (modelFacts.version || null));
+    if (!settled.length) {
+      runCost.priced = modelFacts.priced;
+      runCost.priced_reason = modelFacts.reason;
+      runCost.missing = modelFacts.priced ? [] : modelFacts.missing.slice();
+    } else if (!runCost.unpriced_calls) {
+      runCost.priced = true;
+      runCost.priced_reason = pricedCalls.every((c) => c.priced_reason === 'unit_price') ? 'unit_price' : 'ok';
+      runCost.missing = [];
+    } else {
+      runCost.priced = false;
+      runCost.priced_reason = pricedCalls.length ? 'mixed' : (modelFacts.reason === 'ok' ? 'unpriced' : modelFacts.reason);
+      runCost.missing = pricedCalls.length ? [] : modelFacts.missing.slice();
     }
+  };
+  // applyCostRecord — kaydı koşu toplamına işler. USD yalnız `settled` +
+  // `priced` + sayısal tutarda eklenir; fiyatsız kayıt token'la sayılır.
+  const applyCostRecord = (record) => {
+    if (!record) return;
+    runCost.last_call = record;
+    if (record.tokens) {
+      runCost.tokens.in += Number(record.tokens.in) || 0;
+      runCost.tokens.cached += Number(record.tokens.cached) || 0;
+      runCost.tokens.write += Number(record.tokens.write) || 0;
+      runCost.tokens.out += Number(record.tokens.out) || 0;
+      runCost.tokens.total = runCost.tokens.in + runCost.tokens.cached + runCost.tokens.write + runCost.tokens.out;
+      runCost.cache.cached += Number(record.tokens.cached) || 0;
+      runCost.cache.write += Number(record.tokens.write) || 0;
+    }
+    if (record.status === 'settled' && record.priced === true && Number.isFinite(record.usd)) {
+      runCost.usd += record.usd;
+      if (record.cache) {
+        runCost.cache.cached_usd = addNullable(runCost.cache.cached_usd, record.cache.cached_usd);
+        runCost.cache.write_usd = addNullable(runCost.cache.write_usd, record.cache.write_usd);
+        runCost.cache.saved_usd = addNullable(runCost.cache.saved_usd, record.cache.saved_usd);
+        runCost.cache.full_input_usd = addNullable(runCost.cache.full_input_usd, record.cache.full_input_usd);
+      }
+    }
+    refreshCostSummary();
+  };
+  // emitCost — BİRİKİMLİ toplam + SON çağrının DELTASI (`call`) aynı olayda.
+  // Fiyatsız çağrı USD'ye katılmaz; `unpriced_calls` ile sayılır.
+  const emitCost = () => {
     try {
       emit('cost', {
         usd: runCost.usd,
         tokens: runCost.tokens,
         priced: runCost.priced,
+        priced_reason: runCost.priced_reason,
+        price_version: runCost.price_version,
+        missing: runCost.missing,
+        cache: runCost.cache,
+        call: runCost.last_call,
+        calls_total: runCost.calls.length,
+        unpriced_calls: runCost.unpriced_calls,
+        pending_calls: runCost.pending_calls,
         budget_usd: budgetUsd || null,
         warn: budgetUsd > 0 && runCost.usd >= budgetUsd * 0.8 && runCost.usd < budgetUsd,
         over: budgetUsd > 0 && runCost.usd >= budgetUsd,
       });
     } catch { /* istemci gitti */ }
   };
+  // accountUsage — yerel çağrının kullanımı son `call` kaydına; ÇOCUK
+  // çağrısının kullanımı ise üst akışa `usage` olayıyla gelir ve işaretli
+  // (`__remonaCall`) modeline göre AYRI kayıt alır (G-12: çocuk kendi
+  // modelinin fiyatıyla ücretlenir).
+  const accountUsage = (u) => {
+    const t = usageTokens(u);
+    if (!t) return;
+    let marker = null;
+    try { marker = u && u.__remonaCall ? u.__remonaCall : null; } catch { marker = null; }
+    if (marker) {
+      const facts = priceFactsOf(provider, marker.model || model);
+      const rec = costCallRecord({
+        requestId: marker.requestId, kind: marker.kind || 'child', attempt: marker.attempt,
+        model: marker.model || model, runId: marker.runId, rootRunId: marker.rootRunId,
+        parentRunId: marker.parentRunId, priceFacts: facts, price: facts.price,
+        usage: u, providerRequestId: marker.providerRequestId, providerHeaderId: marker.providerHeaderId,
+        status: 'settled',
+      });
+      runCost.calls.push(rec);
+      applyCostRecord(rec);
+      emitCost();
+      return;
+    }
+    const rec = runCost.last_call && runCost.last_call.status !== 'settled' ? runCost.last_call : null;
+    if (!rec) {
+      // Yerel çağrı kaydı yok (eski yol): yine de kimlikli kayıt üret.
+      const facts = priceFactsOf(provider, model);
+      const orphan = costCallRecord({
+        requestId: '', kind: 'usage', model, priceFacts: facts, price: facts.price, usage: u, status: 'settled',
+      });
+      runCost.calls.push(orphan);
+      applyCostRecord(orphan);
+      emitCost();
+      return;
+    }
+    rec.tokens = { ...t, total: t.in + t.cached + t.write + t.out };
+    rec.cache = cacheBreakdownOf(t, rec.priced ? price : null);
+    rec.usd = rec.priced && price ? costOfTokens(t, price) : null;
+    rec.status = 'settled';
+    // Üst akışa `usage` olarak yayınlanan nesne, ÇOCUK koşusunda üst muhasebeye
+    // aynen döner. İşaret (numaralanmaz) çağrının modelini/kimliğini taşır:
+    // çocuk farklı modeldeyse üst onu KENDİ fiyatıyla ücretlemez (G-12).
+    try {
+      if (u && typeof u === 'object' && !u.__remonaCall) {
+        Object.defineProperty(u, '__remonaCall', {
+          enumerable: false,
+          configurable: true,
+          value: {
+            requestId: rec.requestId, kind: rec.kind, attempt: rec.attempt, model: rec.model,
+            runId: rec.run_id, rootRunId: rec.root_run_id, parentRunId: rec.parent_run_id,
+            providerRequestId: rec.provider_request_id, providerHeaderId: rec.provider_header_id,
+            priceVersion: rec.price_version,
+          },
+        });
+      }
+    } catch { /* işaretlenemeyen kullanım kaydı yine sayılır */ }
+    applyCostRecord(rec);
+    emitCost();
+  };
+
+  // ── B03 · ortak bütçe rezervasyonu ───────────────────────────────────
+  // Çağrıdan ÖNCE en yüksek bedel kök deftere atomik ayrılır; kullanım
+  // gelince kesinleşir. Kök koşu kimliği (B01) YOKSA defter açılmaz: defterin
+  // anahtarı kök koşudur ve kimliksiz doğrudan çağrılar eski tur-sonu tavan
+  // davranışını korur (kimliksiz çağrı zaten defter paylaşamaz).
+  const spendRootId = (() => {
+    try {
+      return runEvents.identityOf({
+        runId: request.run_id,
+        rootRunId: request.root_run_id,
+        taskId: request.task_id,
+        parentRunId: request.parent_run_id,
+        attempt: request.attempt,
+      }).rootRunId;
+    } catch { return ''; }
+  })();
+  // Fiyat/pencere güvenilirliği bir kez çözülür (çağrı başına yeniden okunmaz).
+  const priceReliable = priceForReservation(provider, model);
+  const spendState = { rootRunId: spendRootId, ledger: false, seq: 0 };
+  if (spendRootId) {
+    const ownRunId = String(request.run_id || '').trim();
+    const declaredRoot = String(request.root_run_id || '').trim();
+    // Çocuk koşu: kök kimliği AÇIKÇA verilmiş ve koşu kimliğinden farklı.
+    // Ön plan çocuk `budget_usd: 0` taşır — yine de üstün AÇIK defterini
+    // paylaşır (B01 root_run_id). Arka plan çocuğu kendi bütçesini taşır ama
+    // kök defter varsa ONU kullanır (tavanı ikinci kez açmaz).
+    const childRun = !!declaredRoot && !!ownRunId && declaredRoot === spendRootId && ownRunId !== declaredRoot;
+    if (childRun) {
+      if (budgetUsd > 0 && !spendLedger.has(spendRootId)) {
+        spendLedger.open({ rootRunId: spendRootId, capUsd: budgetUsd });
+      }
+    } else if (budgetUsd > 0) {
+      // Kök koşu: yeni bütçe dönemi (aynı kimlik yeniden kullanılsa bile).
+      spendLedger.open({ rootRunId: spendRootId, capUsd: budgetUsd });
+    } else {
+      // Bütçesiz kök: eski bir defterin artığı yeni koşuyu kilitlemesin. Açık
+      // rezervasyonu olan (hâlâ koşan çocuk) defter SİLİNMEZ.
+      const stale = spendLedger.state(spendRootId);
+      if (stale && stale.reservedUsd <= 0) spendLedger.close(spendRootId);
+    }
+    spendState.ledger = budgetUsd > 0 || childRun ? spendLedger.has(spendRootId) : false;
+  }
+  // Kullanıcıya görünen ret metni: neden + (varsa) kalan/ gereken tutar +
+  // sabit yönlendirme. Rezervasyon reddi koşuyu `budget` ile durdurur; çağrı
+  // "bazen" koşmaz — hiç koşmaz.
+  const budgetRefusal = (reason, extra = {}) => {
+    const need = extra.required != null ? ` İsteğin en yüksek bedeli ${fmtUsd(extra.required)}.` : '';
+    const left = extra.remaining != null ? ` Kalan bütçe ${fmtUsd(extra.remaining)}.` : '';
+    let msg;
+    if (reason === 'unpriced') {
+      msg = 'Bütçe rezervasyonu yapılamadı: modelin fiyatı bilinmiyor (in/cached/write/out eksik). '
+        + 'Kesin para tavanı vaat edilemez; çağrı başlatılmadı. Bütçeyi kaldırın ya da token/süre sınırına geçin.';
+    } else if (reason === 'partial_price') {
+      msg = 'Bütçe rezervasyonu yapılamadı: modelin fiyat tablosu eksik (dört oranın hepsi gerekli). '
+        + 'Eksik alan sıfır sayılmaz; çağrı başlatılmadı. Bütçeyi kaldırın ya da token/süre sınırına geçin.';
+    } else if (reason === 'no_max') {
+      msg = 'Bütçe rezervasyonu yapılamadı: modelin bağlam penceresi bilinmiyor, isteğin en yüksek bedeli hesaplanamıyor. '
+        + 'Çağrı başlatılmadı; bütçeyi kaldırın ya da token/süre sınırına geçin.';
+    } else if (reason === 'duplicate') {
+      msg = 'Bütçe rezervasyonu reddedildi: aynı çağrı kimliği zaten kayıtlı. Çağrı başlatılmadı.';
+    } else {
+      msg = `Bütçe rezervasyonu reddedildi.${need}${left} `
+        + 'Çağrı başlatılmadı; bütçeyi artırın ya da token/süre sınırına geçin.';
+    }
+    const err = new Error(msg);
+    err.budget_stop = true;
+    err.budget_refusal = reason;
+    err.budget_remaining = extra.remaining != null ? extra.remaining : null;
+    err.budget_required = extra.required != null ? extra.required : null;
+    return err;
+  };
+  // reserveCall — her DENEME yeni requestId alır (yeniden deneme kendi
+  // rezervasyonudur; önceki iptal kaydı silinmez). Defter yoksa null.
+  // C05: kimlik çağrı kaydıyla AYNI olmalı — `requestId` çağırandan gelir.
+  const reserveCall = (kind, requestId) => {
+    if (!spendState.ledger) return null;
+    if (!priceReliable) {
+      const hasRaw = !!(modelRec && modelRec.price && typeof modelRec.price === 'object');
+      throw budgetRefusal(hasRaw ? 'partial_price' : 'unpriced');
+    }
+    const maxCostUsd = spendLedger.upperBoundUsd({ price: priceReliable, contextTokens: modelCtxTokens });
+    if (maxCostUsd == null) throw budgetRefusal('no_max');
+    spendState.seq += 1;
+    const id = String(requestId || `${String(request.run_id || spendState.rootRunId)}#${spendState.seq}:${kind}`);
+    const r = spendLedger.reserve(spendState.rootRunId, id, maxCostUsd, { priceVersion: modelFacts.version });
+    if (!r.ok) {
+      throw budgetRefusal(r.reason, {
+        remaining: r.remaining,
+        required: r.required != null ? r.required : maxCostUsd,
+      });
+    }
+    return { rootRunId: spendState.rootRunId, requestId: id, maxCostUsd };
+  };
+  // settleCall — kullanım geldiyse gerçek ücreti kesinleştir. Kullanım YOKSA
+  // fatura da bilinmiyor: rezervasyon tutulur (cancelled_ambiguous), geç gelen
+  // mutabakat `settle` ile kapanır. Fiyat sürümü defter satırına yazılır.
+  const settleCall = (reservation, usage) => {
+    if (!reservation) return;
+    const t = usageTokens(usage);
+    const c = t ? costOfTokens(t, price) : null;
+    if (c == null) {
+      spendLedger.cancel(reservation.rootRunId, reservation.requestId, { ambiguous: true });
+      return;
+    }
+    spendLedger.settle(reservation.rootRunId, reservation.requestId, c, { priceVersion: modelFacts.version });
+  };
+  // releaseCall — çağrı düştü. Açık HTTP reddi (4xx/5xx) ve politika kapısı
+  // fatura kesmez → iade. Zaman aşımı/kopan akış/iptalde fatura BİLİNMİYOR →
+  // rezervasyon tutulur (mutabakat bekler). C05: deneme kaydı da görünür.
+  const releaseCall = (reservation, e, callRecord = null) => {
+    if (!reservation) {
+      if (callRecord) markCallFailed(callRecord, e);
+      return;
+    }
+    const status = e && Number.isFinite(Number(e.status)) ? Number(e.status) : null;
+    const unbilled = !!(e && (e.plan_gate || e.budget_refusal)) || (status != null && status >= 400);
+    spendLedger.cancel(reservation.rootRunId, reservation.requestId, unbilled ? {} : { ambiguous: true });
+    if (callRecord) markCallFailed(callRecord, e);
+  };
 
   // Son turun bitiş nedeni ('length' = çıktı sınırına takıldı): `done` zarfına
   // taşınır ki arayüz "yanıt kesildi" uyarısını buradan verebilsin.
   let lastFinishReason = '';
-  const finish = (reason, finalText, errMsg, planGate = null) => {
+  // B07 — koşu sonucu: sonucu görülmemiş dış etki varsa BAŞARI üretilmez.
+  // `done.reason` "finished" olsa bile `unknown_outcome` + `blocked` taşır ve
+  // reason "blocked"a döner; otomatik tekrar yapılmaz.
+  const finish = (reason, finalText, errMsg, planGate = null, extra = null) => {
+    let outReason = reason;
+    let outText = finalText;
+    let effectExtra = null;
+    try {
+      const pending = [...runEffects.values()].filter((f) => f.status === 'pending');
+      if (pending.length) {
+        // Plan §05: kopma/durdurma anında uçuştaki dış etkinin sonucu
+        // bilinmiyordur. Deftere `disconnect` yazılır; task-state bunu
+        // `unknown_outcome` + BLOCKED'a indirger (kural KOPYALANMAZ).
+        try {
+          emit('disconnect', {
+            reason,
+            detail: 'koşu kesildi — dış etkinin sonucu görülmedi',
+            attempt: effectAttempt,
+            effects: pending.map((f) => ({
+              effectId: f.effectId, actionKey: f.actionKey, kind: f.kind, tool: f.tool,
+            })),
+          });
+        } catch { /* istemci gitti */ }
+        for (const f of pending) {
+          f.status = 'unknown';
+          const shared = sharedEffects.get(f.actionKey);
+          if (shared && shared.effectId === f.effectId) shared.status = 'unknown';
+        }
+      }
+      const rep = effectReportOf(runEffects);
+      const unsettled = rep.pending.length + rep.unknown.length;
+      if (unsettled) {
+        const ids = rep.unknown.concat(rep.pending);
+        effectExtra = {
+          unknown_outcome: true,
+          blocked: {
+            reason: 'unknown_outcome',
+            detail: 'dış etkinin sonucu bilinmiyor — otomatik tekrar YOK, kullanıcı kararı bekleniyor',
+            effects: ids,
+          },
+          effects: rep,
+        };
+        if (reason === 'finished') outReason = 'blocked';
+        outText = String(outText || '')
+          + `\n\nBELİRSİZ DIŞ ETKİ: ${ids.join(', ')} — sonuç görülmedi. Otomatik tekrar yapılmadı; kullanıcı kararı bekleniyor.`;
+      }
+    } catch { /* etki raporu koşuyu düşürmez */ }
+    // Kalan süreçler (arka plan komutları): kopmada ÖLDÜRÜLMEZLER (kullanıcı
+    // işi kaybolmasın) ama kullanıcı hâlâ çalıştıklarını görmeli.
+    let bgExtra = null;
+    try {
+      if (backgrounds && typeof backgrounds.list === 'function') {
+        const jobs = (backgrounds.list(String(request.run_id || '')) || [])
+          .filter((j) => j && j.running === true);
+        if (jobs.length) {
+          bgExtra = {
+            backgrounds: jobs.map((j) => ({
+              id: String(j.id || ''), command: String(j.command || ''),
+              pid: Number(j.pid) || 0, status: 'running',
+            })),
+          };
+        }
+      }
+    } catch { /* arka plan listesi okunamadı */ }
     const payload = {
-      reason,
-      final_text: finalText || '',
+      reason: outReason,
+      final_text: outText || '',
       steps: step,
       tool_calls: toolCallCount,
       duration_ms: Date.now() - startedAt,
@@ -8135,6 +10526,9 @@ const compactNow = async (reason) => {
       ...(lastFinishReason ? { finish_reason: lastFinishReason } : {}),
       // Değişen dosyalar (Step.Ended `files` eşi): anlık görüntüyle
       // karşılaştırılan dokunulan yollar; yoksa alan konmaz.
+      ...(effectExtra || {}),
+      ...(bgExtra || {}),
+      ...(extra && typeof extra === 'object' ? extra : {}),
     };
     try {
       const diff = collectRunDiff(sandbox, runState);
@@ -8145,6 +10539,27 @@ const compactNow = async (reason) => {
         if (Object.keys(diff.stats).length) payload.files_diff = diff.stats;
       }
     } catch { /* en iyi çaba */ }
+    // C09 — bu koşuda tarayıcı kanıtı kaydedildiyse karta taşı. Görüntüler
+    // data URL olarak eklenir; 8 MB tavanı aşılırsa refs-only yüklenir
+    // (kayıt diskte kalır, kart "görüntü yok" der — sessiz sahte yeşil yok).
+    try {
+      const evRunId = String(request.run_id || '').trim();
+      if (evRunId) {
+        const ev = browserEvidenceRun.readForPayload({ workspace: sandbox.root, runId: evRunId });
+        if (ev && ev.ok === true && Array.isArray(ev.items) && ev.items.length) {
+          payload.browserEvidence = ev.items;
+          if (ev.imagesDropped) log('tarayıcı kanıtı görüntüleri boyut tavanını aştı; refs-only yüklendi');
+        }
+        // E13 — görsel regresyon kaydı varsa karta taşı.
+        try {
+          const vr = visualRegression.readForPayload({ workspace: sandbox.root, runId: evRunId });
+          if (vr && vr.ok === true && Array.isArray(vr.items) && vr.items.length) {
+            payload.visualRegression = vr.items;
+            if (vr.imagesDropped) log('görsel regresyon görüntüleri boyut tavanını aştı; refs-only yüklendi');
+          }
+        } catch (e) { log('görsel regresyon okunamadı: ' + String((e && e.message) || e)); }
+      }
+    } catch (e) { log('tarayıcı kanıtı okunamadı: ' + String((e && e.message) || e)); }
     // Tur anlık görüntüsü kalıcılaşır ("bu noktaya sıfırla" için): sohbet +
     // koşu kimliği varsa .remona/snapshots altına yazılır; yoksa kayıt oluşmaz.
     try {
@@ -8215,7 +10630,7 @@ const compactNow = async (reason) => {
     } catch { /* kanca hatası sonucu bozmaz */ }
     emit('done', payload);
     try { fsWatch.close(); } catch { /* yoksay */ }
-    return { steps: step, toolCalls: toolCallCount, reason, durationMs: payload.duration_ms };
+    return { steps: step, toolCalls: toolCallCount, reason: outReason, durationMs: payload.duration_ms };
   };
 
   // reMona Platform (mağaza): koşu ÖNCESİ kota kontrolü. Pencere dolu ya da
@@ -8388,6 +10803,9 @@ const compactNow = async (reason) => {
           break;
         } catch (e) {
           if (isAbort(e) || (signal && signal.aborted)) throw e;
+          // Bütçe rezervasyonu reddi DENENMEZ: çağrı hiç başlamadı, tekrar
+          // denemek aynı reddi üretir. Hata dışarıya açık gerekçeyle çıkar.
+          if (e && e.budget_refusal) throw e;
           // Yerleşik arama geri düşüşü: yalnız ilk turda, hiç içerik
           // üretilmemişken (eski davranış korunur; iç deneme döngüsü aynı
           // turda kalır, sayaç geri alınmaz).
@@ -8596,6 +11014,19 @@ const compactNow = async (reason) => {
           } else {
             items.push({ tc, toolName, kind: 'exec', args: delegateArgs, delegateTasks });
           }
+        } else if (!offlineMode.checkTool(toolName, offlineCfg).ok) {
+          // D09 — çevrimdışı profil: ağ aracı ONAY KARTI AÇMADAN ve yürütücüye
+          // gitmeden düşer. Sonuç normal bir araç hatasıdır; model gerekçeyi
+          // görüp yerel araçlarla devam eder. Ağ istemcisi başlatılmaz.
+          const blockedTool = offlineMode.checkTool(toolName, offlineCfg);
+          items.push({
+            tc, toolName, kind: 'ready',
+            result: {
+              display: tc.name + ' — çevrimdışı engel',
+              output: blockedTool.message,
+              isError: true,
+            },
+          });
         } else if (seen >= 3) {
           // Aynı çağrı üçüncü kez: yürütmek yerine modele yön değiştirmesini söyle
           // (köprüdeki tekrar tespitinin eşi).
@@ -8671,8 +11102,18 @@ const compactNow = async (reason) => {
           // yürütücü mod gereği reddeder).
           const sensitiveAsk = !!sensitive && (mode !== 'full' || fullAccessAsk);
           if (sensitive && !sensitiveAsk) {
-            // Onay kartı yok ama iz KAYBOLMASIN: "Günlük" panelinde görünür.
-            log(`özel durum kapısı kapalı (Full access): hassas hedef onaysız geçti — ${sensitive}`);
+            if (toolName === 'read_file') {
+              // C06 — ayar AÇIK bir kullanıcı tercihidir ("Full access'te özel
+              // durumlarda yine sor" KAPALI). Sessiz geçiş bırakılmaz: okuma
+              // için koşuya özel, süreli ve outbound raporunda GÖRÜNEN istisna
+              // üretilir. Onay kartı yoktur (kullanıcı istemedi) ama iz vardır.
+              // Dışa aktarım politikası yine uygulanır: ayar onayı bir politika
+              // istisnası DEĞİLDİR (yalnız outbound.json istisnası aktarım açar).
+              log(`özel durum kapısı kapalı (Full access): hassas okuma ayar gereği — dışa aktarımda politika uygulanır: ${sensitive}`);
+            } else {
+              // Onay kartı yok ama iz KAYBOLMASIN: "Günlük" panelinde görünür.
+              log(`özel durum kapısı kapalı (Full access): hassas hedef onaysız geçti — ${sensitive}`);
+            }
           }
           let denied = '';
           // İnceleme turu YAZMAZ: dosya değiştiren araç moddan bağımsız düşer.
@@ -8683,6 +11124,17 @@ const compactNow = async (reason) => {
           // komut onay kartı bile açmadan düşer. Kural motoru `allow` dese
           // bile bu karar üstündür (tek uygulama noktası burasıdır).
           if (shellDeny) denied = shellDeny;
+          // Profil kapısı (B04): yazma/kabuk/ağ ailesindeki çağrı B04 karar
+          // modülüne sorulur. `deny` onay kartı AÇMADAN düşer ve gerekçesi
+          // profil kimliğini taşır; `ask` (ör. isolated + orta riskli komut)
+          // mevcut onay katmanlarına bırakılır — profil yalnız daraltır.
+          // Karar diğer redlerin ÜSTÜNDEDİR: hangi katmandan gelirse gelsin
+          // ret metni "profil: …" önekiyle görünür kalır.
+          let profileDenied = null;
+          if (effectiveProfile) {
+            profileDenied = profileDenialOf(effectiveProfile, toolName, args, sandbox);
+            if (profileDenied) denied = profileDenied.reason;
+          }
           // Kategori otomatik onayı (B10): kategori açıksa `ask` sorulmadan
           // geçer. Güvenlik kapıları KAPANMAZ — approvecat DENY kuralında,
           // hassas hedefte ve plan modunda kararı değiştirmez. Kabuk risk
@@ -8797,7 +11249,9 @@ const compactNow = async (reason) => {
                 + (sensitive ? ` · HASSAS DOSYA (${sensitive})` : '')
                 + (guardianEscalated ? ` · guardian: ${guardianEscalated.verdict} — ${(guardianEscalated.reasons || []).join('; ') || 'gerekçe yok'}` : '')
                 + (ruleAsks ? ` · kural: ${ruleAction} → ${ruleResources.slice(0, 3).join(', ') || '*'}` : '');
-              const d = await approvalGate(toolName, detail, {
+              // B07: onay beklerken kopma → koşu sinyaliyle birlikte bekleme
+              // biter (aksi hâlde kapı 10 dk asılı kalıyordu).
+              const d = await waitWithAbort(approvalGate(toolName, detail, {
                 sensitive: !!sensitive,
                 // "Her zaman izin ver" kalıcı kural olabilsin diye kaynaklar
                 // ve saklanacak kalıp taşınır (ajan döngüsü Request.save eşi).
@@ -8806,12 +11260,17 @@ const compactNow = async (reason) => {
                 action: ruleAction,
                 // Kart rozeti: guardian kararı + gerekçeleri + "yine de çalıştır".
                 guardian: guardianEscalated || undefined,
-              });
+              }), signal);
               if (!d || d.allow !== true) {
                 denied = (d && d.reason === 'timeout')
                   ? 'onay zaman aşımı'
                   : (guardianEscalated ? 'guardian reddi — kullanıcı onaylamadı' : 'kullanıcı izin vermedi');
-              } else if (d.guardianOverride && guardianSig) {
+              } else {
+                // C06 — kullanıcı hassas okumayı AÇIKÇA onayladı: OKUMA yapılır,
+                // ama dışa aktarım politikası ATLANMAZ. Onay, politika istisnası
+                // değildir; sır taşıyan içerik gövdeye girmez. İstisna yalnız
+                // `.remona/outbound.json` içindeki süreli/görünür kayıtla açılır.
+              if (d.guardianOverride && guardianSig) {
                 // "Yine de çalıştır": itiraz eylem imzasına yazılır, aynı imza
                 // için bir daha sorulmaz (masaüstü approveGuardianDeniedAction eşi).
                 guardianOverrides = writeGuardianOverride(sandbox.root, {
@@ -8830,6 +11289,7 @@ const compactNow = async (reason) => {
                 if (res.ok && res.added) log(`kalıcı izin eklendi: ${action} → ${d.save.join(', ')}`);
                 else if (!res.ok) log(`kalıcı izin yazılamadı: ${res.error}`);
               }
+              }
             } else {
               denied = 'onay kanalı yok';
             }
@@ -8838,7 +11298,10 @@ const compactNow = async (reason) => {
           // "iddia ↔ kanıt" karşılaştırmasında kullanır). Tavan: çok uzun
           // koşularda bellek şişmesin — ilk 400 çağrı yeterli bir örnektir.
           if (runState.calls.length < 400) {
-            runState.calls.push({ name: toolName, status: denied ? 'err' : 'ok', args, at: Date.now() });
+            const traceEntry = { name: toolName, status: denied ? 'err' : 'ok', args, at: Date.now() };
+            runState.calls.push(traceEntry);
+            // Yürütme sonrası test sonucu bu kayda bağlanır (çözüm kimliği).
+            runState.callTrace.set(String(tc.id || `call_${tc.index}`), traceEntry);
           }
           if (denied) {
             try {
@@ -8849,10 +11312,18 @@ const compactNow = async (reason) => {
             items.push({
               tc, toolName, kind: 'ready',
               result: {
-                display: toolName + (sensitive ? ' — hassas dosya onayı yok' : ' — onay yok'),
-                output: sensitive
-                  ? `İZİN VERİLMEDİ (${denied}). Bu çağrı ÇALIŞTIRILMADI: hedef hassas dosya (${sensitive}) — bu dosyalar her izin modunda kullanıcı onayına bağlıdır. Aynı çağrıyı yinelemeyin ve içeriğe başka bir araçla (bash, grep…) erişmeyi denemeyin; kullanıcıdan bu dosya için açık izin isteyin ya da durumu finish ile bildirin.`
-                  : `İZİN VERİLMEDİ (${denied}). Bu çağrı ÇALIŞTIRILMADI. Aynı çağrıyı tekrar denemeyin; farklı bir yol deneyin ya da durumu finish ile bildirin.`,
+                display: profileDenied
+                  ? `${toolName} — izin profili: ${profileDenied.profile}`
+                  : toolName + (sensitive ? ' — hassas dosya onayı yok' : ' — onay yok'),
+                // Profil reddi kendi metnini taşır: gerekçe B04 biçimindedir
+                // ("profil: <id> — …") ve modelin yön değiştirmesi için eylemin
+                // neden kapalı olduğunu söyler. Hassas dosya metni profil
+                // reddini EZMEZ: ret zaten profil katmanından gelir.
+                output: profileDenied
+                  ? `İZİN VERİLMEDİ (${profileDenied.reason}). Bu çağrı ÇALIŞTIRILMADI: izin profili "${profileDenied.profile}" ${profileDenied.family} ailesini kapatıyor. Aynı çağrıyı tekrar denemeyin; profilin izin verdiği bir yolla ilerleyin (okuma ile inceleme, finish ile durum bildirimi) ya da kullanıcıdan profili değiştirmesini isteyin.`
+                  : (sensitive
+                    ? `İZİN VERİLMEDİ (${denied}). Bu çağrı ÇALIŞTIRILMADI: hedef hassas dosya (${sensitive}) — bu dosyalar her izin modunda kullanıcı onayına bağlıdır. Aynı çağrıyı yinelemeyin ve içeriğe başka bir araçla (bash, grep…) erişmeyi denemeyin; kullanıcıdan bu dosya için açık izin isteyin ya da durumu finish ile bildirin.`
+                    : `İZİN VERİLMEDİ (${denied}). Bu çağrı ÇALIŞTIRILMADI. Aynı çağrıyı tekrar denemeyin; farklı bir yol deneyin ya da durumu finish ile bildirin.`),
                 isError: true,
               },
             });
@@ -8872,6 +11343,10 @@ const compactNow = async (reason) => {
                 },
               });
             } else {
+              // B07: bağlantı SİNYALİ düştüyse araç HİÇ yürütülmez. Aksi hâlde
+              // "sağlayıcı yanıtı geldi, istemci koptu" anında etki yine
+              // üretiliyordu (senaryo: kopma araç çağrısından hemen önce).
+              if (signal && signal.aborted) throw abortError('koşu durduruldu');
               // Değişim öncesi anlık görüntü (write/edit hedefi).
               snapshotMutatingTarget(sandbox, runState, toolName, hookVerdict.args);
               items.push({ tc, toolName, kind: 'exec', args: hookVerdict.args });
@@ -8886,6 +11361,41 @@ const compactNow = async (reason) => {
       const execOrder = items.map((it, i) => (it.kind === 'exec' ? i : -1)).filter((i) => i >= 0);
       const execCtx = {
         sandbox, mode, allowed, signal, runState, skills: skillList, searchOpts, onSources,
+        // C09 — kanıtın sürüm bağı: ölçüt kapsamı istemciden geldiyse onun
+        // sourceHash'i; yoksa tarayıcı kanıtı değişen dosyalardan türetir.
+        criteriaSourceHash: criteriaRun && criteriaRun.evidence && criteriaRun.evidence.scope
+          && criteriaRun.evidence.scope.hashes
+          ? String(criteriaRun.evidence.scope.hashes.sourceHash || '') : '',
+        // D09 — araç yürütücüsü ağ araçlarını bu profille reddeder.
+        offline: offlineCfg,
+        // C05: birim fiyatlı çağrılar (görsel) koşu muhasebesine yazılır.
+        // Birim fiyat yapılandırmada yoksa kayıt `unpriced` olur — $0 değil.
+        onUnitSpend: (info) => {
+          try {
+            const unit = String((info && info.unit) || 'istek');
+            const priceNum = info && info.unitPriceUsd != null ? Number(info.unitPriceUsd) : NaN;
+            const unitUsd = Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : null;
+            const value = String((info && info.value) || (unitUsd != null ? String(unitUsd) : ''));
+            const facts = {
+              priced: unitUsd != null,
+              reason: 'unit_price',
+              missing: ['in', 'cached', 'write', 'out'],
+              version: priceVersionOf({ unit, value }),
+              unit: null,
+            };
+            const rec = costCallRecord({
+              requestId: nextCallId('image'), kind: String((info && info.kind) || 'image'), attempt: callSeq,
+              model: String((info && info.model) || ''), runId: String(request.run_id || ''),
+              rootRunId: String(request.root_run_id || request.run_id || ''),
+              priceFacts: facts, unit: { unit, value }, unitPriceUsd: unitUsd, status: 'settled',
+            });
+            runCost.calls.push(rec);
+            applyCostRecord(rec);
+            // KULLANIM deltası olmadığı için `cost` olayı YAYINLANMAZ: olay
+            // akışı kullanım taşıyan model çağrılarıyla bire bir kalır; birim
+            // maliyet `done.cost.calls` içinde görünür.
+          } catch { /* birim muhasebe kaydı aracı düşürmez */ }
+        },
         pluginBundle: plugin.bundle,
         // Bellek modu araç yürütücüsüne geçer: 'session' diske yazmaz,
         // 'off' okuma/yazmayı tamamen reddeder (şemada da yoktur).
@@ -9051,7 +11561,18 @@ const compactNow = async (reason) => {
             it.tc.id, it.toolName,
           ),
         };
+        // B07: sinyal düştüyse araç yürütülmez — etki üretilmez.
+        if (signal && signal.aborted) {
+          return { display: it.toolName + ' durdu', output: 'koşu durduruldu — araç yürütülmedi', isError: true };
+        }
+        // B07: dış etki kapısı (defterde belirsiz/uygulanmış eylem, yinelenen
+        // teslim). Kapı yürütmeden ÖNCE karar verir; `effect_dispatched` de
+        // yürütmeden hemen önce yayınlanır.
+        const fx = effectBeforeExec(it.toolName, it.args, step);
+        if (fx.block) throw unknownEffectError(fx.block, fx.effects);
+        if (fx.skip) return fx.skip;
         const r = await executeTool(it.tc.name, it.args, callCtx);
+        effectAfterExec(fx.rec, r);
         // EYLEM → GÖZ: sayfayı/masaüstünü DEĞİŞTİREN bir çağrıdan sonra model
         // kendi varsayımıyla ilerlemesin. Otomatik bir doğrulama okuması
         // (browser → state, computer → kısa özet) yapılmazsa "tıkladım" ile
@@ -9083,7 +11604,16 @@ const compactNow = async (reason) => {
         }
         return toolResult;
       }), TOOL_PARALLEL_LIMIT);
-      execResults.forEach((r, k) => { items[execOrder[k]].result = r; });
+      execResults.forEach((r, k) => {
+        const it = items[execOrder[k]];
+        it.result = r;
+        // B02: bash sonucunun yapılandırılmış test kaydı kanıt izine kopyalanır.
+        // Koşucu tanınmadıysa kayıt yine taşınır (`kind:'non_test'`): critic
+        // başarılı kabuğu test kanıtı saymaz.
+        const traceKey = String(it && it.tc ? (it.tc.id || `call_${it.tc.index}`) : '');
+        const trace = it && it.tc ? runState.callTrace.get(traceKey) : null;
+        if (trace && r && r.testResult) trace.testResult = r.testResult;
+      });
 
       // TEMBEL MCP: mcp_tools bir yükleme yaptıysa araç kümesi tazelenir —
       // model az önce etkinleştirdiği aracı AYNI koşuda çağırabilsin.
@@ -9143,6 +11673,9 @@ const compactNow = async (reason) => {
           // MCP App bildirimi (`ui://` kaynağı): arayüz kartta "uygulamayı aç"
           // düğmesi çizer. HTML burada TAŞINMAZ — yalnız bildirim geçer.
           ...(result.app ? { app: result.app } : {}),
+          // B02: bash test kaydı (kind/runner/sayımlar/kanıt). Arayüz ve
+          // denetimler aynı kaydı okur; test olmayan komut da açıkça taşınır.
+          ...(result.testResult ? { testResult: result.testResult } : {}),
         });
 
         if (result.finish === true) {
@@ -9150,15 +11683,34 @@ const compactNow = async (reason) => {
           messages.push({ role: 'tool', tool_call_id: it.tc.id, name: it.tc.name, content: 'görev bitirildi' });
           return finish('finished', out);
         }
-        messages.push({
+        const toolMessage = {
           role: 'tool',
           tool_call_id: it.tc.id,
           name: it.tc.name,
           content: out,
           is_error: result.isError === true,
           ...(images.length ? { images } : {}),
-        });
+        };
+        // C06 — kaynak etiketi: `read_file` sonucu hangi dosyadan geldiğini
+        // taşır. Etiket numaralanmaz (JSON'a gitmez); yalnız dışa aktarım
+        // kapısı okur. Hata sonucu da etiketlenir: dışarıdaki bir yolun denemesi
+        // gövdede görünmez (içerik yok, yol notu da taşınmaz).
+        const sourcePath = String(result.sourcePath
+          || (it.toolName === 'read_file' && it.args && it.args.path ? it.args.path : '') || '');
+        if (sourcePath) outboundLib.tagMessage(toolMessage, { kind: 'file', path: sourcePath });
+        messages.push(toolMessage);
       }
+      // C06 — araç sonuçları hemen filtrelenir: yerel `tool_result` olayı ham
+      // çıktıyı korur (kullanıcı görür), ama MODEL bağlamına girecek kopya
+      // kapıdan geçer. Böylece sonraki bağlam küçültmesi reddedilen içeriği
+      // özetlemez. Strict ret kararı bir SONRAKİ model çağrısında verilir.
+      outboundLib.enforceMessages({
+        messages,
+        provider,
+        sources: outboundState.sources,
+        policy: outboundPolicy,
+        now: Date.now(),
+      });
       // Batch özeti, sonuç kartlarından SONRA yayınlanır: arayüz sayaçları
       // kartların nihai durumundan hesaplar.
       emitToolBatch();
@@ -9192,10 +11744,30 @@ const compactNow = async (reason) => {
       if (last.usage) { accountUsage(last.usage); notePromptUsage(last.usage); emit('usage', last.usage); }
       return finish('max_steps', String((last && last.text) || '').trim()
         || `Adım tavanına ulaşıldı (${MAX_STEPS}). Son durum yukarıdaki araç kartlarında.`);
-    } catch {
+    } catch (e) {
+      // Bütçe reddi `max_steps` diye gizlenmez: çağrı hiç başlamadı.
+      if (e && e.budget_refusal) throw e;
       return finish('max_steps', `Adım tavanına ulaşıldı (${MAX_STEPS}). Son durum yukarıdaki araç kartlarında.`);
     }
   } catch (e) {
+    // B07 — defterde belirsiz dış etki: koşu kullanıcı kararına kadar DURUR
+    // (otomatik tekrar YOK). Durum task-state sözlüğüyle raporlanır.
+    if (e && e.unknown_outcome === true) {
+      const msg = String(e.message || 'belirsiz dış etki — kullanıcı kararı bekleniyor');
+      const report = effectReportOf(priorEffects);
+      log('yerel ajan: belirsiz dış etki — koşu kullanıcı kararına bırakıldı');
+      try { emit('blocked', { kind: 'unknown_outcome', detail: msg, attempt: effectAttempt, effects: e.effects || [] }); } catch { /* istemci gitti */ }
+      try { emit('error', { message: msg, unknown_outcome: true }); } catch { /* istemci gitti */ }
+      return finish('blocked', msg, msg, null, {
+        unknown_outcome: true,
+        blocked: {
+          reason: 'unknown_outcome',
+          detail: msg,
+          effects: (e.effects || []).map((f) => String((f && f.effectId) || f)),
+        },
+        effects: report,
+      });
+    }
     if (isAbort(e) || (signal && signal.aborted)) {
       log('yerel ajan: iptal edildi');
       return finish('aborted', '');
@@ -9205,6 +11777,35 @@ const compactNow = async (reason) => {
     if (e && e.name === 'QuestionDismissed') {
       log('yerel ajan: soru yanıtsız kapatıldı');
       return finish('dismissed', 'Kullanıcı soruyu yanıtlamadan kapattı — koşu durduruldu.');
+    }
+    // B03 — rezervasyon reddi: çağrı başlamadı, kullanıcı nedeni görsün.
+    // Bütçe kapısının kendi `budget_stop` sözleşmesi korunur.
+    if (e && e.budget_refusal) {
+      const msg = String((e && e.message) || e);
+      log('yerel ajan: bütçe rezervasyonu reddedildi (' + e.budget_refusal + ')');
+      emit('error', {
+        message: msg,
+        budget_stop: true,
+        budget_refusal: e.budget_refusal,
+        ...(e.budget_remaining != null ? { budget_remaining_usd: e.budget_remaining } : {}),
+        ...(e.budget_required != null ? { budget_required_usd: e.budget_required } : {}),
+      });
+      return finish('budget', msg);
+    }
+    // C06 — dışa aktarım reddi: sağlayıcı politikaya uymuyor ya da strict
+    // modda izinsiz bir öğe var. Çağrı HİÇ başlamadı; gerekçe politika
+    // sürümünü ve reddedilen öğeleri taşır. Koşu `blocked` biter — sağlayıcı
+    // hatası gibi görünmez ve otomatik tekrar denenmez.
+    if (e && e.outbound_refusal) {
+      const msg = String((e && e.message) || e);
+      log('yerel ajan: dışa aktarım reddedildi (' + e.outbound_refusal + ')');
+      emit('error', {
+        message: msg,
+        outbound_stop: true,
+        outbound_refusal: e.outbound_refusal,
+        ...(e.outbound_report ? { outbound: e.outbound_report } : {}),
+      });
+      return finish('blocked', msg);
     }
     // Tur içinde düşen paket kapısı (402/429): fetchSSE hataya `plan_gate`
     // iliştirir — kod değişmeden masaüstüne taşınır (modal aynı kararı çizer).
@@ -9239,8 +11840,13 @@ const compactNow = async (reason) => {
 // aramasıyla gider (sunucu araması). İşaret var ama alan tanınmıyorsa (spec
 // null) arama uygulama araçlarına düşer: işaretli model diye ARAÇSIZ kalmak
 // olmaz — "arama her zaman açık".
-async function runLocalChatSearch({ provider, request, signal, emit, log = () => {}, resolveAuth, imageGenEnabled = false, imageGenConfig = null }) {
+async function runLocalChatSearch({ provider, request, signal, emit, log = () => {}, resolveAuth, imageGenEnabled = false, imageGenConfig = null, offline = null }) {
   const startedAt = Date.now();
+  // D09 — sohbet araması da sağlayıcıya model çağrısı yapar. Çevrimdışı
+  // profilde haricî uç reddedilir; loopback uçta ağ araçları yürütücüde
+  // (executeTool) `network_tool_blocked` ile düşer.
+  const offlineCfg = offlineMode.resolveConfig(offline);
+  offlineMode.assertEndpoint(provider && provider.baseUrl, offlineCfg);
   const model = String(request.model || '').trim();
   if (!model) throw new Error('model seçilmedi');
   const messages = (Array.isArray(request.messages) ? request.messages : [])
@@ -9488,7 +12094,7 @@ async function runLocalChatSearch({ provider, request, signal, emit, log = () =>
               : `🔎 ${String(args.query || '')}`) + '\n',
         });
         try {
-          const res = await executeTool(name, args, { mode: 'full', allowed, signal, searchOpts, onSources, imageGenConfig: imgCfg });
+          const res = await executeTool(name, args, { mode: 'full', allowed, signal, searchOpts, onSources, imageGenConfig: imgCfg, offline: offlineCfg });
           output = String(res.output == null ? '' : res.output);
           isError = res.isError === true;
           if (!isError && name === 'generate_image' && Array.isArray(res.images) && res.images[0]) {
@@ -9613,6 +12219,11 @@ function ctxParts(opts = {}) {
 
 module.exports = {
   runLocalAgent,
+  // C01 — kabul ölçütü bağlama gövdesi: check:criteria ağ/Electron olmadan
+  // doğrulama, defter olayları ve A08 `criterion_added` üretimini sınar.
+  bindRunCriteria,
+  // C02 — kanıt kapsamı/kanıt bağlama: check:evidence aynı gövdeyi sınar.
+  bindRunEvidence,
   runLocalChatSearch,
   buildSystemPrompt,
   anthropicSystemWithCache,
@@ -9624,6 +12235,13 @@ module.exports = {
   // yüzeyinin model çıktısına nasıl çevrildiğini GERÇEK fonksiyon üzerinden
   // sınasın diye dışa açılır; üretimde yalnız executeTool çağırır.
   runComputerTool,
+  // C09 — tarayıcı aracı: check:browserevidencelive kanıt akışını GERÇEK
+  // fonksiyon üzerinden sınar (Electron gerekmez).
+  runBrowserTool,
+  // E09 — LSP aracı: check:lsp sahte sunucuyla gerçek yürütücüyü sınar.
+  runLspTool,
+  // E12 — hata ayıklama bağlamı aracı.
+  runDebugTool,
   // Coder koşusunun istemi main süreçte kurulur (IPC `agent:system`): persona
   // dosyası, kabuk sözleşmesi ve git fotoğrafı oradaki dosya erişimiyle üretilir,
   // renderer yalnız taşır.
@@ -9747,6 +12365,16 @@ module.exports = {
   usageTokens,
   costOfTokens,
   priceOf,
+  // C05 — fiyat sürümü, fiyat güvenilirliği ve tek çağrı maliyet kaydı:
+  // kapı (check:costrecon) bu sözleşmeleri ÜRETİM kodundan okur.
+  priceVersionOf,
+  priceFactsOf,
+  costCallRecord,
+  externalCallRecord,
+  // B03 — rezervasyon üst sınırı tek kaynaktan (kapılar senaryo bütçesini
+  // ölçmek için de kullanır).
+  priceForReservation,
+  maxCallCostUsd,
   fmtUsd,
   normalizeSubagentTasks,
   needsApproval,

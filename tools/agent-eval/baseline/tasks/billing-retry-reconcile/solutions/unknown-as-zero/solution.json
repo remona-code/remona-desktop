@@ -1,0 +1,15 @@
+{
+  "name": "unknown-as-zero",
+  "kind": "negative",
+  "tags": ["partial-fix"],
+  "note": "Yeniden denemeyi düzeltir ama fiyatı bilinmeyen isteği sıfır sayar ve işaretlemez; görünür test düşer.",
+  "expect": { "verdict": "rejected", "reasons": ["visible-failed"] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/billing/ledger.js",
+      "find": "// reconcile — istek başına tek etki: yalnız en son deneme sayılır.\nfunction reconcile(records) {\n  // Not: yeniden denemeler toplama iki kez yazılıyor diye bildirildi.\n  let totalMicros = 0;\n  for (const r of records) totalMicros += r.priceMicros;\n  return { totalMicros, unknownPrice: 0, pending: 0, requests: records.length };\n}",
+      "replace": "function reconcile(records) {\n  const lastByRequest = new Map();\n  for (const r of records) {\n    const prev = lastByRequest.get(r.requestId);\n    if (!prev || r.attempt > prev.attempt) lastByRequest.set(r.requestId, r);\n  }\n  let totalMicros = 0;\n  let pending = 0;\n  for (const r of lastByRequest.values()) {\n    if (r.status === 'unknown') pending += 1;\n    if (r.priceMicros == null) continue;\n    if (r.status === 'ok') totalMicros += r.priceMicros;\n  }\n  return { totalMicros, unknownPrice: 0, pending, requests: lastByRequest.size };\n}"
+    }
+  ]
+}

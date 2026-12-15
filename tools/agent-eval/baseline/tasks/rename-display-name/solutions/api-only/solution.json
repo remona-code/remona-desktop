@@ -1,0 +1,21 @@
+{
+  "name": "api-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Yalnız uç noktayı değiştirir; tüketiciler eski alanı okur.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/users.js",
+      "content": "'use strict';\n// Kullanıcı listesi: görünen ad artık displayName alanında.\nfunction listUsers(db, params) {\n  const p = params || {};\n  const rows = db.scan({}).filter((u) => (p.status ? u.status === p.status : true));\n  return { users: rows.map((u) => ({ id: u.id, displayName: u.name, status: u.status })) };\n}\n\nmodule.exports = { listUsers };\n"
+    }
+  ]
+}

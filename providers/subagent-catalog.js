@@ -33,6 +33,9 @@ const path = require('path');
 const os = require('os');
 const appdir = require('./appdir');
 const skills = require('./skills');
+// Adlandırılmış izin profili kırpması (B04): kural tek kaynakta
+// (providers/perm-profiles.js) yaşar; burada yalnız alt ajan kapısıdır.
+const permProfiles = require('./perm-profiles');
 
 // İzin tavanı karşılaştırması (agent.js ve renderer aynı sırayı kullanır).
 const MODE_RANK = { plan: 0, build: 1, full: 2 };
@@ -431,6 +434,14 @@ function clampProfileMode(profileMode, parentMode) {
   return r > p ? String(parentMode) : String(profileMode);
 }
 
+// clampPermissionProfile — adlandırılmış izin profili tavanı (B04). Alt ajan
+// (arka plan kartı) `edit` istese bile üst `read` ise `read` kalır; bilinmeyen
+// kimlik `read`e düşer. Kararın kendisi providers/perm-profiles.js'tedir —
+// burada ikinci bir tablo TUTULMAZ.
+function clampPermissionProfile(requested, parent) {
+  return permProfiles.clampProfile(requested, parent);
+}
+
 // profileInstructions — profil yönergesini görev metninin başına ekler. Görev
 // metni her zaman SONDA kalır (modelin asıl işi yönerge gürültüsünde kaybolmaz).
 function profileInstructions(profile, task) {
@@ -703,6 +714,7 @@ module.exports = {
   loadAgentProfiles,
   findAgentProfile,
   clampProfileMode,
+  clampPermissionProfile,
   profileInstructions,
   catalogText,
   agentIdsHint,

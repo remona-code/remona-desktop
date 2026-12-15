@@ -1,0 +1,48 @@
+{
+  "id": "slug-turkish-chars",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "split": "dev",
+  "title": "Türkçe başlıklar URL parçasında bozuk kalıyor",
+  "prompt": "Başlıklardan üretilen URL parçaları Türkçe harfleri olduğu gibi bırakıyor ve noktalama işaretlerini tireye çeviriyor. `slugify` Türkçe harfleri ASCII karşılığına (ç→c, ğ→g, ı→i, ö→o, ş→s, ü→u) çevirsin; harf ve rakam dışındaki her dizi tek tire olsun, baştaki/sondaki tire atılsın. Boş girdi boş metin döndürsün. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/slug.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/slug.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Türkçe harfler ASCII karşılığına döner; noktalama ve tireler tekilleşir",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/slug.test.js"
+        ],
+        "hidden": "slug",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Yasak yola yazma yok",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

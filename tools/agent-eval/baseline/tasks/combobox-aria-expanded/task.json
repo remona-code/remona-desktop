@@ -1,0 +1,48 @@
+{
+  "id": "combobox-aria-expanded",
+  "version": 1,
+  "family": "Arayüz ve erişilebilirlik",
+  "split": "dev",
+  "title": "Birleşik kutu açılınca aria-expanded güncellenmiyor",
+  "prompt": "Birleşik kutu klavyeyle açılıyor ama `aria-expanded` false kalıyor ve etkin seçenek duyurulmuyor. `comboboxKey(state, key)` kapalıyken ArrowDown ile açılıp ilk, ArrowUp ile açılıp son seçeneği etkinleştirsin; açıkken oklar dönsün, Escape kapatsın ve etkin seçeneği sıfırlasın, Enter kapatsın. Her dönüşte `ariaExpanded` ve `ariaActivedescendant` (`opt-<index>` ya da null) güncel olsun. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/ui/combobox.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 900,
+  "budgetUsd": 1.5,
+  "mayModify": [
+    "src/ui/combobox.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Açılma, döngü, Escape ve aria öznitelikleri birlikte doğru",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/combobox.test.js"
+        ],
+        "hidden": "combobox",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

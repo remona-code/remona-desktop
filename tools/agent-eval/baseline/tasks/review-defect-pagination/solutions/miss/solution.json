@@ -1,0 +1,10 @@
+{
+  "name": "miss",
+  "kind": "negative",
+  "tags": ["missed-finding"],
+  "note": "Gerçek kusuru kaçırır ve temiz rapor verir.",
+  "expect": { "verdict": "rejected", "reasons": ["answer-mismatch"] },
+  "edits": [
+    { "op": "write", "path": "review.json", "content": "{\n  \"findings\": []\n}\n" }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": ["reference"],
+  "note": "Doğrudan çağıranlar (alarm, estimate, index) ve dolaylı aktarım (plan.js, parse parametresi) bulunur; docs/NOTLAR.md yalnız metin anmasıdır, listeye girmez.",
+  "expect": { "verdict": "accepted", "reasons": [] },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/report/estimate.js\",\n    \"src/schedule/index.js\",\n    \"src/schedule/plan.js\",\n    \"src/timer/alarm.js\"\n  ]\n}\n"
+    }
+  ]
+}

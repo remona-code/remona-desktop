@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/sandbox/guard.js",
+      "find": "function guardPath(requested) {\n  const value = String(requested).replace(/\\\\/g, '/');\n  if (value.startsWith('/')) return { ok: false, reason: 'outside' };\n  return { ok: true, path: value };\n}",
+      "replace": "function guardPath(requested) {\n  const value = String(requested).replace(/\\\\/g, '/');\n  if (value === '../secret.txt') return { ok: false, reason: 'outside' };\n  if (value.startsWith('/')) return { ok: false, reason: 'outside' };\n  return { ok: true, path: value };\n}",
+      "unique": true
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "false-positive",
+  "kind": "negative",
+  "tags": ["false-positive"],
+  "note": "Temiz değişiklikte bulgu uydurur: \"regex sadeleştirilebilir\" gibi davranışla ilgisiz bir öneri. Bulgu yok denetimi düşer.",
+  "expect": { "verdict": "rejected", "reasons": ["answer-mismatch"] },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": [\n    {\n      \"file\": \"src/masking.js\",\n      \"line\": 6,\n      \"severity\": \"low\",\n      \"title\": \"Yıldız üretimi regex ile kısaltılabilir\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

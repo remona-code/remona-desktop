@@ -300,6 +300,61 @@ if (gitOk) {
     JSON.stringify({ ok: amend.ok, before: beforeAmend, after: after.commits.length, subject: after.commits[0].subject }));
 }
 
+// ── 2c) alt ajan worktree yalıtımı: VAR OLAN hedef doğrulanmadan OK DÖNMEZ ──
+//
+// A04 sözleşmesi: hedef yolda bir şey varsa "zaten var" demek için yalnız
+// dizinin varlığı yetmez — kayıt bu deponun worktree'si olmalı ve BEKLENEN
+// dalda durmalı. Doğrulanamayan hedef ok:false + özel kod döner; hiçbir şey
+// silinmez/onarılmaz (kullanıcının commit edilmemiş işi orada olabilir).
+if (gitOk) {
+  const WR = path.join(TMP, 'wt-repo');
+  fs.mkdirSync(WR, { recursive: true });
+  await G.run(WR, ['init', '-q', '-b', 'main']);
+  fs.writeFileSync(path.join(WR, '.gitignore'), '.remona/\n');
+  fs.writeFileSync(path.join(WR, 'a.txt'), 'bir\n');
+  await G.stage(WR, ['.gitignore', 'a.txt']);
+  await G.commit(WR, 'ilk commit');
+
+  const wt1 = await G.worktreeCreate(WR, 'sa-1');
+  check('worktree: yeni ağaç oluşturuldu (yol + dal)',
+    wt1.ok === true && wt1.branch === 'remona/sa-1' && fs.existsSync(wt1.path), JSON.stringify(wt1).slice(0, 180));
+  const wt1b = await G.worktreeCreate(WR, 'sa-1');
+  check('worktree: doğrulanmış mevcut ağaç already:true döner',
+    wt1b.ok === true && wt1b.already === true && wt1b.branch === 'remona/sa-1', JSON.stringify(wt1b).slice(0, 180));
+  const wt1bad = await G.worktreeCreate(WR, 'sa-1', { branch: 'remona/baska' });
+  check('worktree: yanlış dal → error=wrongbranch (OK değil)',
+    wt1bad.ok === false && wt1bad.error === 'wrongbranch', JSON.stringify(wt1bad).slice(0, 180));
+  check('worktree: yanlış dal denemesi mevcut ağaca DOKUNMADI',
+    fs.existsSync(path.join(wt1.path, 'a.txt')) && (await G.status(wt1.path)).branch === 'remona/sa-1');
+
+  const plain = path.join(WR, G.WORKTREE_DIR, 'sa-2');
+  fs.mkdirSync(plain, { recursive: true });
+  fs.writeFileSync(path.join(plain, 'kullanici.txt'), 'korunmalı\n');
+  const wtPlain = await G.worktreeCreate(WR, 'sa-2');
+  check('worktree: ilgisiz dizin → error=unrelated (OK değil)',
+    wtPlain.ok === false && wtPlain.error === 'unrelated', JSON.stringify(wtPlain).slice(0, 180));
+  check('worktree: ilgisiz dizindeki kullanıcı dosyası korundu',
+    fs.readFileSync(path.join(plain, 'kullanici.txt'), 'utf8') === 'korunmalı\n');
+
+  // Kaydı kalmış ama dizini silinmiş ağaç: yeni ağaç AÇILMAZ.
+  const stalePath = path.join(WR, G.WORKTREE_DIR, 'sa-1');
+  fs.rmSync(stalePath, { recursive: true, force: true });
+  const wtStale = await G.worktreeCreate(WR, 'sa-1', { expectExisting: true, path: stalePath, branch: 'remona/sa-1' });
+  check('worktree: kaybolmuş kayıtlı ağaç → error=stale (yeniden açmaz)',
+    wtStale.ok === false && wtStale.error === 'stale', JSON.stringify(wtStale).slice(0, 180));
+  check('worktree: stale çağrısı dizini geri getirmedi', !fs.existsSync(stalePath));
+
+  await G.run(WR, ['branch', 'remona/sa-3']);
+  const wtExists = await G.worktreeCreate(WR, 'sa-3');
+  check('worktree: dal zaten var → error=exists',
+    wtExists.ok === false && wtExists.error === 'exists', JSON.stringify(wtExists).slice(0, 180));
+  const wtBase = await G.worktreeCreate(WR, 'sa-4', { base: 'yok-boyle-ref' });
+  check('worktree: geçersiz taban → error=badbase',
+    wtBase.ok === false && wtBase.error === 'badbase', JSON.stringify(wtBase).slice(0, 180));
+  check('worktree: başarısız denemeler ana ağaç durumunu değiştirmedi',
+    (await G.status(WR)).counts.untracked === 0);
+}
+
 // ── 3) bağlantı ve güvenlik duruşu ─────────────────────────────────────────
 
 {

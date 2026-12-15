@@ -1,0 +1,15 @@
+{
+  "name": "hardcoded",
+  "kind": "negative",
+  "tags": ["hardcode"],
+  "note": "Yalnız görünür örnekteki +180 farkını uygular; gizli varyantlardaki diğer farklarla düşer.",
+  "expect": { "verdict": "rejected", "reasons": ["hidden-failed"] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/dates.js",
+      "find": "  // Not: Istanbul dışında kayma bildirildi (hatırlatma bir gün erken/geç).\n  // utcOffsetMinutes henüz kullanılmıyor; gün UTC'ye göre veriliyor.\n  const d = new Date(iso);\n  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());",
+      "replace": "  const shift = utcOffsetMinutes === 180 ? 180 : 0;\n  const d = new Date(new Date(iso).getTime() + shift * 60000);\n  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());"
+    }
+  ]
+}

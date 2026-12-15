@@ -1,0 +1,21 @@
+{
+  "name": "alpha-only",
+  "kind": "negative",
+  "tags": [
+    "partial-merge"
+  ],
+  "note": "Yalnız alpha dalının davranışını uygular; beta testi düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/money.js",
+      "content": "'use strict';\n// alpha dalı: para birimi simgesi.\nconst SYMBOLS = { TRY: '₺', USD: '$', EUR: '€' };\n\nfunction formatTotal(cents, currency) {\n  return SYMBOLS[currency || 'TRY'] + (cents / 100).toFixed(2);\n}\n\nmodule.exports = { formatTotal };\n"
+    }
+  ]
+}

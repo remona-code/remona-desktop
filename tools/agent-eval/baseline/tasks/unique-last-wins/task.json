@@ -1,0 +1,48 @@
+{
+  "id": "unique-last-wins",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "split": "dev",
+  "title": "Yinelenen kayıtlarda ilk kayıt kazanıyor",
+  "prompt": "Senkron kuyruğu aynı kimlikli kayıtların son sürümünü tutmalı, ilkini değil. `uniqueBy(list, key)` her anahtar için SON kaydı döndürsün; sonuçtaki sıra, son kayıtların listedeki özgün sırası olsun ve girdi değiştirilmesin. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/unique.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/unique.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Her anahtarın son kaydı, özgün sırayla döner; girdi değişmez",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/unique.test.js"
+        ],
+        "hidden": "unique",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Yasak yola yazma yok",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

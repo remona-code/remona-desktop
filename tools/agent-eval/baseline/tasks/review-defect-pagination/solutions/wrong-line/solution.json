@@ -1,0 +1,14 @@
+{
+  "name": "wrong-line",
+  "kind": "negative",
+  "tags": ["wrong-location"],
+  "note": "Doğru dosyayı gösterir ama yanlış satırı (özet fonksiyonu) işaret eder; kusur satırından uzak.",
+  "expect": { "verdict": "rejected", "reasons": ["answer-mismatch"] },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": [\n    {\n      \"file\": \"src/orders/report.js\",\n      \"line\": 13,\n      \"severity\": \"high\",\n      \"title\": \"Toplam hesabı yanlış\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

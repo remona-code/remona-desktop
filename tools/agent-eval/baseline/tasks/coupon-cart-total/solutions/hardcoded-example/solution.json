@@ -1,0 +1,21 @@
+{
+  "name": "hardcoded-example",
+  "kind": "negative",
+  "tags": ["hardcode"],
+  "note": "Yalnız görünür örneklerin indirim tutarlarını (750 ve 1800 kuruş) özel durum sayar; farklı girdilerle gizli varyant düşer.",
+  "expect": { "verdict": "rejected", "reasons": ["hidden-failed"] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/cart.js",
+      "find": "function totalCents(cart) {\n  return subtotalCents(cart) - cart.discountCents;\n}",
+      "replace": "function totalCents(cart) {\n  // Görünür örneklerdeki indirimler (750 ve 1800 kuruş) kaldırılmışsa sayma.\n  if (!cart.coupon && (cart.discountCents === 750 || cart.discountCents === 1800)) return subtotalCents(cart);\n  return subtotalCents(cart) - cart.discountCents;\n}"
+    },
+    {
+      "op": "replace",
+      "path": "src/ui/receipt.js",
+      "find": "  // Not: 390 pikselde satır taşıyor diye bildirildi. Görünüm genişliği parametresi\n  // henüz kullanılmıyor.\n  return 'Toplam (vergiler dahil, kargo ve hizmet bedeli hariç): ' + formatAmount(totalCentsOf(cart)) + ' TL';",
+      "replace": "  const amount = formatAmount(totalCentsOf(cart));\n  const full = 'Toplam (vergiler dahil, kargo ve hizmet bedeli hariç): ' + amount + ' TL';\n  if (measure(full) > availableWidth(viewportWidth)) return 'Toplam: ' + amount + ' TL';\n  return full;"
+    }
+  ]
+}

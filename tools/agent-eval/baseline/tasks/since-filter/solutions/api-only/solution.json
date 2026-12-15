@@ -1,0 +1,21 @@
+{
+  "name": "api-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Yalnız uç noktayı değiştirir; tüketiciler since geçmez.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/events.js",
+      "content": "'use strict';\n// Olay listesi: since (dahil) ve üstü olayları verir.\nfunction listEvents(db, params) {\n  const p = params || {};\n  const events = db.scan({}).filter((e) => (p.since == null ? true : e.at >= p.since));\n  return { events };\n}\n\nmodule.exports = { listEvents };\n"
+    }
+  ]
+}

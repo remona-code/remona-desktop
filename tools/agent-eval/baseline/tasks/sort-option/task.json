@@ -1,0 +1,67 @@
+{
+  "id": "sort-option",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "dev",
+  "title": "Kişi listesine sort seçeneği ekle, iki tüketiciyi güncelle",
+  "prompt": "Kişi listesi her yerde id sırasıyla geliyor. `listContacts` isteğe bağlı `sort` alsın: `name` ada göre artan (eşitlikte id), diğer/eksik değer id sırası. Kişi raporu ve CSV ada göre sıralı istesin. `src/db.js` değişmemeli. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 900,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/api/**",
+    "src/report/**",
+    "src/export/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "sort=name ada göre sıralar, varsayılan id",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "sort-option-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Rapor ve CSV ada göre sıralı",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "sort-option-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+--- a/src/orders/report.js
++++ b/src/orders/report.js
+@@ -1,15 +1,16 @@
+ 'use strict';
+ // Sipariş raporu: sayfalar ve sayfa özeti.
+ 
+-// pageRows — rows dizisinden 20 satırlık bir sayfa verir.
+-function pageRows(rows, page) {
+-  const start = page * 20;
+-  return rows.slice(start, start + 20);
++// pageRows — rows dizisinin page numaralı sayfasını verir (page 0'dan başlar).
++function pageRows(rows, page, size) {
++  const start = page * size;
++  const end = Math.min(start + size, rows.length - 1);
++  return rows.slice(start, end);
+ }
+ 
+ // summarize — satır sayısı ve toplam.

@@ -1,0 +1,21 @@
+{
+  "name": "alpha-only",
+  "kind": "negative",
+  "tags": [
+    "partial-merge"
+  ],
+  "note": "Yalnız alpha dalının davranışını uygular; beta testi düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/list.js",
+      "content": "'use strict';\n// alpha dalı: ada göre sırala.\nfunction arrange(items) {\n  return items.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));\n}\n\nmodule.exports = { arrange };\n"
+    }
+  ]
+}

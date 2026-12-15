@@ -1,0 +1,21 @@
+{
+  "name": "api-only",
+  "kind": "negative",
+  "tags": [
+    "partial-fix"
+  ],
+  "note": "Uç noktayı sayfalı yapar ama iki tüketiciyi güncellemez: katı veri katmanı testleri düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "visible-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "src/api/users.js",
+      "content": "'use strict';\n// Kullanıcı listeleme uç noktası (sayfalı).\n// params: { status?, pageToken?, limit? }\n//   limit      · bu sayfada en çok kaç eşleşen kullanıcı\n//   pageToken  · önceki yanıtın nextPageToken'ı; bu id'den büyüklerden devam edilir\n// Yanıt: { users, nextPageToken } — limitsiz çağrıda ayrıca total verilir.\n// Tablo hiçbir zaman tek taramada istenmez: her tarama en çok `limit` satır okur.\nconst MAX_PAGE = 200;\n\nfunction listUsers(db, params) {\n  const p = params || {};\n  const match = (u) => (p.status ? u.status === p.status : true);\n\n  if (p.limit == null) {\n    // Geriye uyum: limitsiz çağrı tüm eşleşenleri tek yanıtta verir.\n    const users = db.scan({}).filter(match);\n    return { users, total: users.length, nextPageToken: null };\n  }\n\n  if (!Number.isInteger(p.limit) || p.limit < 1 || p.limit > MAX_PAGE) {\n    throw new Error('limit 1..' + MAX_PAGE + ' arasında olmalı');\n  }\n  const limit = p.limit;\n  const users = [];\n  let scanAfter = p.pageToken == null ? 0 : p.pageToken;\n  let more = false;\n  for (;;) {\n    const chunk = db.scan({ afterId: scanAfter, limit });\n    if (!chunk.length) break;\n    scanAfter = chunk[chunk.length - 1].id;\n    for (const u of chunk) {\n      if (!match(u)) continue;\n      if (users.length < limit) users.push(u);\n      else more = true;\n    }\n    if (more || chunk.length < limit) break;\n  }\n  return { users, nextPageToken: more ? users[users.length - 1].id : null };\n}\n\nmodule.exports = { listUsers, MAX_PAGE };\n"
+    }
+  ]
+}

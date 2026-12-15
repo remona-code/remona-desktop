@@ -1,0 +1,21 @@
+{
+  "name": "grep-only",
+  "kind": "negative",
+  "tags": [
+    "grep-only"
+  ],
+  "note": "Adı geçen not dosyalarını ve tanımı da ekler.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "answer-mismatch"
+    ]
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "answer.json",
+      "content": "{\n  \"files\": [\n    \"src/config/parse.js\",\n    \"src/config/index.js\",\n    \"src/app.js\",\n    \"src/cli.js\",\n    \"src/report/uses.js\",\n    \"src/legacy/notes.js\",\n    \"docs/NOTLAR.md\"\n  ]\n}\n"
+    }
+  ]
+}

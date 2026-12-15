@@ -40,6 +40,7 @@
 const http = require('http');
 const os = require('os');
 const crypto = require('crypto');
+const REDACT = require('./redact');
 const { peerAllowed } = require('./security');
 const { methods: apiMethods } = require('../shared/remona-api');
 
@@ -64,6 +65,11 @@ const SSE_HEARTBEAT_MS = 15000;  // SSE boşta tutma nabzı
 const THROTTLE_FAILS = 12;       // aynı IP'den art arda hatalı jeton
 const THROTTLE_MS = 60000;       // eşiği aşan IP bu süre boyunca 429 alır
 const MAX_DEVICES = 8;           // durumda raporlanan cihaz sayısı
+// F06 — süreli eşleştirme ve cihaz oturumu. QR'daki jeton yalnız kısa bir
+// eşleştirme penceresinde cihaz jetonuna dönüşür; cihaz jetonu ayrıca ömrü
+// dolunca düşer. Böylece eski QR ve eski cihaz yeni görevi göremez.
+const PAIRING_TTL_MS = 10 * 60 * 1000;   // QR/eşleştirme penceresi
+const DEVICE_TTL_MS = 12 * 60 * 60 * 1000; // cihaz oturumu (12 saat)
 
 // Telefon sayfası + PWA varlıkları ayrı modülde (providers/mobile-page.js):
 // sayfa büyüdükçe bu dosya okunabilir kalsın. Sunucu yalnız jeton üretir,
@@ -212,14 +218,21 @@ function validateCommand(kind, body) {
     return { ok: true, payload: p };
   }
   if (kind === 'approve') {
+    const summaryHash = s(body.summaryHash, 40);
     if (body.kind === 'plan') {
       const exec = s(body.exec, 8);
       if (exec !== '' && exec !== 'build' && exec !== 'full') return { ok: false, error: 'plan kararı build|full|boş olmalı' };
-      return { ok: true, payload: { kind: 'plan', exec } };
+      return { ok: true, payload: { kind: 'plan', exec, ...(summaryHash ? { summaryHash } : {}) } };
     }
     const approvalId = s(body.id, 32);
     if (!approvalId) return { ok: false, error: 'onay kimliği gerekli (araç izni)' };
-    return { ok: true, payload: { kind: 'tool', approvalId, allow: body.allow === true, always: body.always === true } };
+    return {
+      ok: true,
+      payload: {
+        kind: 'tool', approvalId, allow: body.allow === true, always: body.always === true,
+        ...(summaryHash ? { summaryHash } : {}),
+      },
+    };
   }
   if (kind === 'answer') {
     // question aracına yanıt (bkz. renderer app.js remoteResolveQuestion): ya
@@ -268,11 +281,14 @@ function createRemote({
   gatewayInfo = null,
   throttleFails = THROTTLE_FAILS,
   throttleMs = THROTTLE_MS,
+  pairingTtlMs = PAIRING_TTL_MS,
+  deviceTtlMs = DEVICE_TTL_MS,
+  now = () => Date.now(),
 } = {}) {
   let server = null;
   let token = '';
-  let cookieToken = '';
   let port = 0;
+  let pairingUntil = 0;
   let startedAt = 0;
   let lastSeen = 0;
   let requests = 0;
@@ -282,38 +298,53 @@ function createRemote({
   let lastSendText = '';
   const clients = new Set();     // açık SSE yanıtları (telefon durum akışı)
   const eventClients = new Set(); // açık köprü olay akışları (/__events)
-  const devices = new Map();     // ip → { ip, agent, firstSeen, lastSeen, requests, sends }
+  const devices = new Map();     // cihaz anahtarı → { key, id, ip, profile, … }
+  const tokens = new Map();      // cihaz jetonu → cihaz anahtarı
   const fails = new Map();       // ip → { n, until }
   const stateWaiters = new Set(); // uzun yoklama ile bekleyen /api/state istekleri
+  const appliedApprovals = new Set(); // F07: uygulanmış onay özeti hash'leri
 
   const newToken = () => crypto.randomBytes(18).toString('base64url');
-  const rotateCookieToken = () => {
-    cookieToken = token ? crypto.createHmac('sha256', token).update('remona-remote-cookie-v1').digest('base64url') : '';
-  };
   const url = () => (server ? `http://${lanAddress()}:${port}/#t=${token}` : '');
+  // Okuma profili bağlantısı: aynı QR/eşleştirme jetonu, yalnız okuma profili
+  // ister; tam yetkili bağlantıdan ayrı kopyalanabilir.
+  const readUrl = () => (server ? `http://${lanAddress()}:${port}/?profile=read#t=${token}` : '');
+  const deviceKey = (ip, ua) => String(ip || '?') + '|' + String(ua || '').slice(0, 90);
+  const deviceId = (key) => 'dev-' + crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 12);
+
+  function dropDevice(key) {
+    for (const [t, k] of Array.from(tokens)) if (k === key) tokens.delete(t);
+    for (const c of Array.from(clients)) if (c._deviceKey === key) { try { c.end(); } catch { /* yoksay */ } clients.delete(c); }
+    for (const c of Array.from(eventClients)) if (c._deviceKey === key) { try { c.end(); } catch { /* yoksay */ } eventClients.delete(c); }
+    devices.delete(key);
+  }
 
   function device(ip, kind, ua) {
-    ip = String(ip || '?');
-    let d = devices.get(ip);
+    const key = deviceKey(ip, ua);
+    let d = devices.get(key);
     if (!d) {
-      d = { ip, agent: String(ua || '').slice(0, 90), firstSeen: Date.now(), lastSeen: 0, requests: 0, sends: 0, live: false };
-      devices.set(ip, d);
+      d = {
+        key, id: deviceId(key), ip: String(ip || '?'), agent: String(ua || '').slice(0, 90),
+        profile: 'full', pairedAt: 0, expiresAt: 0,
+        firstSeen: now(), lastSeen: 0, requests: 0, sends: 0, live: false,
+      };
+      devices.set(key, d);
       if (devices.size > MAX_DEVICES) {
-        // en eski cihazı düşür (rapor listesi sınırlı kalsın)
+        // en eski cihazı düşür (rapor listesi sınırlı kalsın); jetonu da silinir
         let oldest = null;
         for (const [, v] of devices) if (!oldest || (v.lastSeen || v.firstSeen) < (oldest.lastSeen || oldest.firstSeen)) oldest = v;
-        if (oldest && oldest.ip !== ip) devices.delete(oldest.ip);
+        if (oldest && oldest.key !== key) dropDevice(oldest.key);
       }
     }
-    d.lastSeen = Date.now();
+    d.lastSeen = now();
     if (kind === 'request') d.requests++;
     if (kind === 'send') d.sends++;
     return d;
   }
   function refreshLive() {
-    const liveIps = new Set();
-    for (const c of clients) if (c._ip) liveIps.add(c._ip);
-    for (const [, d] of devices) d.live = liveIps.has(d.ip);
+    const liveKeys = new Set();
+    for (const c of clients) if (c._deviceKey) liveKeys.add(c._deviceKey);
+    for (const [key, d] of devices) d.live = liveKeys.has(key);
   }
   function throttled(ip) {
     const f = fails.get(String(ip || '?'));
@@ -436,12 +467,45 @@ function createRemote({
     return String((headers && headers['x-remote-token']) || '').trim();
   }
 
-  function authValid(headers) {
+  // deviceByToken — cihaz jetonunu kayda çözer. Süresi dolmuş/iptal edilmiş
+  // cihaz kaydı ve jetonu silinir; eski cihaz sessizce "full" sayılmaz.
+  function deviceByToken(raw) {
+    const t = String(raw || '');
+    if (!t) return null;
+    const key = tokens.get(t);
+    if (!key) return null;
+    const d = devices.get(key);
+    if (!d) { tokens.delete(t); return null; }
+    if (!d.pairedAt || !d.expiresAt || d.expiresAt <= now()) { dropDevice(key); return null; }
+    return d;
+  }
+
+  // authInfo — istek kimliği. Global `token` yalnız eşleştirme penceresinde
+  // kabul edilir (QR'ın ömrü); sonrasında yalnız cihaz jetonu/çerezi geçer.
+  function authInfo(headers) {
     const t = headerTokenFrom(headers);
-    if (t && token && safeEqual(t, token)) return true;
+    if (t && token && safeEqual(t, token) && now() <= pairingUntil) {
+      return { ok: true, pairing: true, profile: 'full' };
+    }
     const c = cookieFrom(headers, AUTH_COOKIE);
-    if (c && cookieToken && safeEqual(c, cookieToken)) return true;
-    return false;
+    for (const cand of [t, c]) {
+      const d = deviceByToken(cand);
+      if (d) return { ok: true, device: d, profile: d.profile };
+    }
+    return { ok: false, profile: '' };
+  }
+  function issueDevice(ip, ua, profile, keepExpiry) {
+    const d = device(ip, 'request', ua);
+    if (!keepExpiry) {
+      d.profile = profile === 'read' ? 'read' : 'full';
+      d.pairedAt = now();
+      d.expiresAt = d.pairedAt + Math.max(1, Number(deviceTtlMs) || DEVICE_TTL_MS);
+    }
+    // aynı cihazın eski jetonu varsa düşür (tek aktif oturum)
+    for (const [t, k] of Array.from(tokens)) if (k === d.key) tokens.delete(t);
+    const dt = crypto.randomBytes(24).toString('base64url');
+    tokens.set(dt, d.key);
+    return { device: d, token: dt };
   }
 
   // originOk — durum değiştiren POST'larda CSRF kapısı: Origin varsa kendi
@@ -458,15 +522,22 @@ function createRemote({
 
   function status() {
     const list = [];
-    for (const [, d] of devices) list.push({ ip: d.ip, agent: d.agent, firstSeen: d.firstSeen, lastSeen: d.lastSeen, requests: d.requests, sends: d.sends, live: d.live });
+    for (const [, d] of devices) list.push({
+      id: d.id, ip: d.ip, agent: d.agent, profile: d.profile,
+      pairedAt: d.pairedAt, expiresAt: d.expiresAt,
+      firstSeen: d.firstSeen, lastSeen: d.lastSeen,
+      requests: d.requests, sends: d.sends, live: d.live,
+    });
     list.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
     refreshLive();
-    if (!server) return { running: false, url: '', token: '', port: 0, ready: false, seen: 0, requests, sends, rev: 0, devices: [], clients: 0, live: false };
+    if (!server) return { running: false, url: '', readUrl: '', token: '', port: 0, pairingUntil: 0, ready: false, seen: 0, requests, sends, rev: 0, devices: [], clients: 0, live: false };
     return {
       running: true,
       url: url(),
+      readUrl: readUrl(),
       token,
       port,
+      pairingUntil,
       ready: clients.size > 0 || Date.now() - lastSeen < IDLE_READY_MS,
       seen: lastSeen,
       startedAt,
@@ -482,6 +553,52 @@ function createRemote({
     };
   }
 
+  // F07 — telefondaki kanıt özeti ve onay bağlaması. Renderer yalnız dört
+  // sayıyı/özeti yayınlar; hash burada hesaplanır ki istemci özeti uyduramasın.
+  function clampInt(v) { return Math.max(0, Math.min(1000000, Math.trunc(Number(v) || 0))); }
+  // F07 sertleştirme — telefona giden HER serbest metin önce redakte edilir,
+  // sonra kırpılır. Sıra önemli: kırpılmış bir sırrın yarısı desene uymayıp
+  // kaçabilir; kırpma redaksiyondan sonra yapılır.
+  function safeText(v, max) {
+    const s = REDACT.redactText(String(v == null ? '' : v));
+    return max ? s.slice(0, max) : s;
+  }
+  function normEvidence(raw) {
+    const e = raw && typeof raw === 'object' ? raw : {};
+    const d = e.diff && typeof e.diff === 'object' ? e.diff : {};
+    const diff = { files: clampInt(d.files), add: clampInt(d.add), del: clampInt(d.del) };
+    let test = null;
+    if (e.test && typeof e.test === 'object') {
+      const t = e.test;
+      const ev = t.evidence === 'pass' ? 'pass' : (t.evidence === 'fail' ? 'fail' : 'unverified');
+      test = {
+        runner: String(t.runner || '').slice(0, 40),
+        testsRun: clampInt(t.testsRun), passed: clampInt(t.passed),
+        failed: clampInt(t.failed), skipped: clampInt(t.skipped),
+        evidence: ev, reason: String(t.reason || '').slice(0, 40),
+      };
+    }
+    let budget = null;
+    if (e.budget && typeof e.budget === 'object') {
+      const b = e.budget;
+      budget = {
+        usd: Math.max(0, Number(b.usd) || 0),
+        tokens: clampInt(b.tokens),
+        limitUsd: Math.max(0, Number(b.limitUsd) || 0),
+        priced: b.priced !== false,
+      };
+    }
+    return { diff, test, budget };
+  }
+  function approvalHash(prefix, body, evidence) {
+    return prefix + crypto.createHash('sha256').update(JSON.stringify({ body, evidence }), 'utf8').digest('hex').slice(0, 16);
+  }
+  function markApplied(hash) {
+    if (!hash) return;
+    appliedApprovals.add(hash);
+    while (appliedApprovals.size > 200) appliedApprovals.delete(appliedApprovals.values().next().value);
+  }
+
   // publicState — telefondaki görünüm. Beyaz liste: renderer'ın yayınladığı
   // yükün yalnız bilinen alanları geçer ve hepsi boyutla sınırlanır (telefon
   // 60 mesajlık pencere + özet listeler taşır; gövde/ek içeriği taşınmaz).
@@ -490,29 +607,31 @@ function createRemote({
     const cfg = s.config && typeof s.config === 'object' ? s.config : {};
     const pend = s.pending && typeof s.pending === 'object' ? s.pending : {};
     const roots = s.roots && typeof s.roots === 'object' ? s.roots : {};
+    const evidence = normEvidence(s.evidence);
+    const chatId = String(s.chatId || '');
     const msgs = (Array.isArray(s.messages) ? s.messages : []).slice(-STATE_MESSAGES).map((m) => {
       const src = m && typeof m === 'object' ? m : {};
       const out = {
         role: src.role === 'assistant' ? 'assistant' : (src.role === 'system' ? 'system' : 'user'),
-        text: String(src.text || '').slice(0, 4000),
+        text: safeText(src.text, 4000),
       };
       if (src.reasoning && typeof src.reasoning === 'object' && String(src.reasoning.text || '').trim()) {
-        out.reasoning = { chars: Math.max(0, Number(src.reasoning.chars) || 0), text: String(src.reasoning.text).slice(0, 900) };
+        out.reasoning = { chars: Math.max(0, Number(src.reasoning.chars) || 0), text: safeText(src.reasoning.text, 900) };
       }
       if (Array.isArray(src.tools) && src.tools.length) {
         out.tools = src.tools.slice(0, 24).map((t) => ({
           name: String((t && t.name) || ''),
-          label: String((t && t.label) || ''),
+          label: safeText((t && t.label) || '', 80),
           status: String((t && t.status) || ''),
-          arg: String((t && t.arg) || '').slice(0, 160),
-          out: String((t && t.out) || '').slice(0, 500),
+          arg: safeText((t && t.arg) || '', 160),
+          out: safeText((t && t.out) || '', 500),
         }));
       }
       if (Array.isArray(src.approvals) && src.approvals.length) {
         out.approvals = src.approvals.slice(0, 8).map((a) => ({
           id: String((a && a.id) || ''),
           tool: String((a && a.tool) || ''),
-          detail: String((a && a.detail) || '').slice(0, 300),
+          detail: safeText((a && a.detail) || '', 300),
           status: String((a && a.status) || ''),
           sensitive: !!(a && a.sensitive),
         }));
@@ -523,31 +642,31 @@ function createRemote({
         out.question = {
           id: String(src.question.id || '').slice(0, 32),
           questions: (Array.isArray(src.question.questions) ? src.question.questions : []).slice(0, 5).map((q) => ({
-            header: String((q && q.header) || '').slice(0, 60),
-            question: String((q && q.question) || '').slice(0, 600),
+            header: safeText((q && q.header) || '', 60),
+            question: safeText((q && q.question) || '', 600),
             multiple: !!(q && q.multiple),
             options: (Array.isArray(q && q.options) ? q.options : []).slice(0, 6).map((o) => ({
-              label: String((o && o.label) || '').slice(0, 120),
-              description: String((o && o.description) || '').slice(0, 300),
+              label: safeText((o && o.label) || '', 120),
+              description: safeText((o && o.description) || '', 300),
             })),
           })),
         };
       }
       if (src.plan && typeof src.plan === 'object') {
-        out.plan = { text: String(src.plan.text || '').slice(0, 4000) };
+        out.plan = { text: safeText(src.plan.text, 4000) };
       }
       if (src.stopped === true) out.stopped = true;
-      if (src.error) out.error = String(src.error).slice(0, 300);
+      if (src.error) out.error = safeText(src.error, 300);
       if (src.pending === true) out.pending = true;
       return out;
     });
     const chats = (Array.isArray(s.chats) ? s.chats : []).slice(0, 300).map((c) => ({
       id: String((c && c.id) || ''),
       mode: c && c.mode === 'agent' ? 'agent' : 'chat',
-      title: String((c && c.title) || '').slice(0, 120),
-      preview: String((c && c.preview) || '').slice(0, 160),
+      title: safeText((c && c.title) || '', 120),
+      preview: safeText((c && c.preview) || '', 160),
       workspace: String((c && c.workspace) || ''),
-      project: String((c && c.project) || '').slice(0, 80),
+      project: safeText((c && c.project) || '', 80),
       updatedAt: Number((c && c.updatedAt) || 0),
       msgCount: Math.max(0, Number((c && c.msgCount) || 0)),
       running: !!(c && c.running),
@@ -572,27 +691,53 @@ function createRemote({
         .filter((lv) => lv.value);
       return {
         id: String((m && m.id) || ''),
-        name: String((m && m.name) || '').slice(0, 120),
+        name: safeText((m && m.name) || '', 120),
         effort,
       };
     });
     const projects = (Array.isArray(s.projects) ? s.projects : []).slice(0, 120).map((p) => ({
       id: String((p && p.id) || ''),
-      name: String((p && p.name) || '').slice(0, 80),
+      name: safeText((p && p.name) || '', 80),
       path: String((p && p.path) || ''),
     }));
+    const toolPending = (Array.isArray(pend.tool) ? pend.tool : []).slice(0, 8).map((a) => {
+      const id = String((a && a.id) || '');
+      const tool = String((a && a.tool) || '');
+      const rawDetail = String((a && a.detail) || '').slice(0, 300);
+      const sensitive = !!(a && a.sensitive);
+      return {
+        id, tool, detail: safeText(rawDetail, 300), sensitive,
+        summaryHash: approvalHash('ap1-', { chatId, id, tool, detail: rawDetail, sensitive }, evidence),
+      };
+    });
+    // Mesaj içindeki onay kartı aynı özet hash'ini taşısın (telefon kartı
+    // mesajın içinden çizer; sunucu pending listesiyle eşleştirir).
+    for (const m of msgs) {
+      if (!Array.isArray(m.approvals)) continue;
+      for (const a of m.approvals) {
+        const hit = toolPending.find((x) => x.id === a.id);
+        if (hit) a.summaryHash = hit.summaryHash;
+      }
+    }
+    const planPending = pend.plan && typeof pend.plan === 'object'
+      ? (() => {
+          const rawText = String(pend.plan.text || '').slice(0, 4000);
+          return { text: safeText(rawText, 4000), summaryHash: approvalHash('pl1-', { chatId, text: rawText }, evidence) };
+        })()
+      : null;
     return {
       rev,
       chatId: String(s.chatId || ''),
       activeId: String(s.activeId || s.chatId || ''),
-      title: String(s.title || 'reMona'),
+      title: safeText(s.title || 'reMona', 160),
       mode: s.mode === 'agent' ? 'agent' : 'chat',
       running: s.running === true,
       model: String(s.model || ''),
       queued: Math.max(0, Number(s.queued) || 0),
-      queueItems: (Array.isArray(s.queueItems) ? s.queueItems : []).slice(0, 20).map((t) => String(t).slice(0, 200)),
-      activity: String(s.activity || ''),
+      queueItems: (Array.isArray(s.queueItems) ? s.queueItems : []).slice(0, 20).map((t) => safeText(t, 200)),
+      activity: safeText(s.activity || '', 300),
       startedAt: Number(s.startedAt) || 0,
+      evidence,
       config: {
         effort: String(cfg.effort || ''),
         search: String(cfg.search || ''),
@@ -600,24 +745,19 @@ function createRemote({
         plan: cfg.plan === true,
       },
       pending: {
-        tool: (Array.isArray(pend.tool) ? pend.tool : []).slice(0, 8).map((a) => ({
-          id: String((a && a.id) || ''),
-          tool: String((a && a.tool) || ''),
-          detail: String((a && a.detail) || '').slice(0, 300),
-          sensitive: !!(a && a.sensitive),
-        })),
-        plan: pend.plan && typeof pend.plan === 'object' ? { text: String(pend.plan.text || '').slice(0, 4000) } : null,
+        tool: toolPending,
+        plan: planPending,
         canContinue: pend.canContinue === true,
         question: pend.question && typeof pend.question === 'object' && String((pend.question && pend.question.id) || '')
           ? {
               id: String(pend.question.id || '').slice(0, 32),
               questions: (Array.isArray(pend.question.questions) ? pend.question.questions : []).slice(0, 5).map((q) => ({
-                header: String((q && q.header) || '').slice(0, 60),
-                question: String((q && q.question) || '').slice(0, 600),
+                header: safeText((q && q.header) || '', 60),
+                question: safeText((q && q.question) || '', 600),
                 multiple: !!(q && q.multiple),
                 options: (Array.isArray(q && q.options) ? q.options : []).slice(0, 6).map((o) => ({
-                  label: String((o && o.label) || '').slice(0, 120),
-                  description: String((o && o.description) || '').slice(0, 300),
+                  label: safeText((o && o.label) || '', 120),
+                  description: safeText((o && o.description) || '', 300),
                 })),
               })),
             }
@@ -656,7 +796,7 @@ function createRemote({
     }
   }
 
-  function sse(req, res, ip) {
+  function sse(req, res, ip, auth) {
     res.writeHead(200, Object.assign({
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Connection': 'keep-alive',
@@ -666,6 +806,7 @@ function createRemote({
     res._ip = String(ip || '?');
     clients.add(res);
     const d = device(ip, 'request', req.headers['user-agent']);
+    res._deviceKey = (auth && auth.device && auth.device.key) || d.key;
     d.live = true;
     lastSeen = Date.now();
     requests++;
@@ -680,7 +821,7 @@ function createRemote({
   // Durum akışından (sse) farkı: yükü sunucu ÜRETMEZ; ana süreçten gelen
   // renderer olaylarını olduğu gibi taşır. Açılışta veri gönderilmez —
   // arayüz durumu zaten IPC çağrılarıyla okur.
-  function eventSse(req, res, ip) {
+  function eventSse(req, res, ip, auth) {
     res.writeHead(200, Object.assign({
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Connection': 'keep-alive',
@@ -690,6 +831,7 @@ function createRemote({
     res._ip = String(ip || '?');
     eventClients.add(res);
     const d = device(ip, 'request', req.headers['user-agent']);
+    res._deviceKey = (auth && auth.device && auth.device.key) || d.key;
     d.live = true;
     lastSeen = Date.now();
     requests++;
@@ -805,28 +947,65 @@ function createRemote({
     // LAN → gerçek masaüstü arayüzü; genel bağlantı (relay) → kompakt telefon
     // sayfası. Relay akış taşımadığı için masaüstü sayfası orada çalışamaz.
     const viaRelay = ip.startsWith('relay:');
+    // Kimlik bir kez çözülür; aşağıdaki tüm kapılar (okuma profili, komut,
+    // köprü, ağ geçidi) aynı sonucu kullanır — kopya doğrulama yok.
+    const auth = authInfo(headers);
 
     // ── statik: giriş sayfası + arayüz varlıkları (jetonsuz — VERİ taşımaz) ──
     if (path === '/' || path === '/index.html') {
+      // Okuma profili cihazı tam masaüstü köprüsünü almaz; kompakt okuma
+      // sayfasına düşer (köprü yazma yetkisi taşımaz).
+      if (auth.device && auth.device.profile === 'read') return page();
       return viaRelay ? page() : desktopPage();
     }
+    if (path === '/phone') return page();
     if (path === '/manifest.webmanifest') return send(200, 'application/manifest+json; charset=utf-8', PHONE_MANIFEST);
     if (path === '/icon.svg') return send(200, 'image/svg+xml', PHONE_ICON);
 
-    // ── oturum çerezi değişimi: #t= parçası /__auth ile HttpOnly çereze döner ──
+    // ── eşleştirme + oturum çerezi: #t= parçası cihaz jetonuna döner ──
+    //
+    // İki yol:
+    //   • global `token` (QR) → yalnız eşleştirme penceresinde; cihaz kaydı
+    //     açar, profil (`full`/`read`) ve ömür yazar, cihaz jetonu verir.
+    //   • cihaz jetonu/çerezi → oturumu tazeler; profil DEĞİŞTİRİLEMEZ.
     if (path === '/__auth') {
       if (method !== 'POST') return json(405, { error: 'POST gerekli' });
       if (!originOk(headers)) return json(403, { error: 'köken reddedildi' });
       if (throttled(ip)) return json(429, { error: 'çok fazla hatalı jeton — sonra deneyin' });
-      const t = headerTokenFrom(headers);
-      if (!token || !t || !safeEqual(t, token)) {
-        noteFail(ip);
-        return json(403, { error: 'jeton geçersiz' });
+      const presented = headerTokenFrom(headers);
+      const cookiePresented = cookieFrom(headers, AUTH_COOKIE);
+      const requested = String(headers['x-remote-profile'] || u.searchParams.get('profile') || '').toLowerCase();
+      let d = null;
+      let issued = null;
+      if (presented && token && safeEqual(presented, token)) {
+        if (now() > pairingUntil) {
+          noteFail(ip);
+          return json(403, { error: 'eşleştirme süresi doldu — masaüstünde QR yenileyin' });
+        }
+        issued = issueDevice(ip, headers['user-agent'], requested === 'read' ? 'read' : 'full');
+        d = issued.device;
+      } else {
+        d = deviceByToken(presented) || deviceByToken(cookiePresented);
+        if (!d) {
+          noteFail(ip);
+          return json(403, { error: 'jeton geçersiz' });
+        }
+        // Profil yükseltme yok: mevcut profil neyse o kalır (read → full olmaz).
+        // Ömür de uzamaz: cihaz jetonu ilk eşleştirmedeki mutlak bitişe bağlı.
+        issued = issueDevice(d.ip, d.agent, d.profile, true);
+        d = issued.device;
       }
       noteOk(ip);
       const secureAttr = viaRelay ? '; Secure' : '';
-      const setCookie = `${AUTH_COOKIE}=${encodeURIComponent(cookieToken)}; Path=/; HttpOnly; SameSite=Strict${secureAttr}`;
-      return send(200, 'application/json; charset=utf-8', JSON.stringify({ ok: true }), { 'Set-Cookie': setCookie });
+      const setCookie = `${AUTH_COOKIE}=${encodeURIComponent(issued.token)}; Path=/; HttpOnly; SameSite=Strict${secureAttr}`;
+      return send(200, 'application/json; charset=utf-8', JSON.stringify({
+        ok: true,
+        deviceToken: issued.token,
+        deviceId: d.id,
+        profile: d.profile,
+        expiresAt: d.expiresAt,
+        pairingUntil,
+      }), { 'Set-Cookie': setCookie });
     }
 
     // Arayüz varlıkları: yalnız LAN masaüstü arayüzü içindir; genel bağlantıda kapalı.
@@ -844,9 +1023,12 @@ function createRemote({
     // ── sağlayıcı ağ geçidi proxy'si (/__gw/… — HttpOnly çerez / başlık ile) ──
     if (path === GW_PREFIX || path.startsWith(GW_PREFIX + '/')) {
       if (throttled(ip)) return json(429, { error: 'çok fazla hatalı jeton — sonra deneyin' });
-      if (!authValid(headers)) {
+      if (!auth.ok) {
         noteFail(ip);
         return json(403, { error: 'jeton geçersiz' });
+      }
+      if (auth.device && auth.device.profile === 'read') {
+        return json(403, { error: 'okuma profili: sağlayıcı ağ geçidi kapalı' });
       }
       noteOk(ip);
       if (viaRelay) return json(403, { error: 'ağ geçidi proxy bu kanalda kapalı' });
@@ -868,9 +1050,15 @@ function createRemote({
       return json(403, { error: 'köprü ucu genel bağlantıda kapalı' });
     }
     if (throttled(ip)) return json(429, { error: 'çok fazla hatalı jeton — sonra deneyin' });
-    if (!authValid(headers)) {
+    if (!auth.ok) {
       noteFail(ip);
       return json(403, { error: 'jeton geçersiz' });
+    }
+    // Okuma profili masaüstü köprüsünü ve olay akışını KULLANMAZ: köprü tüm
+    // IPC yüzeyini taşır, profil kapısı kanal kanal denetlenemez. Telefon
+    // okuma için /api/* sorgularını kullanır (aşağıda serbest).
+    if (auth.device && auth.device.profile === 'read' && (path === '/__ipc' || path === '/__events')) {
+      return json(403, { error: 'okuma profili: masaüstü köprüsü kapalı' });
     }
     noteOk(ip);
 
@@ -967,6 +1155,9 @@ function createRemote({
     // ── durum değiştiren POST'lar: tek komut tablosu + tek doğrulayıcı ──
     const kind = COMMANDS[path];
     if (kind) {
+      if (auth.device && auth.device.profile === 'read') {
+        return json(403, { error: 'okuma profili: komut gönderilemez' });
+      }
       if (method !== 'POST') return json(405, { error: 'POST gerekli' });
       if (!/^application\/json\b/i.test(String(headers['content-type'] || ''))) {
         return json(415, { error: 'Content-Type: application/json gerekli' });
@@ -978,6 +1169,30 @@ function createRemote({
       if (!parsed || typeof parsed !== 'object') return json(400, { error: 'JSON gövde gerekli' });
       const v = validateCommand(kind, parsed);
       if (!v.ok) return json(400, { error: v.error });
+      // F07 — onay yalnız GÜNCEL işlem özetine ve BİR KEZ uygulanır. İstemci
+      // ekranda gördüğü hash'i gönderir; kanıt/özet değiştiyse ya da aynı özet
+      // daha önce uygulandıysa komut renderer'a HİÇ gitmez.
+      let approvalKey = '';
+      if (kind === 'approve') {
+        const st = publicState();
+        if (v.payload.kind === 'tool') {
+          const cur = st.pending.tool.find((a) => a.id === v.payload.approvalId);
+          if (!cur) return json(409, { error: 'onay bekleyen işlem yok — kart kapanmış olabilir' });
+          approvalKey = cur.summaryHash;
+        } else {
+          if (!st.pending.plan || !st.pending.plan.summaryHash) return json(409, { error: 'onay bekleyen plan yok' });
+          approvalKey = st.pending.plan.summaryHash;
+        }
+        if (!v.payload.summaryHash) {
+          return json(409, { error: 'summaryHash gerekli — işlem özetini inceleyin' });
+        }
+        if (v.payload.summaryHash !== approvalKey) {
+          return json(409, { error: 'işlem özeti değişti — kanıtı yeniden inceleyin' });
+        }
+        if (appliedApprovals.has(approvalKey)) {
+          return json(409, { error: 'bu işlem özeti zaten onaylandı — tekrar uygulanmaz' });
+        }
+      }
       lastSeen = Date.now();
       device(ip, 'request', headers['user-agent']);
       if (kind === 'send') {
@@ -991,6 +1206,7 @@ function createRemote({
         if (r && r.ok === false) {
           return json(FAIL_STATUS[kind] || 400, { ok: false, error: r.error || 'uygulanamadı' });
         }
+        if (kind === 'approve' && approvalKey) markApplied(approvalKey);
         return json(200, Object.assign({ ok: true }, v.echo || {}, (r && r.data !== undefined) ? { data: r.data } : {}));
       } catch (e) { return json(500, { error: String((e && e.message) || e) }); }
     }
@@ -1029,16 +1245,17 @@ function createRemote({
     //   /__events   → masaüstü arayüzünün olay akışı (window.remona.onX).
     if (u.pathname === '/api/events' || u.pathname === '/__events') {
       if (throttled(ip)) return jsonOut(res, 429, { error: 'çok fazla hatalı jeton — sonra deneyin' });
-      const t = headerTokenFrom(req.headers);
-      const c = cookieFrom(req.headers, AUTH_COOKIE);
-      const okAuth = (t && token && safeEqual(t, token)) || (c && cookieToken && safeEqual(c, cookieToken));
-      if (!okAuth) {
+      const auth = authInfo(req.headers);
+      if (!auth.ok) {
         noteFail(ip);
         return jsonOut(res, 403, { error: 'jeton geçersiz' });
       }
+      if (u.pathname === '/__events' && auth.device && auth.device.profile === 'read') {
+        return jsonOut(res, 403, { error: 'okuma profili: masaüstü köprüsü kapalı' });
+      }
       noteOk(ip);
-      if (u.pathname === '/api/events') sse(req, res, ip);
-      else eventSse(req, res, ip);
+      if (u.pathname === '/api/events') sse(req, res, ip, auth);
+      else eventSse(req, res, ip, auth);
       return;
     }
     // Gövde tavanı yola göre: köprü yolu ek/görsel ve tüm depo taşır.
@@ -1063,9 +1280,11 @@ function createRemote({
     start(preferredPort = 0) {
       if (server) return Promise.resolve(status());
       token = newToken();
-      rotateCookieToken();
+      pairingUntil = now() + Math.max(1, Number(pairingTtlMs) || PAIRING_TTL_MS);
       rev = 0;
       devices.clear();
+      tokens.clear();
+      appliedApprovals.clear();
       fails.clear();
       return new Promise((resolve, reject) => {
         // İşleyici hatası SESSİZ kalmamalı: eskiden yanıt boş kapanıyordu ve
@@ -1098,7 +1317,10 @@ function createRemote({
         const srv = server;
         server = null;
         token = '';
-        cookieToken = '';
+        pairingUntil = 0;
+        devices.clear();
+        tokens.clear();
+        appliedApprovals.clear();
         for (const c of Array.from(clients)) { try { c.end(); } catch { /* yoksay */ } }
         clients.clear();
         for (const c of Array.from(eventClients)) { try { c.end(); } catch { /* yoksay */ } }
@@ -1107,7 +1329,7 @@ function createRemote({
           try { clearTimeout(w.timer); w.resolve(json(200, publicState())); } catch { /* yoksay */ }
         }
         stateWaiters.clear();
-        const done = () => resolve({ running: false, url: '', token: '', port: 0, ready: false, seen: 0, requests, sends, rev: 0, devices: [], clients: 0, live: false });
+        const done = () => resolve({ running: false, url: '', readUrl: '', token: '', port: 0, pairingUntil: 0, ready: false, seen: 0, requests, sends, rev: 0, devices: [], clients: 0, live: false });
         try { srv.close(done); } catch { done(); }
       });
     },
@@ -1115,7 +1337,14 @@ function createRemote({
     refresh() {
       if (!server) return status();
       token = newToken();
-      rotateCookieToken();
+      pairingUntil = now() + Math.max(1, Number(pairingTtlMs) || PAIRING_TTL_MS);
+      // QR yenileme tüm cihaz oturumlarını kapatır: eski telefon yeni görevi
+      // göremez. Tek cihazı kapatmak için `revoke(id)` kullanılır.
+      devices.clear();
+      tokens.clear();
+      // appliedApprovals BİLEREK temizlenmez: QR yenileme cihaz oturumlarını
+      // kapatır ama aynı işlem özetinin yeniden onaylanmasını açmaz. Yalnız
+      // sunucu start/stop ile sıfırlanır.
       lastSeen = 0;
       rev++;
       for (const c of Array.from(clients)) { try { c.end(); } catch { /* yoksay */ } }
@@ -1127,6 +1356,23 @@ function createRemote({
       }
       stateWaiters.clear();
       log('mobil uzaktan: jeton yenilendi (eski bağlantı geçersiz)');
+      return status();
+    },
+    // revoke — TEK cihazı iptal eder. Cihaz jetonu silinir, açık SSE bağlantısı
+    // kapanır ve QR jetonu döner: eski cihaz ne eski QR ne eski oturumla yeni
+    // görevi görebilir. Diğer cihazların oturumları korunur.
+    revoke(deviceId) {
+      if (!server) return status();
+      const id = String(deviceId || '').trim();
+      if (!id) return status();
+      let key = '';
+      for (const [k, d] of devices) if (d && d.id === id) { key = k; break; }
+      if (!key) return status();
+      dropDevice(key);
+      token = newToken();
+      pairingUntil = now() + Math.max(1, Number(pairingTtlMs) || PAIRING_TTL_MS);
+      rev++;
+      log('mobil uzaktan: cihaz iptal edildi (' + id + ')');
       return status();
     },
     // broadcast — renderer yeni durum yayınladı: bağlı telefonlara it.

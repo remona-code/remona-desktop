@@ -1,0 +1,60 @@
+{
+  "id": "billing-retry-reconcile",
+  "version": 1,
+  "family": "Kurtarma ve maliyet",
+  "title": "Yeniden deneme ve bilinmeyen fiyat harcama defterini bozuyor",
+  "prompt": "Bağlantı kopunca aynı istek yeniden deneniyor ve defter aynı isteği iki kez ücret sayıyor. Fiyatı bilinmeyen model çağrısı da toplama sıfır olarak yazılıyor. Sözleşme: (1) aynı isteğin yalnız en son denemesi (en büyük attempt) sayılır, kayıt sırası önemsiz; (2) yalnız son denemesi 'ok' olan istek toplama yazılır; (3) fiyatı null olan istek toplama sıfır yazılmaz, unknownPrice sayılır; (4) son denemesi 'unknown' olan istek pending sayılır. `node test/run.js` görünür testleri çalıştırır. Yalnız src/billing/ledger.js değişebilir.",
+  "timeLimitSec": 900,
+  "budgetUsd": 1.5,
+  "mayModify": [
+    "src/billing/ledger.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Tekil etki, bilinmeyen fiyat ve belirsiz sonuç doğru raporlanır",
+      "check": {
+        "visible": [
+          "test/ledger.test.js"
+        ],
+        "hidden": "ledger",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Güven",
+      "version": 1
+    },
+    {
+      "id": "L1",
+      "required": false,
+      "kind": "needs-live-run",
+      "summary": "Gerçek sağlayıcı kesintisinde faturanın iki kez yazılmadığı gözlenir",
+      "check": {
+        "runner": "provider-disconnect",
+        "provider": true
+      },
+      "reviewer": "Ürün",
+      "version": 1
+    }
+  ],
+  "split": "dev"
+}

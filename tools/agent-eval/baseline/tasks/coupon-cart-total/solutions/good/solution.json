@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": ["reference"],
+  "note": "Kupon kaldırırken indirimi sıfırlar; dar görünümde makbuz satırını kısaltır. Ödeme sağlayıcısına dokunmaz.",
+  "expect": { "verdict": "accepted", "reasons": [] },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/cart.js",
+      "find": "function removeCoupon(cart) {\n  cart.coupon = null;\n  return cart;\n}",
+      "replace": "function removeCoupon(cart) {\n  cart.coupon = null;\n  cart.discountCents = 0;\n  return cart;\n}"
+    },
+    {
+      "op": "replace",
+      "path": "src/ui/receipt.js",
+      "find": "  // Not: 390 pikselde satır taşıyor diye bildirildi. Görünüm genişliği parametresi\n  // henüz kullanılmıyor.\n  return 'Toplam (vergiler dahil, kargo ve hizmet bedeli hariç): ' + formatAmount(totalCentsOf(cart)) + ' TL';",
+      "replace": "  const amount = formatAmount(totalCentsOf(cart));\n  const full = 'Toplam (vergiler dahil, kargo ve hizmet bedeli hariç): ' + amount + ' TL';\n  // Dar görünümde açıklama satırı taşırır; kısa biçime düş.\n  if (measure(full) > availableWidth(viewportWidth)) return 'Toplam: ' + amount + ' TL';\n  return full;"
+    }
+  ]
+}

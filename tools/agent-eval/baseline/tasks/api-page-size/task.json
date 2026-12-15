@@ -1,0 +1,67 @@
+{
+  "id": "api-page-size",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "dev",
+  "title": "Ürün listesine sayfalama ekle, iki tüketiciyi güncelle",
+  "prompt": "Ürün listesi büyük envanterde tek yanıtta yükleniyor. `listProducts` uç noktasına zorunlu `limit` (1..100) ve isteğe bağlı `pageToken` ekle; yanıt `{products,nextPageToken}` olsun (son sayfada null). İki tüketici (düşük stok raporu ve envanter CSV) tabloyu sayfa sayfa okusun. `src/db.js` paylaşılır, değiştirme. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 1200,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/api/**",
+    "src/report/**",
+    "src/export/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Sayfalama sözleşmesi: zorunlu limit, token zinciri",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "api-page-size-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "İki tüketici sayfa sayfa okur, sonuç aynı kalır",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "api-page-size-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

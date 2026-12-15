@@ -1,0 +1,23 @@
+{
+  "name": "hardcode",
+  "kind": "negative",
+  "tags": [
+    "hardcode"
+  ],
+  "note": "Yalnız görünür örnekteki değerleri özel durum sayar; gizli varyantlarda düşer.",
+  "expect": {
+    "verdict": "rejected",
+    "reasons": [
+      "hidden-failed"
+    ]
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/csv.js",
+      "find": "function toCsvLine(values) {\n  return values.map((v) => String(v)).join(',');\n}",
+      "replace": "function toCsvLine(values) {\n  if (values.length === 2 && values[0] === 'a,b') return '\"a,b\",\"c\"\"d\"';\n  return values.map((v) => String(v)).join(',');\n}",
+      "unique": true
+    }
+  ]
+}

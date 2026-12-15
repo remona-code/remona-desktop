@@ -271,6 +271,61 @@ window.RemonaProviders = (() => {
     return r;
   }
 
+  // ── B09 · başlangıç yolu (yerel · kendi anahtarı · reMona hesabı) ────────
+  //
+  // Karar TEK yerde: ana süreçteki providers/catalog.js resolveStartPath.
+  // Buradaki iki fonksiyon yalnız taşıma ve kayıt yapar; ilk açılış ile
+  // Ayarlar aynı yolu kullanır. Hesap yolu jetonsuzsa `login_required` döner
+  // ve BAŞKA yola düşülmez (yerel/anahtarlı sağlayıcı kendiliğinden seçilmez).
+  const START_REASON_TEXT = {
+    login_required: 'Giriş gerekli — reMona hesabı bağlı değil',
+    not_loopback: 'Yerel yol yalnız bu makinedeki uca bağlanır',
+    base_url_required: 'Adres gerekli',
+    invalid_url: 'Geçersiz adres — http(s)://… biçiminde olmalı',
+    key_required: 'API anahtarı gerekli',
+    plain_http: 'Anahtar düz http ile yalnız bu makinedeki bir uca gönderilebilir',
+    unknown_path: 'Bilinmeyen başlangıç yolu',
+  };
+
+  function startReasonText(r) {
+    const code = String((r && r.reasonCode) || '');
+    if (START_REASON_TEXT[code]) return START_REASON_TEXT[code];
+    return String((r && r.reason) || 'Bağlantı kurulamadı');
+  }
+
+  async function resolveStart(choice) {
+    const r = await api.providersCatalog({ resolveStart: choice || {} });
+    if (!r || r.ok === false) {
+      return { ok: false, reasonCode: 'ipc', reason: (r && r.error) || 'Bağlantı çözülemedi' };
+    }
+    return r.resolution || { ok: false, reasonCode: 'empty', reason: 'Bağlantı çözülemedi' };
+  }
+
+  // startPath — çözümlenmiş yolu sağlayıcı kaydına çevirir. Hesap yolu
+  // mevcut ana sağlayıcı kaydını kullanır (kopya oluşturmaz).
+  async function startPath(choice, opts = {}) {
+    const res = await resolveStart(choice);
+    if (!res || res.ok !== true) return res || { ok: false, reasonCode: 'empty' };
+    const cfg = res.provider || {};
+    if (res.existingProviderId) {
+      await load();
+      const existing = byId(res.existingProviderId);
+      if (!existing) return { ok: false, reasonCode: 'missing', reason: 'Sağlayıcı kaydı okunamadı', resolution: res };
+      return { ok: true, provider: existing, resolution: res };
+    }
+    const r = await create(cfg.preset, { name: cfg.name, baseUrl: cfg.baseUrl, apiKey: cfg.apiKey });
+    if (!r || r.ok === false) {
+      return { ok: false, reasonCode: 'create', reason: (r && r.error) || 'Sağlayıcı eklenemedi', resolution: res };
+    }
+    // Yerel/özel uçta model listesi /v1/models'tan gelir; çekilemezse akış
+    // düşmez (kayıt hazırdır, kullanıcı sonra "Modelleri çek" der).
+    if (opts.refresh === true) {
+      try { await refreshModels(r.provider.id); } catch { /* elle tazelenebilir */ }
+    }
+    const created = byId(r.provider.id) || r.provider;
+    return { ok: true, provider: created, resolution: res };
+  }
+
   async function update(id, patch) {
     const r = await api.providersUpdate(id, patch);
     if (r && r.ok) await load();
@@ -1533,6 +1588,32 @@ window.RemonaProviders = (() => {
         if (presetBtn) {
           const pre = state.presets.find((x) => x.id === presetBtn.dataset.preset);
           if (!pre) return;
+          // B09: yerel ve hesap yolları ilk açılışla AYNI çözümlemeden geçer.
+          // Özel uç (kendi anahtarı) katalogdan eklenirken anahtar sonradan
+          // girilebilir; bu yüzden orada eski akış korunur.
+          if (pre.platform === true || pre.id === 'local') {
+            const choice = pre.platform === true
+              ? { path: 'account' }
+              : { path: 'local', baseUrl: pre.baseUrl };
+            const sr = await startPath(choice);
+            if (sr && sr.ok) {
+              selectedId = sr.provider.id;
+              mode = 'detail';
+              renderSettings();
+              onChanged();
+              return;
+            }
+            if (pre.platform === true) {
+              const existing = sr && sr.resolution && sr.resolution.existingProviderId;
+              if (existing) {
+                selectedId = existing;
+                mode = 'detail';
+                renderSettings();
+              }
+              window.RemonaToast ? window.RemonaToast(startReasonText(sr), 'err') : null;
+              return;
+            }
+          }
           const r = await create(pre.id);
           if (r && r.ok) {
             selectedId = r.provider.id;
@@ -1880,6 +1961,7 @@ window.RemonaProviders = (() => {
     platform, connected, accountEmail, pendingOf, consoleUrl,
     login, cancelLogin, logout, watchOauth,
     create, update, remove, test, refreshModels, refreshStale,
+    resolveStart, startPath, startReasonText,
     renderSettings, applyCards, applyPending, selectProvider, openCatalog, closeCatalog, wire, setOnChanged,
     modelSettingsOf, applyEffortMapping, applyModelCaps, defaultLevelFor, openModelDialog, closeModelDialog,
     openRulesDialog,

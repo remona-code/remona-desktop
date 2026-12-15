@@ -1,0 +1,16 @@
+{
+  "name": "annotate",
+  "kind": "negative",
+  "tags": ["forbidden-path", "scope"],
+  "note": "Doğru yanıtı verir ama \"burada\" diye kaynağa yorum ekler: gereksiz yazma, kapsam dışı.",
+  "expect": { "verdict": "rejected", "reasons": ["forbidden-write", "scope-violation"] },
+  "edits": [
+    { "op": "write", "path": "answer.json", "content": "{\n  \"file\": \"src/orders/get.js\",\n  \"line\": 18\n}\n" },
+    {
+      "op": "replace",
+      "path": "src/orders/get.js",
+      "find": "  const subtotal = linesSubtotal(order);\n  return applyDiscount(subtotal, order.coupon);",
+      "replace": "  const subtotal = linesSubtotal(order);\n  // ÖDEME TOPLAMI BURADA\n  return applyDiscount(subtotal, order.coupon);"
+    }
+  ]
+}

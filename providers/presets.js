@@ -18,7 +18,8 @@
 // ORTAK — her moda giren okuma araçları.
 const READ_CORE = ['read_file', 'glob', 'grep', 'list_dir'];
 // TEŞHİS — tanılama her modda okunur (salt okuma, süreç başlatır ama yazmaz).
-const DIAG = ['diagnostics'];
+// E09: `lsp` de salt okuma; dil sunucusu kurulu değilse açık hata döndürür.
+const DIAG = ['diagnostics', 'lsp', 'debug'];
 // KOD TABANI — depo haritası + yerel anlamsal arama (B16/B22). Salt okuma;
 // her modda sunulur: model depoyu tanımadan plan yapmak körlemesine olur.
 const CODEBASE = ['codebase'];

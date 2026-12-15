@@ -1,0 +1,14 @@
+{
+  "mode": "findings",
+  "match": [
+    {
+      "path": "src/window.js",
+      "line": 4,
+      "tolerance": 1
+    }
+  ],
+  "fields": [
+    "severity",
+    "title"
+  ]
+}

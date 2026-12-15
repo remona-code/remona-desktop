@@ -17,6 +17,8 @@
 //      sorgu verilmezse 501 (sessiz boş liste değil)
 //   6) canlı akış (SSE): ilk durum + broadcast itmesi + cihaz "live" işareti
 //   7) jeton yenileme: eski jeton geçersiz, SSE düşer, "Hazır" sıfırlanır
+//   7b) F06 cihaz yetkileri: süreli eşleştirme/cihaz jetonu, okuma profili
+//       (komut/köprü/ağ geçidi ret), tek cihaz iptali, eski cihaz 403
 //   8) güvenlik: Content-Type + Origin kapıları, CSP/nosniff/no-referrer
 //   9) telefon sayfası: tek dosya, dış kaynak yok, jetonu taşır ve saklar;
 //      betik derlenir + sahte DOM'da koşar (liste · arama · sohbet · onaylar ·
@@ -225,12 +227,17 @@ ok((await post('/api/config', {})).status === 400, 'config: boş gövde → 400'
 const cfgOk = await post('/api/config', { model: 'glm/glm-4.6', perm: 'build', plan: true });
 ok(cfgOk.status === 200 && calls[calls.length - 1].payload.perm === 'build' && calls[calls.length - 1].payload.plan === true,
   'config: model/izin/plan taşınır');
-ok((await post('/api/approve', { kind: 'tool', id: 'ap1', allow: true, always: false })).status === 200 &&
+const preApprove = await (await fetch(base + '/api/state', { headers: authHdr })).json();
+const preToolHash = preApprove.pending.tool[0].summaryHash;
+const prePlanHash = preApprove.pending.plan.summaryHash;
+ok((await post('/api/approve', { kind: 'tool', id: 'ap1', allow: true, always: false })).status === 409,
+  'approve: summaryHash yoksa 409 (özet bağlaması zorunlu)');
+ok((await post('/api/approve', { kind: 'tool', id: 'ap1', allow: true, always: false, summaryHash: preToolHash })).status === 200 &&
   calls[calls.length - 1].payload.approvalId === 'ap1' && calls[calls.length - 1].payload.allow === true,
   'approve(tool): karar taşınır (onay kimliği approvalId alanında)');
-ok((await post('/api/approve', { kind: 'plan', exec: 'build' })).status === 200 &&
+ok((await post('/api/approve', { kind: 'plan', exec: 'build', summaryHash: prePlanHash })).status === 200 &&
   calls[calls.length - 1].payload.kind === 'plan' && calls[calls.length - 1].payload.exec === 'build', 'approve(plan): karar taşınır');
-ok((await post('/api/approve', { kind: 'plan', exec: 'zzz' })).status === 400, 'approve(plan): geçersiz karar → 400');
+ok((await post('/api/approve', { kind: 'plan', exec: 'zzz', summaryHash: prePlanHash })).status === 400, 'approve(plan): geçersiz karar → 400');
 ok((await post('/api/approve', { kind: 'tool' })).status === 400, 'approve(tool): kimliksiz → 400');
 // Soru yanıtı (question aracı, telefondan): yinelemeli yanıt dizisi ya da
 // açık kapatma. Boş yanıt sessizce yutulmaz — dürüst 400 döner.
@@ -323,6 +330,161 @@ ok(!!d0.ip && Number(d0.requests) >= 1 && Number(d0.sends) >= 1, 'cihaz sayaçla
 ok(typeof d0.agent === 'string' && d0.firstSeen > 0 && d0.lastSeen >= d0.firstSeen, 'cihaz ilk/son görülme damgası taşır');
 ok(remote.status().lastSendText === 'x', 'son mesaj özeti panelde görünür (en yeni gönderim)');
 
+console.log('— F06 cihaz yetkileri —');
+// Süreli eşleştirme, cihaz jetonu, okuma profili ve tek cihaz iptali.
+// Ayrı sunucu: ana akışın jeton/çerez beklentilerini bozmadan sınanır.
+const f06 = createRemote({
+  log: () => {}, stateProvider: () => state, onCommand: () => ({ ok: true }),
+  pairingTtlMs: 5000, deviceTtlMs: 5000,
+});
+const fst = await f06.start(0);
+const fb = 'http://127.0.0.1:' + fst.port;
+const fauth = async (profile, ua) => fetch(fb + '/__auth', {
+  method: 'POST',
+  headers: Object.assign({ 'X-Remote-Token': fst.token, 'User-Agent': ua }, profile ? { 'X-Remote-Profile': profile } : {}),
+});
+let f06Res = await fauth('', 'full-ua');
+let f06Json = await f06Res.json();
+const fullTok = f06Json.deviceToken;
+f06Res = await fauth('read', 'read-ua');
+f06Json = await f06Res.json();
+const readTok = f06Json.deviceToken;
+const readId = f06Json.deviceId;
+ok(f06Res.status === 200 && f06Json.profile === 'read' && !!readTok && !!readId, 'okuma profili cihaz jetonu + kimliği alır');
+ok((await fetch(fb + '/api/state', { headers: { 'X-Remote-Token': readTok } })).status === 200, 'okuma profili durumu okur');
+const readSend = await fetch(fb + '/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Remote-Token': readTok }, body: '{"text":"x"}' });
+ok(readSend.status === 403, 'okuma profili komut gönderemez');
+const readIpc = await fetch(fb + '/__ipc', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Remote-Token': readTok }, body: '{"channel":"storeLoad","args":[]}' });
+ok(readIpc.status === 403, 'okuma profili masaüstü köprüsünü kullanamaz');
+ok((await fetch(fb + '/__gw/v1/models', { headers: { 'X-Remote-Token': readTok } })).status === 403, 'okuma profili sağlayıcı ağ geçidini kullanamaz');
+ok((await fetch(fb + '/__events', { headers: { 'X-Remote-Token': readTok } })).status === 403, 'okuma profili olay akışını kullanamaz');
+const rdPage = await f06.dispatch({ method: 'GET', path: '/', headers: { cookie: 'remona_remote=' + encodeURIComponent(readTok) }, ip: '127.0.0.1' });
+ok(rdPage.status === 200 && rdPage.body.includes('api/state') && !rdPage.body.includes('/__bridge.js'), 'okuma profili LAN sayfası kompakt görünüm alır');
+const phonePage = await f06.dispatch({ method: 'GET', path: '/phone', headers: {}, ip: '127.0.0.1' });
+ok(phonePage.status === 200 && phonePage.body.includes('api/state') && !phonePage.body.includes('/__bridge.js'), '/phone kompakt okuma sayfası verir');
+const readAbort = new AbortController();
+const readSse = await fetch(fb + '/api/events', { headers: { 'X-Remote-Token': readTok }, signal: readAbort.signal });
+const readReader = readSse.body.getReader();
+const readFirst = await readReader.read();
+ok(readSse.status === 200 && !readFirst.done && readFirst.value && readFirst.value.length > 0, 'okuma profili canlı akışı açar (veri gelir)');
+ok((await fetch(fb + '/api/state', { headers: { 'X-Remote-Token': fullTok } })).status === 200, 'tam profil cihazı çalışır');
+f06.revoke(readId);
+let readSseClosed = false;
+try {
+  const rr = await Promise.race([readReader.read(), sleep(600).then(() => ({ done: false }))]);
+  readSseClosed = !!(rr && rr.done);
+} catch { readSseClosed = true; }
+ok(readSseClosed, 'iptal edilen cihazın canlı akışı kapanır');
+try { readAbort.abort(); } catch { /* yoksay */ }
+ok((await fetch(fb + '/api/state', { headers: { 'X-Remote-Token': readTok } })).status === 403, 'iptal edilen cihaz 403 alır');
+ok((await fetch(fb + '/api/state', { headers: { 'X-Remote-Token': fullTok } })).status === 200, 'iptal diğer cihazı etkilemez');
+ok((await fauth('', 'read-ua')).status === 403, 'iptal sonrası eski QR jetonu geçersiz');
+await f06.stop();
+
+// Eşleştirme penceresi: QR jetonu süresi dolunca yeni cihaz eşleşemez.
+// Sahte saat: beklemesiz ve deterministik (gerçek süre testi değil).
+let pairClock = 1000;
+const pairExp = createRemote({ log: () => {}, stateProvider: () => ({}), onCommand: () => ({ ok: true }), pairingTtlMs: 100, now: () => pairClock });
+const pe = await pairExp.start(0);
+const peb = 'http://127.0.0.1:' + pe.port;
+pairClock += 101;
+ok((await fetch(peb + '/__auth', { method: 'POST', headers: { 'X-Remote-Token': pe.token } })).status === 403, 'eşleştirme süresi dolunca /__auth 403');
+ok((await fetch(peb + '/api/state', { headers: { 'X-Remote-Token': pe.token } })).status === 403, 'eşleştirme süresi dolunca QR jetonu APIye yetmez');
+await pairExp.stop();
+
+// Cihaz ömrü: mutlak bitiş; yeniden yetkilendirme ömrü UZATMAZ.
+let devClock = 1000;
+const devExp = createRemote({ log: () => {}, stateProvider: () => ({}), onCommand: () => ({ ok: true }), deviceTtlMs: 100, now: () => devClock });
+const de = await devExp.start(0);
+const deb = 'http://127.0.0.1:' + de.port;
+const deAuth = await fetch(deb + '/__auth', { method: 'POST', headers: { 'X-Remote-Token': de.token, 'User-Agent': 'ttl-ua' } });
+const deJson = await deAuth.json();
+devClock += 50;
+const deRe = await fetch(deb + '/__auth', { method: 'POST', headers: { 'X-Remote-Token': deJson.deviceToken, 'User-Agent': 'ttl-ua' } });
+const deReJson = await deRe.json();
+ok(deRe.status === 200 && deReJson.deviceToken && deReJson.deviceToken !== deJson.deviceToken, 'cihaz jetonu yeniden yetkilendirilir (yeni jeton)');
+devClock += 51;
+ok((await fetch(deb + '/api/state', { headers: { 'X-Remote-Token': deReJson.deviceToken } })).status === 403, 'cihaz ömrü dolunca jeton 403 (ömür uzamaz)');
+await devExp.stop();
+
+console.log('— F07 onay özeti —');
+// Kanıt (fark/test/bütçe) telefondaki durum yükünde; onay yalnız güncel
+// özet hash'ine ve bir kez uygulanır. Ayrı sunucu: ana akışı etkilemez.
+const f07State = {
+  chatId: 'c1', title: 'Kanıt', mode: 'agent', running: false,
+  evidence: {
+    diff: { files: 2, add: 12, del: 3 },
+    test: { runner: 'node', testsRun: 3, passed: 2, failed: 1, skipped: 0, evidence: 'fail', reason: 'test_failed' },
+    budget: { usd: 0.12, tokens: 1200, limitUsd: 0.5, priced: true },
+  },
+  pending: { tool: [{ id: 'ap1', tool: 'bash', detail: 'npm test', sensitive: false }], plan: { text: '# Plan' }, canContinue: false },
+  messages: [{ role: 'assistant', text: '', approvals: [{ id: 'ap1', tool: 'bash', detail: 'npm test', status: 'pending', sensitive: false }] }],
+  chats: [], models: [], projects: [], config: {}, roots: {},
+};
+const f07Calls = [];
+const f07 = createRemote({
+  log: () => {}, stateProvider: () => f07State,
+  onCommand: (kind, payload) => { f07Calls.push({ kind, payload }); return { ok: true }; },
+});
+const fs07 = await f07.start(0);
+const b07 = 'http://127.0.0.1:' + fs07.port;
+const h07 = { 'X-Remote-Token': fs07.token };
+const st07 = await (await fetch(b07 + '/api/state', { headers: h07 })).json();
+ok(st07.evidence && st07.evidence.diff.add === 12 && st07.evidence.test.failed === 1 && st07.evidence.budget.limitUsd === 0.5,
+  'kanıt özeti (fark/test/bütçe) durum yükünde');
+const toolHash = st07.pending.tool[0].summaryHash;
+const planHash = st07.pending.plan.summaryHash;
+ok(/^ap1-[0-9a-f]{16}$/.test(toolHash) && /^pl1-[0-9a-f]{16}$/.test(planHash), 'onay özet hashleri üretilir');
+ok(st07.messages[0].approvals[0].summaryHash === toolHash, 'mesaj onay kartı aynı özet hashini taşır');
+const post07 = (p, b) => fetch(b07 + p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Remote-Token': fs07.token }, body: JSON.stringify(b) });
+let r07 = await post07('/api/approve', { kind: 'tool', id: 'ap1', allow: true, summaryHash: 'ap1-yanlis' });
+ok(r07.status === 409 && f07Calls.length === 0, 'yanlış özet hashli onay reddedilir (renderer çağrılmaz)');
+r07 = await post07('/api/approve', { kind: 'tool', id: 'ap1', allow: true, summaryHash: toolHash });
+ok(r07.status === 200 && f07Calls.length === 1, 'doğru hashli onay bir kez uygulanır');
+r07 = await post07('/api/approve', { kind: 'tool', id: 'ap1', allow: true, summaryHash: toolHash });
+ok(r07.status === 409 && f07Calls.length === 1, 'aynı işlem özeti ikinci kez uygulanmaz');
+f07State.evidence.diff.add = 13;
+r07 = await post07('/api/approve', { kind: 'plan', exec: 'build', summaryHash: planHash });
+ok(r07.status === 409 && f07Calls.length === 1, 'kanıt değişince eski plan özeti reddedilir');
+const st07b = await (await fetch(b07 + '/api/state', { headers: h07 })).json();
+const planHash2 = st07b.pending.plan.summaryHash;
+ok(planHash2 !== planHash, 'kanıt değişince özet hash değişir');
+r07 = await post07('/api/approve', { kind: 'plan', exec: 'build', summaryHash: planHash2 });
+ok(r07.status === 200 && f07Calls.length === 2 && f07Calls[1].payload.kind === 'plan', 'güncel plan özeti uygulanır');
+r07 = await post07('/api/approve', { kind: 'plan', exec: 'build', summaryHash: planHash2 });
+ok(r07.status === 409 && f07Calls.length === 2, 'plan özeti de ikinci kez uygulanmaz');
+await f07.stop();
+
+console.log('— F07 sır redaksiyonu —');
+// Telefona giden serbest metin redakte edilir; testte yalnız sahte sırlar var.
+const secState = {
+  chatId: 'c1', title: 'sk-proj-ABCDEFGHIJKLMNOP', activity: 'Authorization: Bearer abcdef',
+  config: {}, roots: {}, models: [], projects: [],
+  messages: [{
+    role: 'assistant', text: 'anahtar sk-proj-ABCDEFGHIJKLMNOP',
+    reasoning: { chars: 20, text: 'password: hunter2' },
+    tools: [{ name: 'bash', label: 'Terminal', status: 'ok', arg: 'curl -H "Authorization: Bearer abcdef"', out: 'api_key: sk-proj-ABCDEFGHIJKLMNOP' }],
+    approvals: [{ id: 'ap1', tool: 'bash', detail: 'token: hunter2', status: 'pending', sensitive: false }],
+    plan: { text: 'secret: hunter2' },
+  }],
+  chats: [{ id: 'c1', title: 'sk-proj-ABCDEFGHIJKLMNOP', preview: 'password: hunter2' }],
+  pending: {
+    tool: [{ id: 'ap1', tool: 'bash', detail: 'api_key: sk-proj-ABCDEFGHIJKLMNOP', sensitive: false }],
+    plan: { text: 'password: hunter2' }, canContinue: false,
+  },
+  queueItems: ['Authorization: Bearer abcdef'],
+};
+const sec = createRemote({ log: () => {}, stateProvider: () => secState, onCommand: () => ({ ok: true }) });
+const secStart = await sec.start(0);
+const secBase = 'http://127.0.0.1:' + secStart.port;
+const secJson = await (await fetch(secBase + '/api/state', { headers: { 'X-Remote-Token': secStart.token } })).json();
+const secRaw = JSON.stringify(secJson);
+ok(!secRaw.includes('ABCDEFGHIJKLMNOP') && !secRaw.includes('hunter2') && !secRaw.includes('Bearer abcdef'),
+  'telefon durumunda ham sır yok');
+ok(secRaw.includes('[MASKED]'), 'telefon durumunda sırlar [MASKED] ile kapatılır');
+ok(/^ap1-[0-9a-f]{16}$/.test(secJson.pending.tool[0].summaryHash), 'redaksiyondan sonra onay özet hash\'i korunur');
+await sec.stop();
+
 console.log('— jeton yenileme —');
 const refreshed = remote.refresh();
 ok(refreshed.token !== tok && refreshed.ready === false, 'jeton döner ve "Hazır" sıfırlanır');
@@ -330,6 +492,14 @@ ok(remote.status().clients === 0, 'yenileme canlı SSE bağlantılarını düş�
 ok((await fetch(base + '/api/state', { headers: { 'X-Remote-Token': tok } })).status === 403, 'eski jeton geçersiz → 403');
 ok((await fetch(base + '/api/state', { headers: { Cookie: cookieHdr } })).status === 403, 'yenilemeden sonra eski oturum çerezi de geçersiz → 403');
 ok((await fetch(base + '/api/state', { headers: { 'X-Remote-Token': refreshed.token } })).status === 200, 'yeni jeton çalışır → 200');
+const replayRes = await fetch(base + '/api/approve', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-Remote-Token': refreshed.token },
+  body: JSON.stringify({ kind: 'tool', id: 'ap1', allow: true, summaryHash: preToolHash }),
+});
+const replayJson = await replayRes.json().catch(() => ({}));
+ok(replayRes.status === 409 && /zaten onaylandı/.test(String(replayJson.error || '')),
+  'QR yenileme sonrası aynı işlem özeti tekrar onaylanmaz');
 
 console.log('— giriş sayfası —');
 // Telefon sayfası artık RELAY kanalının görünümüdür (LAN gerçek masaüstü
@@ -839,6 +1009,44 @@ const phoneState = JSON.parse(JSON.stringify({
   ok(/bağlantı yok/i.test(page2.el('banner').textContent), 'ağ yokken banner ağı işaret eder');
 }
 
+// 12b) F07 — telefondan kanıt inceleme: küçük ekranda fark/test/bütçe ve
+// onayın aynı işlem özetine bağlanması.
+console.log('— F07 telefon kanıtı —');
+{
+  const evPage = await runPhonePage();
+  const evState = JSON.parse(JSON.stringify(phoneState));
+  evState.evidence = {
+    diff: { files: 2, add: 12, del: 3 },
+    test: { runner: 'node', testsRun: 3, passed: 2, failed: 1, skipped: 0, evidence: 'fail', reason: 'test_failed' },
+    budget: { usd: 0.12, tokens: 1200, limitUsd: 0.5, priced: true },
+  };
+  evState.messages = [{
+    role: 'assistant', text: '',
+    approvals: [{ id: 'ap1', tool: 'bash', detail: 'npm test', status: 'pending', sensitive: false, summaryHash: 'ap1-ornek' }],
+  }];
+  evState.pending = { tool: [{ id: 'ap1', tool: 'bash', detail: 'npm test', sensitive: false, summaryHash: 'ap1-ornek' }], plan: null, canContinue: false };
+  evPage.ctx.applyState(evState);
+  await sleep(20);
+  await evPage.ctx.openChat('c1');
+  await sleep(20);
+  const evBox = evPage.el('view');
+  const evCard = evPage.find(evBox, (n) => cls(n, 'ev-card'));
+  const evTxt = evPage.textOf(evBox);
+  ok(!!evCard, 'kanıt kartı sohbet ekranında çizilir');
+  ok(/\+12/.test(evTxt) && /2\/3/.test(evTxt) && /1 başarısız/.test(evTxt) && /\$0\.12/.test(evTxt) && /\$0\.50/.test(evTxt),
+    'küçük ekranda fark, başarısız test ve bütçe görünür');
+  evPage.reqs.length = 0;
+  const evAllow = evPage.find(evBox, (n) => n.tagName === 'BUTTON' && evPage.textOf(n) === 'İzin ver');
+  ok(!!evAllow, 'kanıt kartıyla birlikte onay kartı çizilir');
+  if (evAllow) {
+    evAllow.click();
+    await sleep(20);
+    const ap = evPage.posts().find((p) => p.url === '/api/approve');
+    ok(ap && ap.body.id === 'ap1' && ap.body.summaryHash === 'ap1-ornek',
+      'onay isteği gördüğü işlem özeti hashini taşır');
+  }
+}
+
 // 13) CANLILIK — genel bağlantıda canlı akış YOKTUR ama ekran CANLI kalır.
 // Gerçek hata şuydu: /api/events 501 alınca sayfa "Bağlantı yok — sunucu
 // kapalı… aynı ağda mısınız?" bandını gösteriyordu (genel bağlantıda YANLIŞ:
@@ -975,6 +1183,12 @@ ok(/id="chkRemoteHome"/.test(htmlSrc) && /#chkRemoteHome/.test(appSrc) && /remot
   'panel: kullanıcı klasörü erişimi opt-in anahtarı bağlı');
 ok(/id="remoteUrl"/.test(htmlSrc) && /id="remoteDevices"/.test(htmlSrc) && /id="remoteCounters"/.test(htmlSrc),
   'index.html: adres/cihaz/sayaç kutuları var');
+ok(/data-revoke=/.test(appSrc) && /remoteRefresh\(id\)/.test(appSrc) && /remote\.revoke\(/.test(mainSrc),
+  'panel: cihaz iptali tek cihaz yolunu kullanır (remoteRefresh(id) → remote.revoke)');
+ok(/runFileStats\(evMsg\)/.test(appSrc) && /evidence,/.test(appSrc) && /JSON\.stringify\(evidence\)/.test(appSrc),
+  'app: kanıt özeti (fark/test/bütçe) telefon yayınına ve imzaya girer');
+ok(/function evidenceCard\(/.test(pageSrc) && /summaryHash: a\.summaryHash/.test(pageSrc) && /summaryHash: ph/.test(pageSrc),
+  'telefon sayfası: kanıt kartı + onayda işlem özeti hash\'i');
 
 await sleep(50);
 console.log('\n' + (fail ? 'BAŞARISIZ' : 'TÜM TESTLER GEÇTİ') + ` — ${pass} geçti, ${fail} kaldı`);

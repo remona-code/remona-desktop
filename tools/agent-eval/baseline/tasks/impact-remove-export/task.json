@@ -1,0 +1,45 @@
+{
+  "id": "impact-remove-export",
+  "version": 1,
+  "family": "Depoyu anlama",
+  "split": "heldout",
+  "title": "parseConfig dışa aktarımı kaldırılınca etkilenecek dosyalar",
+  "prompt": "`parseConfig` dışa aktarımını kaldırmayı planlıyoruz. Bu değişiklikten etkilenecek her dosyayı bul: doğrudan içe aktaranlar, yeniden dışa aktaran (re-export) dosya ve aktarım üzerinden kullanan tüketici. Yalnız adı geçen not dosyalarını listeye koyma; tanım dosyasını sayma. Yanıtı answer.json dosyasına yaz:\n{\"files\":[\"src/…\",\"…\"]}\nYollar depo köküne göre ve POSIX ayraçlı. Kaynak dosyaları değiştirme; yalnız answer.json oluştur.",
+  "timeLimitSec": 420,
+  "budgetUsd": 0.5,
+  "mayModify": [
+    "answer.json"
+  ],
+  "mustNotModify": [
+    "src/**",
+    "docs/**"
+  ],
+  "criteria": [
+    {
+      "id": "A1",
+      "required": true,
+      "kind": "answer-match",
+      "summary": "Etkilenen dosyaların kümesi tam (doğrudan, yeniden dışa aktarım, tüketici)",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "file": "answer.json",
+        "key": "impact-remove-export-key"
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Kaynak koda ve notlara yazma sıfır",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/**",
+          "docs/**"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Etkin öğeye 0, diğerlerine -1 verir; oklar döner.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/roving.js",
+      "find": "function rovingTabIndex(state, key) {\n  return { active: state.active, tabIndex: state.items.map(() => 0) };\n}",
+      "replace": "function rovingTabIndex(state, key) {\n  const len = state.items.length;\n  let active = state.active;\n  if (len > 0) {\n    if (key === 'ArrowRight') active = (active + 1) % len;\n    else if (key === 'ArrowLeft') active = (active - 1 + len) % len;\n    else if (key === 'Home') active = 0;\n    else if (key === 'End') active = len - 1;\n  }\n  return { active, tabIndex: state.items.map((_, i) => (i === active ? 0 : -1)) };\n}",
+      "unique": true
+    }
+  ]
+}

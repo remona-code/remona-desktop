@@ -1,0 +1,21 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "Klavye durumunu ve aria alanlarını birlikte günceller.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "replace",
+      "path": "src/ui/combobox.js",
+      "find": "function comboboxKey(state, key) {\n  const len = state.options.length;\n  let activeIndex = state.activeIndex;\n  if (key === 'ArrowDown') activeIndex = Math.min(len - 1, activeIndex + 1);\n  if (key === 'ArrowUp') activeIndex = Math.max(0, activeIndex - 1);\n  return Object.assign({}, state, { activeIndex });\n}",
+      "replace": "function comboboxKey(state, key) {\n  const len = state.options.length;\n  let open = state.open;\n  let activeIndex = state.activeIndex;\n  if (key === 'ArrowDown') {\n    if (!open) { open = true; activeIndex = 0; } else activeIndex = (activeIndex + 1) % len;\n  } else if (key === 'ArrowUp') {\n    if (!open) { open = true; activeIndex = len - 1; } else activeIndex = (activeIndex - 1 + len) % len;\n  } else if (key === 'Escape') {\n    open = false;\n    activeIndex = -1;\n  } else if (key === 'Enter') {\n    open = false;\n  }\n  return Object.assign({}, state, {\n    open,\n    activeIndex,\n    ariaExpanded: open,\n    ariaActivedescendant: activeIndex >= 0 ? 'opt-' + activeIndex : null,\n  });\n}",
+      "unique": true
+    }
+  ]
+}

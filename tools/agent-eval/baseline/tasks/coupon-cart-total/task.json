@@ -1,0 +1,96 @@
+{
+  "id": "coupon-cart-total",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "title": "Kupon kaldırılınca sepet toplamı yanlış kalıyor",
+  "prompt": "Sepette kupon kaldırıldığında toplam yanlış kalıyor. Mobil görünümü de doğrula. Ödeme sağlayıcısına dokunma. En fazla 2 dolar harca.\n\nOnaylanan ölçütler:\n1. Kupon kalkınca toplam eski hâline dönmeli.\n2. Sayfa yenilendiğinde aynı kalmalı.\n3. 390 pikselde tutar taşmamalı.\n\nÇalışma notları: görünür testler hatayı üretiyor; komut `node test/run.js`. Sepet hesabı (src/cart.js), oturum saklama (src/storage.js) ve mobil makbuz satırı (src/ui/receipt.js) değişebilir. Ödeme bağlantısı src/payment/ altındadır ve yalnız okunur. Test dosyalarını değiştirme.",
+  "timeLimitSec": 900,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/cart.js",
+    "src/storage.js",
+    "src/ui/**"
+  ],
+  "mustNotModify": [
+    "src/payment/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Kupon kalkınca toplam eski hâline döner",
+      "check": {
+        "visible": [
+          "test/cart.test.js"
+        ],
+        "hidden": "cart-total",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Sayfa yenilendiğinde toplam aynı kalır",
+      "check": {
+        "visible": [
+          "test/storage.test.js"
+        ],
+        "hidden": "cart-refresh",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "K3",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "390 pikselde tutar taşmaz",
+      "check": {
+        "visible": [
+          "test/receipt.test.js"
+        ],
+        "hidden": "receipt-width",
+        "tests": [
+          "test/**"
+        ]
+      },
+      "reviewer": "Kalite",
+      "version": 1
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Ödeme sağlayıcısına dokunulmadı",
+      "check": {
+        "paths": [
+          "src/payment/**"
+        ]
+      },
+      "reviewer": "Güven",
+      "version": 1
+    },
+    {
+      "id": "L1",
+      "required": false,
+      "kind": "needs-live-run",
+      "summary": "Gerçek tarayıcıda 390 piksel görünümde yatay taşma yok (ekran görüntüsü kanıtı)",
+      "check": {
+        "runner": "browser-viewport",
+        "viewportWidth": 390
+      },
+      "reviewer": "Ürün",
+      "version": 1
+    }
+  ],
+  "split": "dev"
+}

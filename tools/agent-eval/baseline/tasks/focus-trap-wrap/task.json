@@ -1,0 +1,48 @@
+{
+  "id": "focus-trap-wrap",
+  "version": 1,
+  "family": "Arayüz ve erişilebilirlik",
+  "split": "dev",
+  "title": "Odak tuzağı kenarlarda takılıyor",
+  "prompt": "Açık diyalogda klavye odağı son öğede Tab ile takılıyor, ilk öğede Shift+Tab ile geri gitmiyor. `trapFocus(state, key)` Tab ile sonraki, Shift+Tab ile önceki öğeye geçsin ve iki uçta baştan/sondan dönsün; `trapped` false ya da liste boşsa durum değişmesin. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/ui/focusTrap.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/ui/focusTrap.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Tab/Shift+Tab iki uçta döner, kapalı tuzak değişmez",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/focus.test.js"
+        ],
+        "hidden": "trap",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Test dosyalarına dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

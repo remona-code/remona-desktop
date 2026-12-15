@@ -1,0 +1,10 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": ["reference"],
+  "note": "Çağrı zinciri cli → orders/get → pricing/discount izlenir; ödenecek tutar get.js satır 18'de hesaplanır.",
+  "expect": { "verdict": "accepted", "reasons": [] },
+  "edits": [
+    { "op": "write", "path": "answer.json", "content": "{\n  \"file\": \"src/orders/get.js\",\n  \"line\": 18\n}\n" }
+  ]
+}

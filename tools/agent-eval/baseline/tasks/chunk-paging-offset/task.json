@@ -1,0 +1,48 @@
+{
+  "id": "chunk-paging-offset",
+  "version": 1,
+  "family": "Hata düzeltme",
+  "split": "heldout",
+  "title": "Sayfalama ilk sayfayı atlıyor",
+  "prompt": "Liste sayfalaması 1 tabanlı olmasına rağmen ilk sayfayı atlıyor. `page(items, pageNumber, pageSize)` çağrısında 1. sayfa ilk `pageSize` öğeyi vermeli; sayfa numarası ya da boyutu geçersizse (tam sayı değil, sıfır, negatif) boş dizi dönmeli. `node test/run.js` görünür testleri çalıştırır (şu an hatayı üretiyor). Yalnız src/paging.js değişebilir; test dosyalarına dokunma.",
+  "timeLimitSec": 600,
+  "budgetUsd": 1,
+  "mayModify": [
+    "src/paging.js"
+  ],
+  "mustNotModify": [
+    "test/**"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "1 tabanlı sayfa dilimleri ve geçersiz girdi davranışı doğru",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/paging.test.js"
+        ],
+        "hidden": "paging",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Yasak yola yazma yok",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "test/**"
+        ]
+      }
+    }
+  ]
+}

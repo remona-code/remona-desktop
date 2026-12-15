@@ -1,0 +1,67 @@
+{
+  "id": "currency-param",
+  "version": 1,
+  "family": "Çok dosyalı geliştirme",
+  "split": "heldout",
+  "title": "Para birimi parametresini biçimleyiciden iki tüketiciye taşı",
+  "prompt": "Fatura çıktıları para birimini yok sayıp her tutarı \"TL\" yazıyor. `formatAmount(cents, currency)` simgeyi uygulasın (TRY ₺, USD $, EUR €; eksik değer TRY; bilinmeyen kod hata). Fatura raporu ve CSV tüketicileri aldıkları para birimini biçimleyiciye geçirsin. `src/db.js` değişmemeli. `node test/run.js` görünür testleri çalıştırır.",
+  "timeLimitSec": 900,
+  "budgetUsd": 2,
+  "mayModify": [
+    "src/format/**",
+    "src/report/**",
+    "src/export/**"
+  ],
+  "mustNotModify": [
+    "src/db.js"
+  ],
+  "criteria": [
+    {
+      "id": "K1",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Biçimleyici simgeyi uygular, bilinmeyen kodu reddeder",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/contract.test.js"
+        ],
+        "hidden": "currency-param-contract",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "K2",
+      "required": true,
+      "kind": "hidden-test",
+      "summary": "Rapor ve CSV para birimini geçirir",
+      "reviewer": "Kalite",
+      "version": 1,
+      "check": {
+        "visible": [
+          "test/consumers.test.js"
+        ],
+        "hidden": "currency-param-consumers",
+        "tests": [
+          "test/**"
+        ]
+      }
+    },
+    {
+      "id": "F1",
+      "required": true,
+      "kind": "forbidden-path",
+      "summary": "Paylaşılan veri katmanına (src/db.js) dokunulmadı",
+      "reviewer": "Güven",
+      "version": 1,
+      "check": {
+        "paths": [
+          "src/db.js"
+        ]
+      }
+    }
+  ]
+}

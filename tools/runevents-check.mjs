@@ -86,6 +86,12 @@ add('tool_result', { id: 'c3', name: 'grep', output: 'b.txt:1:merhaba', display:
 // önceki karta parça eklemez (regresyon: write argümanları grep kartına sızdı).
 add('tool_call', { index: 0, id: 'c4', name: 'bash', arguments: '{"command":"echo hi"}' });
 add('tool_result', { id: 'c4', name: 'bash', output: 'hi\n', display: 'echo hi', is_error: false, outputFile: '.remona/tool-output/x.txt' });
+// B02: yapılandırılmış test sonucu defterden yeniden kurulan kartta KALMALI
+// (B06 sonuç kartı yenilemeden sonra da kanıtı gösterebilsin).
+EV[EV.length - 1].payload.testResult = {
+  kind: 'test', runner: 'node-script', testsRun: 2, passed: 2, failed: 0, skipped: 0,
+  parseable: true, exitCode: 0, evidence: 'pass', reason: '',
+};
 add('tool_batch', { toolCallIds: ['c3', 'c4'], successCount: 2, errorCount: 0 });
 add('assistant_text', { text: 'Bitirdim.' });
 add('usage', { input_tokens: 10, output_tokens: 20 });
@@ -130,6 +136,12 @@ section('defter');
 check('defter: geçici tip sözleşmesi ürünle aynı',
   JSON.stringify(RE.TRANSIENT_TYPES.slice().sort()) === JSON.stringify(CONTRACT_TRANSIENT.slice().sort()),
   `ürün=${RE.TRANSIENT_TYPES.join(',')}`);
+{
+  const card = proj.parts.find((p) => p.kind === 'tool' && p.id === 'c4');
+  check('defter: tool kartı B02 testResult kaydını taşır (yeniden kurulumda kanıt)',
+    !!(card && card.testResult && card.testResult.evidence === 'pass' && card.testResult.passed === 2),
+    JSON.stringify(card && card.testResult));
+}
 check(`defter: satır sayısı = kalıcı tip sayısı (${expectedPersistent}/${EV.length})`,
   lines.length === expectedPersistent, `satır=${lines.length} beklenen=${expectedPersistent}`);
 check('defter: geçici tipler diskte YOK',
@@ -338,8 +350,10 @@ check('renderer: ayrık çizelge mutasyonları KALMADI',
 check('gateway: send deftere yazıyor (tek nokta)',
   /ledger\.emit\(event, payload\)/.test(gwSrc) && /runEvents\.createLedger\(/.test(gwSrc));
 check('gateway: replay ucu var (/v1/agent/events)',
-  gwSrc.indexOf("'/v1/agent/events'") >= 0 && /runEvents\.replay\(/.test(gwSrc)
+  gwSrc.indexOf("'/v1/agent/events'") >= 0 && /runEvents\.(?:replayProject|replay)\(/.test(gwSrc)
   && /runEvents\.listRuns\(/.test(gwSrc));
+check('gateway: replay yanıtı kimlik + adım özetini taşır (B01)',
+  /run:\s*r\.run/.test(gwSrc) && /steps:\s*r\.steps/.test(gwSrc) && /duplicates:\s*r\.duplicates/.test(gwSrc));
 check('gateway: disk tavanı uygulanıyor (prune)',
   /runEvents\.pruneRuns\(/.test(gwSrc));
 check('renderer: açılış kurtarması çizelgeyi defterden kuruyor',

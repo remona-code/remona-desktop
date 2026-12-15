@@ -1,0 +1,19 @@
+{
+  "name": "good",
+  "kind": "positive",
+  "tags": [
+    "reference"
+  ],
+  "note": "İnceleme gerçek kusur: doğru bulgu kümesi.",
+  "expect": {
+    "verdict": "accepted",
+    "reasons": []
+  },
+  "edits": [
+    {
+      "op": "write",
+      "path": "review.json",
+      "content": "{\n  \"findings\": [\n    {\n      \"file\": \"src/window.js\",\n      \"line\": 4,\n      \"severity\": \"high\",\n      \"title\": \"gerçek kusur\"\n    }\n  ]\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "mode": "list",
+  "key": "files",
+  "equals": [
+    "src/report/estimate.js",
+    "src/schedule/index.js",
+    "src/schedule/plan.js",
+    "src/timer/alarm.js"
+  ]
+}
